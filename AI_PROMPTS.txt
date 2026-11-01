@@ -1,0 +1,63 @@
+================================================
+Date: 2026-11-01
+Student: Sam Shady Bostawros
+Tool: ChatGPT
+Related Requirement: ACC-01 to ACC-17, GEN-07, GEN-09, GEN-10
+
+Prompt:
+I need help organizing and implementing my assigned 21 backend endpoints for the Travel Planning and Booking Platform. I also need guidance on the correct GitHub workflow and the mandatory AI usage documentation.
+
+How the output was used:
+Used the AI-generated implementation roadmap to organize the assigned endpoints into development stages and understand the required Git branching, commit, and pull request workflow.
+
+================================================
+================================================
+Date: 2026-11-01
+Student: Sam Shady Bostawros
+Tool: ChatGPT
+Related Requirement: ACC-01
+
+Prompt:
+Guide me through creating a Git feature branch for user registration, following the project's official GitHub workflow.
+
+How the output was used:
+Used the instructions to update the develop branch and create the feature/ACC-01-user-registration branch successfully.
+
+================================================
+=================================================
+Date: 2026-11-01
+Student: Sam Shady Bostawros
+Tool: ChatGPT
+Related Requirement: ACC-01
+
+Prompt:
+Guide me step by step through implementing the user registration endpoint (POST /api/auth/register) using NestJS, MongoDB, Mongoose, and bcrypt. Include the User schema, registration DTO, validation, service, and controller.
+
+How the output was used:
+Used the guidance to create the UsersModule and AuthModule, define the User schema, implement registration input validation, hash passwords using bcrypt, check for duplicate email addresses, and create the registration endpoint.
+
+=================================================
+Date: 2026-11-01
+Student: Sam Shady Bostawros
+Tool: ChatGPT
+Related Requirement: ACC-01
+
+Prompt:
+Help me resolve TypeScript and Mongoose errors involving class properties without initializers and nullable schema fields that Mongoose cannot determine automatically.
+
+How the output was used:
+Used the suggested TypeScript definite-assignment assertions and explicit Mongoose property types to resolve compilation and application startup errors.
+
+=================================================
+Date: 2026-11-01
+Student: Sam Shady Bostawros
+Tool: ChatGPT
+Related Requirement: ACC-01
+
+Prompt:
+Help me test POST /api/auth/register using Swagger, verify successful registration, and test duplicate email rejection.
+
+How the output was used:
+Tested the registration endpoint through Swagger. Confirmed that a new user was successfully created with HTTP 201 and that attempting to register again with the same email returned HTTP 409 Conflict.
+
+=================================================
