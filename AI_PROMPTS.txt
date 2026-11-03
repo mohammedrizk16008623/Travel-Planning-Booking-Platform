@@ -61,3 +61,23 @@ How the output was used:
 Tested the registration endpoint through Swagger. Confirmed that a new user was successfully created with HTTP 201 and that attempting to register again with the same email returned HTTP 409 Conflict.
 
 =================================================
+=================================================
+Date: 2026-11-03
+Student: Sam
+Tool: ChatGPT
+Related Requirement: ACC-01
+
+Prompt:
+Help me fix two NestJS registration unit test failures reported by my team leader. The AuthController test is missing the AuthService provider, and the AuthService test is missing the Mongoose UserModel provider. Guide me through creating a fix branch, using mocked dependencies, verifying the backend build, running Jest tests, checking ESLint, and preparing a pull request into develop. Keep the registration implementation unchanged.
+
+How the output was used:
+Used ChatGPT to fix dependency injection in auth.controller.spec.ts and auth.service.spec.ts by adding mocked providers.
+
+Verification:
+- Backend build passed.
+- All unit tests passed using NODE_OPTIONS=--experimental-vm-modules.
+- ESLint passed for both modified test files.
+- Full backend ESLint reported one remaining error in unchanged auth.service.ts (unsafe access to error.code).
+- Registration implementation was not modified.
+
+=================================================
