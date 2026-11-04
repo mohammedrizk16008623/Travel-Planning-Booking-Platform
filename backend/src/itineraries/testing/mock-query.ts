@@ -10,6 +10,7 @@ export interface MockQuery<T> {
   skip: jest.Mock<MockQuery<T>>;
   limit: jest.Mock<MockQuery<T>>;
   lean: jest.Mock<MockQuery<T>>;
+  session: jest.Mock<MockQuery<T>>;
   exec: jest.Mock<Promise<T>>;
 }
 
@@ -20,6 +21,7 @@ export function mockQuery<T>(result: T): MockQuery<T> {
   q.skip = jest.fn(() => q);
   q.limit = jest.fn(() => q);
   q.lean = jest.fn(() => q);
+  q.session = jest.fn(() => q);
   q.exec = jest.fn(() => Promise.resolve(result));
   return q;
 }

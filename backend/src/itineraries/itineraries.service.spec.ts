@@ -3,17 +3,21 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
+import { getConnectionToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import { Error as MongooseError, Types } from 'mongoose';
 
 import { UserRole } from '../users/schemas/user.schema';
 import { AuthenticatedUser } from './auth/authenticated-user';
 import { ItinerariesService, PAGE_SIZE } from './itineraries.service';
+import { ItineraryCascadeService } from './itinerary-cascade.service';
+import { Activity } from './schemas/activity.schema';
 import { Itinerary, ItineraryVisibility } from './schemas/itinerary.schema';
 import {
   ITINERARY_CITY_MODEL,
   ITINERARY_COUNTRY_MODEL,
 } from './schemas/reference-data.schema';
+import { FAKE_SESSION, fakeConnection } from './testing/fake-transaction';
 import { mockQuery } from './testing/mock-query';
 
 /** Shape of the filter / document passed to a mocked model method. */
@@ -64,6 +68,12 @@ describe('ItinerariesService', () => {
   };
   const countryModel = { find: jest.fn() };
   const cityModel = { find: jest.fn() };
+  const activityModel = { find: jest.fn(() => mockQuery([])) };
+  const connection = fakeConnection();
+  const cascade = {
+    deleteForItinerary: jest.fn(() => Promise.resolve(['a.jpg', 'b.png'])),
+    removeFiles: jest.fn(() => Promise.resolve()),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -73,6 +83,9 @@ describe('ItinerariesService', () => {
         { provide: `${Itinerary.name}Model`, useValue: itineraryModel },
         { provide: `${ITINERARY_COUNTRY_MODEL}Model`, useValue: countryModel },
         { provide: `${ITINERARY_CITY_MODEL}Model`, useValue: cityModel },
+        { provide: `${Activity.name}Model`, useValue: activityModel },
+        { provide: getConnectionToken(), useValue: connection },
+        { provide: ItineraryCascadeService, useValue: cascade },
       ],
     }).compile();
     service = moduleRef.get(ItinerariesService);
@@ -194,23 +207,51 @@ describe('ItinerariesService', () => {
   });
 
   describe('remove (ITN-01)', () => {
-    it('deletes only within the owner scope', async () => {
-      itineraryModel.deleteOne.mockReturnValue(mockQuery({ deletedCount: 1 }));
+    it('deletes within the owner scope, inside a transaction', async () => {
+      const deleteQuery = mockQuery({ deletedCount: 1 });
+      itineraryModel.deleteOne.mockReturnValue(deleteQuery);
       const id = new Types.ObjectId().toString();
 
       await service.remove(user, id);
 
       const filter = firstArg(itineraryModel.deleteOne);
-      expect(filter._id).toBe(id);
+      expect(String(filter._id)).toBe(id);
       expect(filter.ownerId.toString()).toBe(user.userId);
+      expect(connection.transaction).toHaveBeenCalledTimes(1);
+      expect(deleteQuery.session).toHaveBeenCalledWith(FAKE_SESSION);
     });
 
-    it('returns 404 when nothing was deleted', async () => {
+    it('deletes the activities in the same transaction, then the files', async () => {
+      itineraryModel.deleteOne.mockReturnValue(mockQuery({ deletedCount: 1 }));
+      const id = new Types.ObjectId().toString();
+
+      await service.remove(user, id);
+
+      expect(cascade.deleteForItinerary).toHaveBeenCalledWith(
+        new Types.ObjectId(id),
+        FAKE_SESSION,
+      );
+      expect(cascade.removeFiles).toHaveBeenCalledWith(['a.jpg', 'b.png']);
+    });
+
+    it('returns 404 when nothing was deleted, and deletes nothing else', async () => {
       itineraryModel.deleteOne.mockReturnValue(mockQuery({ deletedCount: 0 }));
 
       await expect(
         service.remove(user, new Types.ObjectId().toString()),
       ).rejects.toBeInstanceOf(NotFoundException);
+      expect(cascade.deleteForItinerary).not.toHaveBeenCalled();
+      expect(cascade.removeFiles).not.toHaveBeenCalled();
+    });
+
+    it('does not delete files if the transaction fails', async () => {
+      itineraryModel.deleteOne.mockReturnValue(mockQuery({ deletedCount: 1 }));
+      cascade.deleteForItinerary.mockRejectedValueOnce(new Error('db down'));
+
+      await expect(
+        service.remove(user, new Types.ObjectId().toString()),
+      ).rejects.toThrow('db down');
+      expect(cascade.removeFiles).not.toHaveBeenCalled();
     });
   });
 });

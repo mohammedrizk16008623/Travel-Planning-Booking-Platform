@@ -4,13 +4,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { Connection, Model } from 'mongoose';
 
 import { AuthenticatedUser } from './auth/authenticated-user';
 import { AddDayDto, ReorderDayDto, UpdateDayDto } from './dto/day.dto';
 import { ItinerariesService } from './itineraries.service';
-import { toItineraryDetail } from './itinerary-view';
+import { ItineraryCascadeService } from './itinerary-cascade.service';
 import {
   ItineraryDocument,
   MAX_ITINERARY_DAYS,
@@ -39,6 +39,9 @@ export class ItineraryDaysService {
     private readonly itinerariesService: ItinerariesService,
     @InjectModel(ITINERARY_CITY_MODEL)
     private readonly cityModel: Model<RefCity>,
+    @InjectConnection()
+    private readonly connection: Connection,
+    private readonly cascade: ItineraryCascadeService,
   ) {}
 
   /** ITN-05: add a day at `position` (1-based), or at the end. */
@@ -70,7 +73,7 @@ export class ItineraryDaysService {
     });
 
     await this.itinerariesService.saveOrConflict(itinerary);
-    return toItineraryDetail(itinerary);
+    return this.itinerariesService.buildDetail(itinerary);
   }
 
   /** ITN-05: change a day's city and/or notes. */
@@ -99,24 +102,35 @@ export class ItineraryDaysService {
     }
 
     await this.itinerariesService.saveOrConflict(itinerary);
-    return toItineraryDetail(itinerary);
+    return this.itinerariesService.buildDetail(itinerary);
   }
 
   /**
-   * ITN-07: delete a day. Remaining days are renumbered and re-dated
-   * automatically because both are derived from position.
+   * ITN-07: delete a day and everything attached to it (its activities), in
+   * one transaction. Remaining days are renumbered and re-dated
+   * automatically because both are derived from position. Image files are
+   * deleted only after the commit.
    */
   async removeDay(user: AuthenticatedUser, itineraryId: string, dayId: string) {
     const itinerary = await this.itinerariesService.getOwnedOrThrow(
       user,
       itineraryId,
     );
-    this.getDayOrThrow(itinerary, dayId);
+    const day = this.getDayOrThrow(itinerary, dayId);
+    let filesToDelete: string[] = [];
 
-    itinerary.days.pull({ _id: dayId });
+    await this.connection.transaction(async (session) => {
+      itinerary.days.pull({ _id: day._id });
+      await this.itinerariesService.saveOrConflict(itinerary, session);
+      filesToDelete = await this.cascade.deleteForDay(
+        itinerary._id,
+        day._id,
+        session,
+      );
+    });
 
-    await this.itinerariesService.saveOrConflict(itinerary);
-    return toItineraryDetail(itinerary);
+    await this.cascade.removeFiles(filesToDelete);
+    return this.itinerariesService.buildDetail(itinerary);
   }
 
   /** ITN-08: move one day to a new 1-based position. */
@@ -147,14 +161,14 @@ export class ItineraryDaysService {
     const targetIndex = dto.newPosition - 1;
     if (targetIndex === currentIndex) {
       // Already there: nothing to change, nothing to save.
-      return toItineraryDetail(itinerary);
+      return this.itinerariesService.buildDetail(itinerary);
     }
 
     const [moved] = itinerary.days.splice(currentIndex, 1);
     itinerary.days.splice(targetIndex, 0, moved);
 
     await this.itinerariesService.saveOrConflict(itinerary);
-    return toItineraryDetail(itinerary);
+    return this.itinerariesService.buildDetail(itinerary);
   }
 
   /** A day id from another itinerary is treated as "not found". */

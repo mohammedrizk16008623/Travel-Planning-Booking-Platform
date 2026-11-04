@@ -3,13 +3,16 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
+import { getConnectionToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import { model, Types } from 'mongoose';
 
 import { UserRole } from '../users/schemas/user.schema';
 import { AuthenticatedUser } from './auth/authenticated-user';
 import { ItinerariesService } from './itineraries.service';
+import { ItineraryCascadeService } from './itinerary-cascade.service';
 import { ItineraryDaysService } from './itinerary-days.service';
+import { toItineraryDetail } from './itinerary-view';
 import {
   Itinerary,
   ItineraryDocument,
@@ -17,6 +20,7 @@ import {
   MAX_ITINERARY_DAYS,
 } from './schemas/itinerary.schema';
 import { ITINERARY_CITY_MODEL } from './schemas/reference-data.schema';
+import { FAKE_SESSION, fakeConnection } from './testing/fake-transaction';
 import { mockQuery } from './testing/mock-query';
 
 /**
@@ -69,6 +73,15 @@ describe('ItineraryDaysService', () => {
   const itinerariesService = {
     getOwnedOrThrow: jest.fn(),
     saveOrConflict: jest.fn(),
+    // The real view builder, without loading activities from a database.
+    buildDetail: jest.fn((it: ItineraryDocument) =>
+      Promise.resolve(toItineraryDetail(it)),
+    ),
+  };
+  const connection = fakeConnection();
+  const cascade = {
+    deleteForDay: jest.fn(() => Promise.resolve(['day-image.jpg'])),
+    removeFiles: jest.fn(() => Promise.resolve()),
   };
   const cityModel = {
     findOne: jest.fn((filter: { city_id: string }) =>
@@ -83,6 +96,8 @@ describe('ItineraryDaysService', () => {
         ItineraryDaysService,
         { provide: ItinerariesService, useValue: itinerariesService },
         { provide: `${ITINERARY_CITY_MODEL}Model`, useValue: cityModel },
+        { provide: getConnectionToken(), useValue: connection },
+        { provide: ItineraryCascadeService, useValue: cascade },
       ],
     }).compile();
     service = moduleRef.get(ItineraryDaysService);
@@ -255,6 +270,36 @@ describe('ItineraryDaysService', () => {
         service.removeDay(user, id(), new Types.ObjectId().toString()),
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(itinerariesService.saveOrConflict).not.toHaveBeenCalled();
+      expect(cascade.deleteForDay).not.toHaveBeenCalled();
+    });
+
+    it("saves the day removal and deletes the day's activities in ONE transaction", async () => {
+      const removed = itinerary.days[1]._id;
+      await service.removeDay(user, id(), removed.toString());
+
+      expect(connection.transaction).toHaveBeenCalledTimes(1);
+      expect(itinerariesService.saveOrConflict).toHaveBeenCalledWith(
+        itinerary,
+        FAKE_SESSION,
+      );
+      expect(cascade.deleteForDay).toHaveBeenCalledWith(
+        itinerary._id,
+        removed,
+        FAKE_SESSION,
+      );
+      // Files are deleted only after the transaction.
+      expect(cascade.removeFiles).toHaveBeenCalledWith(['day-image.jpg']);
+    });
+
+    it('deletes no files when the transaction fails (e.g. concurrent edit)', async () => {
+      itinerariesService.saveOrConflict.mockRejectedValueOnce(
+        new ConflictException('changed by another request'),
+      );
+
+      await expect(
+        service.removeDay(user, id(), dayId(0)),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(cascade.removeFiles).not.toHaveBeenCalled();
     });
   });
 

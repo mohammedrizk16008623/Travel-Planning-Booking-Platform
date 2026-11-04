@@ -4,12 +4,17 @@ import { JwtModule } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { UsersModule } from '../users/users.module';
+import { ActivitiesController } from './activities.controller';
+import { ActivitiesService } from './activities.service';
+import { ActivityImagesController } from './activity-images.controller';
 import { ItineraryJwtAuthGuard } from './auth/jwt-auth.guard';
 import { TravelerOnlyGuard } from './auth/traveler-only.guard';
 import { ItinerariesController } from './itineraries.controller';
 import { ItineraryDaysController } from './itinerary-days.controller';
 import { ItineraryDaysService } from './itinerary-days.service';
+import { ItineraryCascadeService } from './itinerary-cascade.service';
 import { ItinerariesService } from './itineraries.service';
+import { Activity, ActivitySchema } from './schemas/activity.schema';
 import { Itinerary, ItinerarySchema } from './schemas/itinerary.schema';
 import {
   ITINERARY_CITY_MODEL,
@@ -17,6 +22,7 @@ import {
   RefCitySchema,
   RefCountrySchema,
 } from './schemas/reference-data.schema';
+import { ImageStorageService } from './storage/image-storage.service';
 
 @Module({
   imports: [
@@ -35,14 +41,23 @@ import {
     }),
     MongooseModule.forFeature([
       { name: Itinerary.name, schema: ItinerarySchema },
+      { name: Activity.name, schema: ActivitySchema },
       { name: ITINERARY_COUNTRY_MODEL, schema: RefCountrySchema },
       { name: ITINERARY_CITY_MODEL, schema: RefCitySchema },
     ]),
   ],
-  controllers: [ItinerariesController, ItineraryDaysController],
+  controllers: [
+    ItinerariesController,
+    ItineraryDaysController,
+    ActivitiesController,
+    ActivityImagesController,
+  ],
   providers: [
     ItinerariesService,
     ItineraryDaysService,
+    ActivitiesService,
+    ItineraryCascadeService,
+    ImageStorageService,
     ItineraryJwtAuthGuard,
     TravelerOnlyGuard,
   ],

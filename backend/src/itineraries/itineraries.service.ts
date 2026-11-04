@@ -4,18 +4,26 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Error as MongooseError, Model, Types } from 'mongoose';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import {
+  ClientSession,
+  Connection,
+  Error as MongooseError,
+  Model,
+  Types,
+} from 'mongoose';
 
 import { AuthenticatedUser } from './auth/authenticated-user';
 import { CreateItineraryDto } from './dto/create-itinerary.dto';
 import { ListItinerariesQueryDto } from './dto/list-itineraries-query.dto';
 import { UpdateItineraryDto } from './dto/update-itinerary.dto';
+import { ItineraryCascadeService } from './itinerary-cascade.service';
 import {
   parseDateOnly,
   toItineraryDetail,
   toItinerarySummary,
 } from './itinerary-view';
+import { Activity } from './schemas/activity.schema';
 import { Itinerary, ItineraryDocument } from './schemas/itinerary.schema';
 import {
   ITINERARY_CITY_MODEL,
@@ -36,6 +44,11 @@ export class ItinerariesService {
     private readonly countryModel: Model<RefCountry>,
     @InjectModel(ITINERARY_CITY_MODEL)
     private readonly cityModel: Model<RefCity>,
+    @InjectModel(Activity.name)
+    private readonly activityModel: Model<Activity>,
+    @InjectConnection()
+    private readonly connection: Connection,
+    private readonly cascade: ItineraryCascadeService,
   ) {}
 
   /** ITN-01: create a private itinerary owned by the current user. */
@@ -85,7 +98,7 @@ export class ItinerariesService {
   /** ITN-03: full details of one of the current user's itineraries. */
   async findOneOwned(user: AuthenticatedUser, id: string) {
     const itinerary = await this.getOwnedOrThrow(user, id);
-    return toItineraryDetail(itinerary);
+    return this.buildDetail(itinerary);
   }
 
   /** ITN-01 (title, countries, start date) and ITN-20 (visibility). */
@@ -111,21 +124,50 @@ export class ItinerariesService {
     }
 
     await this.saveOrConflict(itinerary);
-    return toItineraryDetail(itinerary);
+    return this.buildDetail(itinerary);
   }
 
   /**
-   * ITN-01: delete an itinerary. Clones made by other users are separate
-   * documents, so they are unaffected.
+   * ITN-01: delete an itinerary together with its activities, in one
+   * transaction (all or nothing). Image files are deleted only after the
+   * commit. Clones made by other users are separate documents with their own
+   * activities, so they are unaffected.
    */
   async remove(user: AuthenticatedUser, id: string): Promise<void> {
-    const result = await this.itineraryModel
-      .deleteOne({ _id: id, ownerId: new Types.ObjectId(user.userId) })
-      .exec();
+    const itineraryId = new Types.ObjectId(id);
+    let filesToDelete: string[] = [];
 
-    if (result.deletedCount === 0) {
-      throw new NotFoundException('Itinerary not found');
-    }
+    await this.connection.transaction(async (session) => {
+      const result = await this.itineraryModel
+        .deleteOne({
+          _id: itineraryId,
+          ownerId: new Types.ObjectId(user.userId),
+        })
+        .session(session)
+        .exec();
+
+      if (result.deletedCount === 0) {
+        throw new NotFoundException('Itinerary not found');
+      }
+      filesToDelete = await this.cascade.deleteForItinerary(
+        itineraryId,
+        session,
+      );
+    });
+
+    await this.cascade.removeFiles(filesToDelete);
+  }
+
+  /**
+   * The owner's detail view with each day's activities. Used by every
+   * endpoint that returns a whole itinerary, so they all have one shape.
+   */
+  async buildDetail(itinerary: ItineraryDocument) {
+    const activities = await this.activityModel
+      .find({ itineraryId: itinerary._id })
+      .lean()
+      .exec();
+    return toItineraryDetail(itinerary, activities);
   }
 
   /**
@@ -147,10 +189,16 @@ export class ItinerariesService {
     return itinerary;
   }
 
-  /** Saves and turns a concurrent-edit VersionError into 409 Conflict. */
-  async saveOrConflict(itinerary: ItineraryDocument): Promise<void> {
+  /**
+   * Saves and turns a concurrent-edit VersionError into 409 Conflict.
+   * Pass `session` when saving inside a transaction.
+   */
+  async saveOrConflict(
+    itinerary: ItineraryDocument,
+    session?: ClientSession,
+  ): Promise<void> {
     try {
-      await itinerary.save();
+      await itinerary.save({ session });
     } catch (error) {
       if (error instanceof MongooseError.VersionError) {
         throw new ConflictException(
