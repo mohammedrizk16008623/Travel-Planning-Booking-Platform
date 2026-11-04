@@ -12,6 +12,8 @@ import { AuthenticatedUser } from './auth/authenticated-user';
 import { ItinerariesService, PAGE_SIZE } from './itineraries.service';
 import { ItineraryCascadeService } from './itinerary-cascade.service';
 import { Activity } from './schemas/activity.schema';
+import { BudgetEntry } from './schemas/budget-entry.schema';
+import { TransportCost } from './schemas/transport-cost.schema';
 import { Itinerary, ItineraryVisibility } from './schemas/itinerary.schema';
 import {
   ITINERARY_CITY_MODEL,
@@ -65,6 +67,7 @@ describe('ItinerariesService', () => {
     findOne: jest.fn(),
     countDocuments: jest.fn(),
     deleteOne: jest.fn(),
+    updateOne: jest.fn(),
   };
   const countryModel = { find: jest.fn() };
   const cityModel = { find: jest.fn() };
@@ -84,6 +87,14 @@ describe('ItinerariesService', () => {
         { provide: `${ITINERARY_COUNTRY_MODEL}Model`, useValue: countryModel },
         { provide: `${ITINERARY_CITY_MODEL}Model`, useValue: cityModel },
         { provide: `${Activity.name}Model`, useValue: activityModel },
+        {
+          provide: `${BudgetEntry.name}Model`,
+          useValue: { find: jest.fn(() => mockQuery([])) },
+        },
+        {
+          provide: `${TransportCost.name}Model`,
+          useValue: { find: jest.fn(() => mockQuery([])) },
+        },
         { provide: getConnectionToken(), useValue: connection },
         { provide: ItineraryCascadeService, useValue: cascade },
       ],
@@ -252,6 +263,42 @@ describe('ItinerariesService', () => {
         service.remove(user, new Types.ObjectId().toString()),
       ).rejects.toThrow('db down');
       expect(cascade.removeFiles).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('lockDayForWrite (shared protection against orphans)', () => {
+    const doc = () =>
+      ({
+        _id: new Types.ObjectId(),
+        ownerId: new Types.ObjectId(user.userId),
+      }) as never;
+
+    it('touches the itinerary only if the day still exists, in the session', async () => {
+      itineraryModel.updateOne.mockReturnValue(mockQuery({ matchedCount: 1 }));
+      const dayId = new Types.ObjectId().toString();
+
+      await service.lockDayForWrite(doc(), dayId, FAKE_SESSION);
+
+      const [filter, update, options] = itineraryModel.updateOne.mock
+        .calls[0] as [
+        Record<string, unknown>,
+        { $set: { updatedAt: Date } },
+        { session: unknown; timestamps: boolean },
+      ];
+      expect(filter['days._id']).toBe(dayId);
+      expect(update.$set.updatedAt).toBeInstanceOf(Date);
+      expect(options).toEqual({ session: FAKE_SESSION, timestamps: false });
+    });
+
+    it('throws 404 when the day is gone', async () => {
+      itineraryModel.updateOne.mockReturnValue(mockQuery({ matchedCount: 0 }));
+      await expect(
+        service.lockDayForWrite(
+          doc(),
+          new Types.ObjectId().toString(),
+          FAKE_SESSION,
+        ),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 });

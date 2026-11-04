@@ -24,6 +24,7 @@ import {
   toItinerarySummary,
 } from './itinerary-view';
 import { Activity } from './schemas/activity.schema';
+import { BudgetEntry } from './schemas/budget-entry.schema';
 import { Itinerary, ItineraryDocument } from './schemas/itinerary.schema';
 import {
   ITINERARY_CITY_MODEL,
@@ -31,6 +32,7 @@ import {
   RefCity,
   RefCountry,
 } from './schemas/reference-data.schema';
+import { TransportCost } from './schemas/transport-cost.schema';
 
 /** GEN-05: lists are paginated with a page size of 10. */
 export const PAGE_SIZE = 10;
@@ -46,6 +48,10 @@ export class ItinerariesService {
     private readonly cityModel: Model<RefCity>,
     @InjectModel(Activity.name)
     private readonly activityModel: Model<Activity>,
+    @InjectModel(BudgetEntry.name)
+    private readonly budgetEntryModel: Model<BudgetEntry>,
+    @InjectModel(TransportCost.name)
+    private readonly transportCostModel: Model<TransportCost>,
     @InjectConnection()
     private readonly connection: Connection,
     private readonly cascade: ItineraryCascadeService,
@@ -163,11 +169,17 @@ export class ItinerariesService {
    * endpoint that returns a whole itinerary, so they all have one shape.
    */
   async buildDetail(itinerary: ItineraryDocument) {
-    const activities = await this.activityModel
-      .find({ itineraryId: itinerary._id })
-      .lean()
-      .exec();
-    return toItineraryDetail(itinerary, activities);
+    const filter = { itineraryId: itinerary._id };
+    const [activities, budgetEntries, transportCosts] = await Promise.all([
+      this.activityModel.find(filter).lean().exec(),
+      this.budgetEntryModel.find(filter).lean().exec(),
+      this.transportCostModel.find(filter).lean().exec(),
+    ]);
+    return toItineraryDetail(itinerary, {
+      activities,
+      budgetEntries,
+      transportCosts,
+    });
   }
 
   /**
@@ -187,6 +199,35 @@ export class ItinerariesService {
       throw new NotFoundException('Itinerary not found');
     }
     return itinerary;
+  }
+
+  /**
+   * Call INSIDE the transaction that adds something to a day (activity,
+   * budget entry, transport cost), before inserting it.
+   *
+   * Race it prevents: the day is deleted at the same moment. Without this,
+   * the new record could be inserted just after the day's records were
+   * cleaned up, leaving an orphan that still counts in the budget. This
+   * writes to the itinerary ("touch updatedAt, only if the day still
+   * exists"); two transactions writing the same itinerary cannot both
+   * commit, MongoDB aborts one and Mongoose retries it, and on retry the day
+   * is gone, so the request ends with 404 instead of an orphan.
+   */
+  async lockDayForWrite(
+    itinerary: ItineraryDocument,
+    dayId: string,
+    session: ClientSession,
+  ): Promise<void> {
+    const touched = await this.itineraryModel
+      .updateOne(
+        { _id: itinerary._id, ownerId: itinerary.ownerId, 'days._id': dayId },
+        { $set: { updatedAt: new Date() } },
+        { session, timestamps: false },
+      )
+      .exec();
+    if (touched.matchedCount === 0) {
+      throw new NotFoundException('Day not found in this itinerary');
+    }
   }
 
   /**

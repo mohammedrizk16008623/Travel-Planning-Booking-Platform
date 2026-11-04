@@ -85,6 +85,10 @@ describe('DTO null safety (itineraries module)', () => {
         'CreateActivityDto',
         'UpdateActivityDto',
         'ActivityCostDto',
+        'CreateBudgetEntryDto',
+        'UpdateBudgetEntryDto',
+        'CreateTransportCostDto',
+        'UpdateTransportCostDto',
       ]),
     );
   });

@@ -22,7 +22,11 @@ import {
   ItineraryDocument,
   ItinerarySchema,
 } from './schemas/itinerary.schema';
-import { ITINERARY_COUNTRY_MODEL } from './schemas/reference-data.schema';
+import { ReferenceDataService } from './reference-data.service';
+import {
+  ITINERARY_CITY_MODEL,
+  ITINERARY_COUNTRY_MODEL,
+} from './schemas/reference-data.schema';
 import { ImageStorageService } from './storage/image-storage.service';
 import { UploadedImageFile } from './storage/uploaded-image-file';
 import { FAKE_SESSION, fakeConnection } from './testing/fake-transaction';
@@ -104,12 +108,14 @@ describe('ActivitiesService', () => {
     updateOne: jest.fn(),
     exists: jest.fn(),
   };
-  const itineraryModel = { updateOne: jest.fn() };
   const countryModel = {
     distinct: jest.fn(() => mockQuery(['EGP', 'EUR', 'USD'])),
   };
   const connection = fakeConnection();
-  const itinerariesService = { getOwnedOrThrow: jest.fn() };
+  const itinerariesService = {
+    getOwnedOrThrow: jest.fn(),
+    lockDayForWrite: jest.fn(),
+  };
   const cascade = { removeFiles: jest.fn(() => Promise.resolve()) };
   const imageStorage = {
     save: jest.fn(() =>
@@ -124,8 +130,10 @@ describe('ActivitiesService', () => {
       providers: [
         ActivitiesService,
         { provide: `${Activity.name}Model`, useValue: activityModel },
-        { provide: `${Itinerary.name}Model`, useValue: itineraryModel },
+        // Real currency checks; only the database underneath is mocked.
+        ReferenceDataService,
         { provide: `${ITINERARY_COUNTRY_MODEL}Model`, useValue: countryModel },
+        { provide: `${ITINERARY_CITY_MODEL}Model`, useValue: {} },
         { provide: getConnectionToken(), useValue: connection },
         { provide: ItinerariesService, useValue: itinerariesService },
         { provide: ItineraryCascadeService, useValue: cascade },
@@ -136,7 +144,7 @@ describe('ActivitiesService', () => {
 
     itinerary = makeItinerary();
     itinerariesService.getOwnedOrThrow.mockResolvedValue(itinerary);
-    itineraryModel.updateOne.mockReturnValue(mockQuery({ matchedCount: 1 }));
+    itinerariesService.lockDayForWrite.mockResolvedValue(undefined);
     activityModel.create.mockImplementation((docs: Record<string, unknown>[]) =>
       Promise.resolve(
         docs.map((d) =>
@@ -169,10 +177,12 @@ describe('ActivitiesService', () => {
         dayId: dayId(),
         images: [],
       });
-      const [touchFilter, , touchOptions] = itineraryModel.updateOne.mock
-        .calls[0] as [Record<string, unknown>, unknown, { session: unknown }];
-      expect(touchFilter['days._id']).toBe(dayId());
-      expect(touchOptions.session).toBe(FAKE_SESSION);
+      // The day is re-checked inside the same transaction as the insert.
+      expect(itinerariesService.lockDayForWrite).toHaveBeenCalledWith(
+        itinerary,
+        dayId(),
+        FAKE_SESSION,
+      );
       const [docs, options] = activityModel.create.mock.calls[0] as [
         { ownerId: Types.ObjectId }[],
         { session: unknown },
@@ -208,7 +218,9 @@ describe('ActivitiesService', () => {
     });
 
     it('returns 404 (no orphan) when the day was deleted at the same moment', async () => {
-      itineraryModel.updateOne.mockReturnValue(mockQuery({ matchedCount: 0 }));
+      itinerariesService.lockDayForWrite.mockRejectedValue(
+        new NotFoundException('Day not found in this itinerary'),
+      );
 
       await expect(
         service.create(user, itinerary._id.toString(), dayId(), { name: 'x' }),

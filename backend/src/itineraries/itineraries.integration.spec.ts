@@ -14,6 +14,8 @@ import { ItinerariesController } from './itineraries.controller';
 import { ItinerariesService } from './itineraries.service';
 import { ItineraryCascadeService } from './itinerary-cascade.service';
 import { Activity } from './schemas/activity.schema';
+import { BudgetEntry } from './schemas/budget-entry.schema';
+import { TransportCost } from './schemas/transport-cost.schema';
 import { Itinerary } from './schemas/itinerary.schema';
 import {
   ITINERARY_CITY_MODEL,
@@ -95,6 +97,14 @@ describe('Itineraries (controller + validation + real service)', () => {
         { provide: `${ITINERARY_CITY_MODEL}Model`, useValue: cityModel },
         {
           provide: `${Activity.name}Model`,
+          useValue: { find: jest.fn(() => mockQuery([])) },
+        },
+        {
+          provide: `${BudgetEntry.name}Model`,
+          useValue: { find: jest.fn(() => mockQuery([])) },
+        },
+        {
+          provide: `${TransportCost.name}Model`,
           useValue: { find: jest.fn(() => mockQuery([])) },
         },
         { provide: getConnectionToken(), useValue: fakeConnection() },

@@ -14,6 +14,8 @@ import { ItinerariesController } from './itineraries.controller';
 import { ItinerariesService } from './itineraries.service';
 import { ItineraryCascadeService } from './itinerary-cascade.service';
 import { Activity } from './schemas/activity.schema';
+import { BudgetEntry } from './schemas/budget-entry.schema';
+import { TransportCost } from './schemas/transport-cost.schema';
 import { ItineraryDaysController } from './itinerary-days.controller';
 import { ItineraryDaysService } from './itinerary-days.service';
 import {
@@ -85,6 +87,14 @@ describe('Itinerary days (HTTP, real services)', () => {
         { provide: `${ITINERARY_CITY_MODEL}Model`, useValue: cityModel },
         {
           provide: `${Activity.name}Model`,
+          useValue: { find: jest.fn(() => mockQuery([])) },
+        },
+        {
+          provide: `${BudgetEntry.name}Model`,
+          useValue: { find: jest.fn(() => mockQuery([])) },
+        },
+        {
+          provide: `${TransportCost.name}Model`,
           useValue: { find: jest.fn(() => mockQuery([])) },
         },
         { provide: getConnectionToken(), useValue: fakeConnection() },

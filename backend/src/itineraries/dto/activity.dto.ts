@@ -2,42 +2,34 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsNotEmpty,
-  IsNumber,
   IsObject,
   IsString,
-  Length,
   Matches,
   MaxLength,
-  Min,
   ValidateNested,
 } from 'class-validator';
 
 import { ClearableWithNull } from '../common/clearable-with-null.decorator';
+import { IsCurrencyCode, IsMoneyAmount } from '../common/money.decorators';
 import { OptionalButNotNull } from '../common/optional-but-not-null.decorator';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
 
-const toUpper = ({ value }: { value: unknown }) =>
-  typeof value === 'string' ? value.trim().toUpperCase() : value;
-
 /** 24-hour "HH:mm", e.g. "09:05" or "14:30". */
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-/** ITN-10: optional cost of an activity. */
+/** ITN-10: optional cost of an activity (same money rules as budgets). */
 export class ActivityCostDto {
   @ApiProperty({ example: 250, minimum: 0 })
-  @IsNumber({ allowNaN: false, allowInfinity: false, maxDecimalPlaces: 2 })
-  @Min(0)
+  @IsMoneyAmount()
   amount!: number;
 
   @ApiProperty({
     example: 'EGP',
     description: 'Currency code from the seeded countries list',
   })
-  @Transform(toUpper)
-  @IsString()
-  @Length(3, 3)
+  @IsCurrencyCode()
   currency!: string;
 }
 
