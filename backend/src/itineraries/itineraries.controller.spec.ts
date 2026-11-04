@@ -188,6 +188,30 @@ describe('ItinerariesController (HTTP)', () => {
     });
   });
 
+  it.each(['title', 'countries', 'startDate', 'visibility'])(
+    'rejects an explicit null %s on PATCH (400)',
+    async (field) => {
+      await request(app.getHttpServer())
+        .patch(`/api/itineraries/${new Types.ObjectId().toString()}`)
+        .set('Cookie', authCookie())
+        .send({ [field]: null })
+        .expect(400);
+      expect(service.update).not.toHaveBeenCalled();
+    },
+  );
+
+  it('still allows omitting fields on PATCH (partial update)', async () => {
+    const id = new Types.ObjectId().toString();
+    await request(app.getHttpServer())
+      .patch(`/api/itineraries/${id}`)
+      .set('Cookie', authCookie())
+      .send({ title: 'Only the title' })
+      .expect(200);
+    expect(service.update).toHaveBeenCalledWith(expect.anything(), id, {
+      title: 'Only the title',
+    });
+  });
+
   it('returns 204 on delete', async () => {
     await request(app.getHttpServer())
       .delete(`/api/itineraries/${new Types.ObjectId().toString()}`)

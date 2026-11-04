@@ -116,3 +116,22 @@ itineraries the user does not own), a cookie-based JWT guard local to the
 itineraries module, and unit and HTTP-level tests. Reviewed each file before
 committing it on feature/ITN-01-ITN-03-itinerary-crud.
 ================================================
+
+================================================
+Date: 2026-11-04
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-01, ITN-20
+
+Prompt:
+An automated pull request review (Codex) says that PATCH /api/itineraries/:id
+accepts explicit null values for title, startDate and visibility, because
+PartialType and @IsOptional() skip validation for null, which leads to HTTP 500
+errors or an invalid visibility. Is this correct, and how should it be fixed?
+
+How the output was used:
+Confirmed the issue in the class-validator source (@IsOptional skips both null
+and undefined), reproduced it with failing HTTP tests, and fixed it with
+PartialType(..., { skipNullProperties: false }) and ValidateIf so that fields may
+be omitted but an explicit null is rejected with HTTP 400.
+================================================
