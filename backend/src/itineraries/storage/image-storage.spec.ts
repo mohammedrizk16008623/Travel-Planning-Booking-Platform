@@ -96,4 +96,27 @@ describe('ImageStorageService (real files in a temporary folder)', () => {
     expect(readdirSync(join(dir, 'activities'))).toEqual([]);
     expect(existsSync(join(dir, 'keep.txt'))).toBe(true);
   });
+
+  it('duplicate() copies a file under a NEW random name (ITN-21 clones)', async () => {
+    const original = await storage.save(PNG_HEADER, 'image/png');
+
+    const copy = await storage.duplicate(original);
+
+    expect(copy).toMatch(/^[0-9a-f-]{36}\.png$/);
+    expect(copy).not.toBe(original);
+    expect(readdirSync(join(dir, 'activities')).sort()).toEqual(
+      [original, copy].sort(),
+    );
+    // Independent: deleting the original keeps the copy.
+    await storage.remove([original]);
+    expect(existsSync(join(dir, 'activities', copy!))).toBe(true);
+    expect(existsSync(join(dir, 'activities', original))).toBe(false);
+  });
+
+  it('duplicate() returns null for a missing file or an unsafe name', async () => {
+    expect(
+      await storage.duplicate('3f9a0000-0000-4000-8000-000000000000.jpg'),
+    ).toBeNull();
+    expect(await storage.duplicate('../secret.txt')).toBeNull();
+  });
 });

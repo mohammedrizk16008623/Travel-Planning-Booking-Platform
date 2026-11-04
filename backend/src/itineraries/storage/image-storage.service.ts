@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
-import { createReadStream, ReadStream } from 'node:fs';
-import { mkdir, stat, unlink, writeFile } from 'node:fs/promises';
+import { constants, createReadStream, ReadStream } from 'node:fs';
+import { copyFile, mkdir, stat, unlink, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 
 import { AllowedImageType, IMAGE_EXTENSIONS } from './image-signature';
@@ -46,6 +46,34 @@ export class ImageStorageService {
     const fileName = `${randomUUID()}.${IMAGE_EXTENSIONS[mimeType]}`;
     await writeFile(join(this.directory, fileName), buffer, { flag: 'wx' });
     return fileName;
+  }
+
+  /**
+   * ITN-21: copies a stored image under a new random name, so a cloned
+   * itinerary does not share files with the original (deleting the
+   * original's activity must not break the clone's images).
+   * Returns null if the name is not server-generated or the file is missing.
+   */
+  async duplicate(fileName: string): Promise<string | null> {
+    if (!STORED_NAME_PATTERN.test(fileName)) {
+      return null;
+    }
+    const extension = fileName.slice(fileName.lastIndexOf('.'));
+    const copyName = `${randomUUID()}${extension}`;
+    try {
+      await copyFile(
+        join(this.directory, fileName),
+        join(this.directory, copyName),
+        constants.COPYFILE_EXCL,
+      );
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT') {
+        return null;
+      }
+      throw error;
+    }
+    return copyName;
   }
 
   /**

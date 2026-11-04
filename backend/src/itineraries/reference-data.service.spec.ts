@@ -1,0 +1,63 @@
+import { Test } from '@nestjs/testing';
+
+import {
+  containsPattern,
+  ReferenceDataService,
+} from './reference-data.service';
+import {
+  ITINERARY_CITY_MODEL,
+  ITINERARY_COUNTRY_MODEL,
+} from './schemas/reference-data.schema';
+import { mockQuery } from './testing/mock-query';
+
+describe('containsPattern (safe keyword matching)', () => {
+  it('matches case-insensitively anywhere in the text', () => {
+    expect(containsPattern('par').test('Paris')).toBe(true);
+    expect(containsPattern('NILE').test('Nile cruise')).toBe(true);
+  });
+
+  it.each(['.*', '(((', 'a+b', '[x]', '$^', 'c:\\path'])(
+    'treats %s as plain text, not a pattern',
+    (input) => {
+      const pattern = containsPattern(input);
+      expect(pattern.test(`before ${input} after`)).toBe(true);
+      // ".*" must NOT match arbitrary text.
+      expect(pattern.test('completely different')).toBe(false);
+    },
+  );
+});
+
+describe('ReferenceDataService.findLocationsMatching (ITN-21)', () => {
+  let service: ReferenceDataService;
+  const countryModel = {
+    find: jest.fn(() => mockQuery([{ code: 'FR' }])),
+  };
+  const cityModel = {
+    find: jest.fn(() => mockQuery([{ city_id: 'paris' }])),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        ReferenceDataService,
+        { provide: `${ITINERARY_COUNTRY_MODEL}Model`, useValue: countryModel },
+        { provide: `${ITINERARY_CITY_MODEL}Model`, useValue: cityModel },
+      ],
+    }).compile();
+    service = moduleRef.get(ReferenceDataService);
+  });
+
+  it('turns a keyword into matching country codes and city ids', async () => {
+    await expect(service.findLocationsMatching('fr')).resolves.toEqual({
+      countryCodes: ['FR'],
+      cityIds: ['paris'],
+    });
+
+    const [countryFilter] = countryModel.find.mock.calls[0] as unknown as [
+      { $or: [{ name: RegExp }, { code: string }] },
+    ];
+    expect(countryFilter.$or[0].name.test('France')).toBe(true);
+    expect(countryFilter.$or[1]).toEqual({ code: 'FR' });
+  });
+});

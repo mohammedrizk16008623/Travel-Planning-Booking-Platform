@@ -89,6 +89,8 @@ describe('DTO null safety (itineraries module)', () => {
         'UpdateBudgetEntryDto',
         'CreateTransportCostDto',
         'UpdateTransportCostDto',
+        'BudgetSummaryQueryDto',
+        'PublicSearchQueryDto',
       ]),
     );
   });

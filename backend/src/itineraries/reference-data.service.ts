@@ -51,4 +51,39 @@ export class ReferenceDataService {
       throw new BadRequestException(`Unknown city: ${unknown.join(', ')}`);
     }
   }
+
+  /**
+   * ITN-21 keyword search: itineraries store country CODES and city IDS, so
+   * a keyword like "par" is first turned into the countries and cities whose
+   * name contains it (case-insensitive). A 2-letter keyword also matches a
+   * country code exactly ("fr" -> FR).
+   */
+  async findLocationsMatching(
+    keyword: string,
+  ): Promise<{ countryCodes: string[]; cityIds: string[] }> {
+    const pattern = containsPattern(keyword);
+    const [countries, cities] = await Promise.all([
+      this.countryModel
+        .find({
+          $or: [{ name: pattern }, { code: keyword.toUpperCase() }],
+        })
+        .select('code')
+        .lean()
+        .exec(),
+      this.cityModel.find({ name: pattern }).select('city_id').lean().exec(),
+    ]);
+    return {
+      countryCodes: countries.map((country) => country.code),
+      cityIds: cities.map((city) => city.city_id),
+    };
+  }
+}
+
+/**
+ * Case-insensitive "contains" pattern for user input. Every special
+ * character is escaped, so input like ".*" or "(((" is matched literally:
+ * it can neither match everything nor make the database do expensive work.
+ */
+export function containsPattern(text: string): RegExp {
+  return new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
 }

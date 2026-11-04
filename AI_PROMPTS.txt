@@ -269,3 +269,27 @@ attached, it is kept and the upload succeeds; if the check itself fails, the
 file is kept and its name logged, because a leftover file is safer than a
 broken image. Confirmed with tests that both directions are guarded.
 ================================================
+
+================================================
+Date: 2026-11-04
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-20, ITN-21, ITN-01, GEN-10
+
+Prompt:
+Explain the plan for the public itinerary branch (search, read-only view and
+clone), then implement it using the recommended choices, but only where they
+are required by the user stories; do not add anything extra.
+
+How the output was used:
+Checked each recommendation against ITN-21 and kept only what it requires:
+budget entries in the public view (no extra totals), credit for the author of
+the cloned itinerary, and copied image files so clones stay independent;
+removed the author name and city list from search results. Implemented guest
+search (keyword over title, country or city; country, city and duration
+filters), the read-only public view with the author's name, and cloning in one
+transaction with new ids for every day and record. Every public query is
+restricted to public, non-hidden itineraries; keywords are escaped; copied
+files are removed if the clone fails. Added unit and HTTP tests and confirmed
+each protection's test fails when it is removed.
+================================================
