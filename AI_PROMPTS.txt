@@ -135,3 +135,22 @@ and undefined), reproduced it with failing HTTP tests, and fixed it with
 PartialType(..., { skipNullProperties: false }) and ValidateIf so that fields may
 be omitted but an explicit null is rejected with HTTP 400.
 ================================================
+
+================================================
+Date: 2026-11-04
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-01, ITN-03, ITN-20, GEN-13
+
+Prompt:
+Why was the explicit-null bug made and not caught, and how can this kind of
+mistake be prevented in the rest of my endpoints instead of relying on being
+more careful? Implement the safeguards before starting the next branch.
+
+How the output was used:
+Added an OptionalButNotNull decorator to replace @IsOptional() in the
+itineraries module, an automatic test that discovers every DTO in the module and
+checks that null is rejected for every validated field (and that @IsOptional()
+is not used), and an integration test that runs validation together with the
+real service. Verified both tests fail when the original bug is re-introduced.
+================================================
