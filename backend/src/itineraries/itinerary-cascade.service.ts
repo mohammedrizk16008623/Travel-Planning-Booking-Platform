@@ -3,10 +3,15 @@ import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model, Types } from 'mongoose';
 
 import { Activity } from './schemas/activity.schema';
+import { BudgetEntry } from './schemas/budget-entry.schema';
+import { TransportCost } from './schemas/transport-cost.schema';
 import { ImageStorageService } from './storage/image-storage.service';
 
+type ChildFilter = { itineraryId: Types.ObjectId; dayId?: Types.ObjectId };
+
 /**
- * Deletes the records that belong to a day or an itinerary.
+ * Deletes the records that belong to a day or an itinerary: activities,
+ * budget entries and transport costs.
  *
  * Callers run these methods INSIDE a MongoDB transaction together with the
  * day/itinerary change, so either everything is deleted or nothing is.
@@ -16,14 +21,16 @@ import { ImageStorageService } from './storage/image-storage.service';
  * `removeFiles` AFTER the transaction has committed. If a file delete fails,
  * it leaves an unreachable file, never an activity pointing at a missing
  * image.
- *
- * (Budget entries and transport costs are added here in the budgets branch.)
  */
 @Injectable()
 export class ItineraryCascadeService {
   constructor(
     @InjectModel(Activity.name)
     private readonly activityModel: Model<Activity>,
+    @InjectModel(BudgetEntry.name)
+    private readonly budgetEntryModel: Model<BudgetEntry>,
+    @InjectModel(TransportCost.name)
+    private readonly transportCostModel: Model<TransportCost>,
     private readonly imageStorage: ImageStorageService,
   ) {}
 
@@ -33,7 +40,7 @@ export class ItineraryCascadeService {
     dayId: Types.ObjectId,
     session: ClientSession,
   ): Promise<string[]> {
-    return this.deleteActivities({ itineraryId, dayId }, session);
+    return this.deleteChildren({ itineraryId, dayId }, session);
   }
 
   /** ITN-01: delete everything attached to an itinerary. */
@@ -41,7 +48,7 @@ export class ItineraryCascadeService {
     itineraryId: Types.ObjectId,
     session: ClientSession,
   ): Promise<string[]> {
-    return this.deleteActivities({ itineraryId }, session);
+    return this.deleteChildren({ itineraryId }, session);
   }
 
   /** Deletes image files; call only after the transaction committed. */
@@ -49,8 +56,12 @@ export class ItineraryCascadeService {
     await this.imageStorage.remove(fileNames);
   }
 
-  private async deleteActivities(
-    filter: { itineraryId: Types.ObjectId; dayId?: Types.ObjectId },
+  /**
+   * Runs one after another, not in parallel: operations inside a single
+   * MongoDB transaction must not run concurrently on the same session.
+   */
+  private async deleteChildren(
+    filter: ChildFilter,
     session: ClientSession,
   ): Promise<string[]> {
     const activities = await this.activityModel
@@ -61,6 +72,8 @@ export class ItineraryCascadeService {
       .exec();
 
     await this.activityModel.deleteMany(filter).session(session).exec();
+    await this.budgetEntryModel.deleteMany(filter).session(session).exec();
+    await this.transportCostModel.deleteMany(filter).session(session).exec();
 
     return activities.flatMap((activity) =>
       activity.images.map((image) => image.fileName),

@@ -10,23 +10,15 @@ import { Connection, Error as MongooseError, Model, Types } from 'mongoose';
 
 import { ActivityView, toActivityView } from './activity-view';
 import { AuthenticatedUser } from './auth/authenticated-user';
-import {
-  ActivityCostDto,
-  CreateActivityDto,
-  UpdateActivityDto,
-} from './dto/activity.dto';
+import { CreateActivityDto, UpdateActivityDto } from './dto/activity.dto';
 import { ItinerariesService } from './itineraries.service';
 import { ItineraryCascadeService } from './itinerary-cascade.service';
+import { ReferenceDataService } from './reference-data.service';
 import {
   Activity,
   ActivityDocument,
   MAX_ACTIVITY_IMAGES,
 } from './schemas/activity.schema';
-import { Itinerary } from './schemas/itinerary.schema';
-import {
-  ITINERARY_COUNTRY_MODEL,
-  RefCountry,
-} from './schemas/reference-data.schema';
 import { detectImageType } from './storage/image-signature';
 import { ImageStorageService } from './storage/image-storage.service';
 import { UploadedImageFile } from './storage/uploaded-image-file';
@@ -44,29 +36,15 @@ export class ActivitiesService {
   constructor(
     @InjectModel(Activity.name)
     private readonly activityModel: Model<Activity>,
-    @InjectModel(Itinerary.name)
-    private readonly itineraryModel: Model<Itinerary>,
-    @InjectModel(ITINERARY_COUNTRY_MODEL)
-    private readonly countryModel: Model<RefCountry>,
     @InjectConnection()
     private readonly connection: Connection,
     private readonly itinerariesService: ItinerariesService,
+    private readonly referenceData: ReferenceDataService,
     private readonly cascade: ItineraryCascadeService,
     private readonly imageStorage: ImageStorageService,
   ) {}
 
-  /**
-   * ITN-10: add an activity to a day of one of my itineraries.
-   *
-   * Race this guards against: the day is deleted at the same moment the
-   * activity is created. Without care, the new activity could be inserted
-   * just after the day's activities were cleaned up, leaving an orphan that
-   * would still count in the budget. So the insert runs in a transaction
-   * that also writes to the itinerary ("touch updatedAt, only if the day
-   * still exists"). Two transactions writing the same itinerary cannot both
-   * commit: MongoDB aborts one and Mongoose retries it, and on retry the day
-   * is gone, so the request ends with 404 instead of an orphan.
-   */
+  /** ITN-10: add an activity to a day of one of my itineraries. */
   async create(
     user: AuthenticatedUser,
     itineraryId: string,
@@ -81,22 +59,13 @@ export class ActivitiesService {
       throw new NotFoundException('Day not found in this itinerary');
     }
     if (dto.cost) {
-      await this.assertSupportedCurrency(dto.cost);
+      await this.referenceData.assertSupportedCurrency(dto.cost.currency);
     }
 
     let created: ActivityDocument | undefined;
     await this.connection.transaction(async (session) => {
-      const touched = await this.itineraryModel
-        .updateOne(
-          { _id: itinerary._id, ownerId: itinerary.ownerId, 'days._id': dayId },
-          { $set: { updatedAt: new Date() } },
-          { session, timestamps: false },
-        )
-        .exec();
-      if (touched.matchedCount === 0) {
-        throw new NotFoundException('Day not found in this itinerary');
-      }
-
+      // Guards against the day being deleted at the same moment.
+      await this.itinerariesService.lockDayForWrite(itinerary, dayId, session);
       [created] = await this.activityModel.create(
         [
           {
@@ -133,7 +102,7 @@ export class ActivitiesService {
     if (dto.time !== undefined) activity.time = dto.time; // null clears
     if (dto.cost !== undefined) {
       if (dto.cost !== null) {
-        await this.assertSupportedCurrency(dto.cost);
+        await this.referenceData.assertSupportedCurrency(dto.cost.currency);
       }
       activity.cost = dto.cost; // null clears
     }
@@ -327,17 +296,5 @@ export class ActivitiesService {
     return new ConflictException(
       `An activity can have at most ${MAX_ACTIVITY_IMAGES} images`,
     );
-  }
-
-  /** ITN-14: costs use a currency from the seeded countries list. */
-  private async assertSupportedCurrency(cost: ActivityCostDto): Promise<void> {
-    const supported = await this.countryModel.distinct('currency').exec();
-    if (!supported.includes(cost.currency)) {
-      throw new BadRequestException(
-        `Unsupported currency: ${cost.currency}. Supported: ${[...supported]
-          .sort()
-          .join(', ')}`,
-      );
-    }
   }
 }

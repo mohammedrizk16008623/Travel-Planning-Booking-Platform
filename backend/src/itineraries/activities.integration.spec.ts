@@ -33,6 +33,9 @@ import {
   ITINERARY_CITY_MODEL,
   ITINERARY_COUNTRY_MODEL,
 } from './schemas/reference-data.schema';
+import { ReferenceDataService } from './reference-data.service';
+import { BudgetEntry } from './schemas/budget-entry.schema';
+import { TransportCost } from './schemas/transport-cost.schema';
 import { ImageStorageService } from './storage/image-storage.service';
 import { fakeConnection } from './testing/fake-transaction';
 import { GIF_HEADER, pngOfSize } from './testing/image-fixtures';
@@ -90,6 +93,7 @@ describe('Activities (HTTP, real uploads)', () => {
         ActivitiesService,
         ItinerariesService,
         ItineraryCascadeService,
+        ReferenceDataService,
         ImageStorageService,
         ItineraryJwtAuthGuard,
         TravelerOnlyGuard,
@@ -99,6 +103,14 @@ describe('Activities (HTTP, real uploads)', () => {
         { provide: `${Itinerary.name}Model`, useValue: itineraryModel },
         { provide: `${ITINERARY_COUNTRY_MODEL}Model`, useValue: countryModel },
         { provide: `${ITINERARY_CITY_MODEL}Model`, useValue: {} },
+        {
+          provide: `${BudgetEntry.name}Model`,
+          useValue: { find: jest.fn(() => mockQuery([])) },
+        },
+        {
+          provide: `${TransportCost.name}Model`,
+          useValue: { find: jest.fn(() => mockQuery([])) },
+        },
         { provide: getConnectionToken(), useValue: fakeConnection() },
       ],
     }).compile();

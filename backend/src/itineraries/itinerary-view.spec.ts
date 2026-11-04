@@ -5,9 +5,12 @@ import {
   buildDays,
   ItinerarySource,
   parseDateOnly,
+  toItineraryDetail,
   toItinerarySummary,
 } from './itinerary-view';
+import { BudgetCategory } from './schemas/budget-entry.schema';
 import { ItineraryVisibility } from './schemas/itinerary.schema';
+import { TransportMode } from './schemas/transport-cost.schema';
 
 function makeItinerary(cityIds: string[]): ItinerarySource {
   return {
@@ -84,5 +87,44 @@ describe('itinerary view helpers', () => {
         endDate: '2026-12-31',
       },
     );
+  });
+
+  it('places budget entries and transport costs on their own day (ITN-14, ITN-16)', () => {
+    const itinerary = makeItinerary(['cairo', 'paris']);
+    const [day1, day2] = itinerary.days;
+    const base = { _id: new Types.ObjectId(), itineraryId: itinerary._id };
+
+    const detail = toItineraryDetail(itinerary, {
+      budgetEntries: [
+        {
+          ...base,
+          dayId: day2._id,
+          category: BudgetCategory.FOOD,
+          amount: 20,
+          currency: 'EUR',
+        },
+      ],
+      transportCosts: [
+        {
+          ...base,
+          _id: new Types.ObjectId(),
+          dayId: day1._id,
+          mode: TransportMode.TRAIN,
+          fromCityId: 'cairo',
+          toCityId: 'paris',
+          amount: 90,
+          currency: 'EUR',
+        },
+      ],
+    });
+
+    expect(detail.days[0].budgetEntries).toEqual([]);
+    expect(detail.days[0].transportCosts).toMatchObject([
+      { mode: 'train', amount: 90, note: '' },
+    ]);
+    expect(detail.days[1].budgetEntries).toMatchObject([
+      { category: 'food', amount: 20, currency: 'EUR', note: '' },
+    ]);
+    expect(detail.days[1].activities).toEqual([]);
   });
 });

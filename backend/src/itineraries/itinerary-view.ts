@@ -6,6 +6,14 @@ import {
   sortActivities,
   toActivityView,
 } from './activity-view';
+import {
+  BudgetEntrySource,
+  BudgetEntryView,
+  toBudgetEntryView,
+  toTransportCostView,
+  TransportCostSource,
+  TransportCostView,
+} from './budget-view';
 import { ClonedFrom, ItineraryVisibility } from './schemas/itinerary.schema';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -135,25 +143,49 @@ export function toItinerarySummary(source: ItinerarySource) {
   };
 }
 
+/** Records attached to an itinerary's days, shown in its detail view. */
+export interface ItineraryChildren {
+  activities?: ActivitySource[];
+  budgetEntries?: BudgetEntrySource[];
+  transportCosts?: TransportCostSource[];
+}
+
+function groupByDay<T extends { dayId: Types.ObjectId }>(
+  items: T[],
+): Map<string, T[]> {
+  const byDay = new Map<string, T[]>();
+  for (const item of items) {
+    const key = item.dayId.toString();
+    byDay.set(key, [...(byDay.get(key) ?? []), item]);
+  }
+  return byDay;
+}
+
 /**
  * ITN-03 detail view for the owner: days with derived numbers/dates, each
- * with its activities (ITN-10), plus the city groups (ITN-09).
+ * with its activities (ITN-10), budget entries (ITN-14) and transport costs
+ * (ITN-16), plus the city groups (ITN-09). Converted totals are in the
+ * budget summary, so this view never depends on the exchange-rate API.
  */
 export function toItineraryDetail(
   source: ItinerarySource,
-  activities: ActivitySource[] = [],
+  children: ItineraryChildren = {},
 ) {
-  const byDay = new Map<string, ActivitySource[]>();
-  for (const activity of activities) {
-    const key = activity.dayId.toString();
-    byDay.set(key, [...(byDay.get(key) ?? []), activity]);
-  }
+  const activitiesByDay = groupByDay(children.activities ?? []);
+  const budgetsByDay = groupByDay(children.budgetEntries ?? []);
+  const transportByDay = groupByDay(children.transportCosts ?? []);
 
-  const days: (DayView & { activities: ActivityView[] })[] = buildDays(
-    source,
-  ).map((day) => ({
+  const days: (DayView & {
+    activities: ActivityView[];
+    budgetEntries: BudgetEntryView[];
+    transportCosts: TransportCostView[];
+  })[] = buildDays(source).map((day) => ({
     ...day,
-    activities: sortActivities(byDay.get(day.id) ?? []).map(toActivityView),
+    activities: sortActivities(activitiesByDay.get(day.id) ?? []).map(
+      toActivityView,
+    ),
+    budgetEntries: (budgetsByDay.get(day.id) ?? []).map(toBudgetEntryView),
+    transportCosts: (transportByDay.get(day.id) ?? []).map(toTransportCostView),
   }));
 
   return {

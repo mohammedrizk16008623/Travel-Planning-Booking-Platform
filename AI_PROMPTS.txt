@@ -205,6 +205,31 @@ when that protection is removed.
 Date: 2026-11-04
 Student: Yassin Amr
 Tool: Claude (Claude Code)
+Related Requirement: ITN-14, ITN-16, ITN-18
+
+Prompt:
+Explain the design of the budgeting branch (budget entries, intercity transport
+costs, exchange-rate conversion with FXRatesAPI and the budget summary) and who
+is responsible for the FXRatesAPI key. Then build the part that does not depend
+on the exchange-rate API first: adding, editing and deleting budget entries and
+transport costs.
+
+How the output was used:
+Confirmed from the project documents that the FXRatesAPI integration and its
+key are my responsibility (ITN-18) and that the key belongs only in the local
+backend/.env. Split the work into budgets/transport (this branch) and exchange
+rates/summary (next branch). Implemented the six budget and transport-cost
+endpoints, shared money validation, a shared reference-data service, and a
+shared "day still exists" check used by activities, budgets and transport costs
+inside their transactions. Extended day and itinerary deletion to remove budget
+entries and transport costs. Added unit and HTTP tests and confirmed each
+protection's test fails when that protection is removed.
+================================================
+
+================================================
+Date: 2026-11-04
+Student: Yassin Amr
+Tool: Claude (Claude Code)
 Related Requirement: ITN-12, GEN-08
 
 Prompt:

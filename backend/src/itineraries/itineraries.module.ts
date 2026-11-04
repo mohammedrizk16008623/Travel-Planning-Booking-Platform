@@ -9,12 +9,16 @@ import { ActivitiesService } from './activities.service';
 import { ActivityImagesController } from './activity-images.controller';
 import { ItineraryJwtAuthGuard } from './auth/jwt-auth.guard';
 import { TravelerOnlyGuard } from './auth/traveler-only.guard';
+import { BudgetEntriesController } from './budget-entries.controller';
+import { BudgetEntriesService } from './budget-entries.service';
 import { ItinerariesController } from './itineraries.controller';
+import { ItinerariesService } from './itineraries.service';
+import { ItineraryCascadeService } from './itinerary-cascade.service';
 import { ItineraryDaysController } from './itinerary-days.controller';
 import { ItineraryDaysService } from './itinerary-days.service';
-import { ItineraryCascadeService } from './itinerary-cascade.service';
-import { ItinerariesService } from './itineraries.service';
+import { ReferenceDataService } from './reference-data.service';
 import { Activity, ActivitySchema } from './schemas/activity.schema';
+import { BudgetEntry, BudgetEntrySchema } from './schemas/budget-entry.schema';
 import { Itinerary, ItinerarySchema } from './schemas/itinerary.schema';
 import {
   ITINERARY_CITY_MODEL,
@@ -22,7 +26,13 @@ import {
   RefCitySchema,
   RefCountrySchema,
 } from './schemas/reference-data.schema';
+import {
+  TransportCost,
+  TransportCostSchema,
+} from './schemas/transport-cost.schema';
 import { ImageStorageService } from './storage/image-storage.service';
+import { TransportCostsController } from './transport-costs.controller';
+import { TransportCostsService } from './transport-costs.service';
 
 @Module({
   imports: [
@@ -42,6 +52,8 @@ import { ImageStorageService } from './storage/image-storage.service';
     MongooseModule.forFeature([
       { name: Itinerary.name, schema: ItinerarySchema },
       { name: Activity.name, schema: ActivitySchema },
+      { name: BudgetEntry.name, schema: BudgetEntrySchema },
+      { name: TransportCost.name, schema: TransportCostSchema },
       { name: ITINERARY_COUNTRY_MODEL, schema: RefCountrySchema },
       { name: ITINERARY_CITY_MODEL, schema: RefCitySchema },
     ]),
@@ -51,11 +63,16 @@ import { ImageStorageService } from './storage/image-storage.service';
     ItineraryDaysController,
     ActivitiesController,
     ActivityImagesController,
+    BudgetEntriesController,
+    TransportCostsController,
   ],
   providers: [
     ItinerariesService,
     ItineraryDaysService,
     ActivitiesService,
+    BudgetEntriesService,
+    TransportCostsService,
+    ReferenceDataService,
     ItineraryCascadeService,
     ImageStorageService,
     ItineraryJwtAuthGuard,
