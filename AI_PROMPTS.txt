@@ -269,3 +269,50 @@ attached, it is kept and the upload succeeds; if the check itself fails, the
 file is kept and its name logged, because a leftover file is safer than a
 broken image. Confirmed with tests that both directions are guarded.
 ================================================
+
+================================================
+Date: 2026-11-04
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-20, ITN-21, ITN-01, GEN-10
+
+Prompt:
+Explain the plan for the public itinerary branch (search, read-only view and
+clone), then implement it using the recommended choices, but only where they
+are required by the user stories; do not add anything extra.
+
+How the output was used:
+Checked each recommendation against ITN-21 and kept only what it requires:
+budget entries in the public view (no extra totals), credit for the author of
+the cloned itinerary, and copied image files so clones stay independent;
+removed the author name and city list from search results. Implemented guest
+search (keyword over title, country or city; country, city and duration
+filters), the read-only public view with the author's name, and cloning in one
+transaction with new ids for every day and record. Every public query is
+restricted to public, non-hidden itineraries; keywords are escaped; copied
+files are removed if the clone fails. Added unit and HTTP tests and confirmed
+each protection's test fails when it is removed.
+================================================
+
+================================================
+Date: 2026-11-04
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: GEN-08, ITN-20, GEN-10, ITN-18, ITN-14
+
+Prompt:
+An automated pull request review (Codex) reported two issues: (1) activity
+images are served to anyone without checking the itinerary's visibility, with a
+year-long public cache, so images stay reachable after an itinerary is made
+private or hidden; (2) converting money with floating-point numbers can round a
+value that is exactly half a cent down (0.29 USD to EUR at 0.5 gives 14 cents
+instead of 15). Explain both, then fix them on the branches where the code
+lives and carry the fixes forward to the later branches.
+
+How the output was used:
+Verified both issues (reproduced the 14.4999... rounding). Images are now served
+only if their itinerary is currently public and not hidden, or to its owner or
+an admin, with optional login and no caching (Cache-Control: no-store). Money
+conversion now uses whole-number (BigInt) arithmetic with half-up rounding.
+Added regression tests and confirmed they fail when each fix is removed.
+================================================

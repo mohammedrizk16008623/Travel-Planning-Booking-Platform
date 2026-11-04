@@ -6,6 +6,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { UsersModule } from '../users/users.module';
 import { ActivitiesController } from './activities.controller';
 import { ActivitiesService } from './activities.service';
+import { ActivityImageAccessService } from './activity-image-access.service';
 import { ActivityImagesController } from './activity-images.controller';
 import { ItineraryJwtAuthGuard } from './auth/jwt-auth.guard';
 import { TravelerOnlyGuard } from './auth/traveler-only.guard';
@@ -24,6 +25,8 @@ import { ItinerariesService } from './itineraries.service';
 import { ItineraryCascadeService } from './itinerary-cascade.service';
 import { ItineraryDaysController } from './itinerary-days.controller';
 import { ItineraryDaysService } from './itinerary-days.service';
+import { PublicItinerariesController } from './public-itineraries.controller';
+import { PublicItinerariesService } from './public-itineraries.service';
 import { ReferenceDataService } from './reference-data.service';
 import { Activity, ActivitySchema } from './schemas/activity.schema';
 import { BudgetEntry, BudgetEntrySchema } from './schemas/budget-entry.schema';
@@ -69,6 +72,8 @@ import { TransportCostsService } from './transport-costs.service';
     ]),
   ],
   controllers: [
+    // First, so 'public/...' paths are matched before the ':id' routes.
+    PublicItinerariesController,
     ItinerariesController,
     ItineraryDaysController,
     ActivitiesController,
@@ -81,9 +86,11 @@ import { TransportCostsService } from './transport-costs.service';
     ItinerariesService,
     ItineraryDaysService,
     ActivitiesService,
+    ActivityImageAccessService,
     BudgetEntriesService,
     TransportCostsService,
     ReferenceDataService,
+    PublicItinerariesService,
     BudgetSummaryService,
     ExchangeRatesService,
     FxRatesClient,

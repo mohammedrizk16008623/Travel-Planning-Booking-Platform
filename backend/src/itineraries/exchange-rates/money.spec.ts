@@ -61,4 +61,33 @@ describe('money (ITN-14 / ITN-18 arithmetic)', () => {
   it('same currency needs no rates at all', () => {
     expect(convertToMinorUnits(12.5, 'EUR', 'EUR', null)).toBe(1250);
   });
+
+  describe('exact half of the smallest unit rounds UP (decimal-safe)', () => {
+    // Plain floating point turns these exact halves into x.4999... and
+    // rounds them down; the whole-number arithmetic must not.
+    const HALF_RATES = { USD: 1, EUR: 0.5, EGP: 10, JPY: 1 };
+
+    it.each([
+      // [amount, from, to, expected minor units]
+      [0.29, 'USD', 'EUR', 15], // Codex's example: 0.145 EUR -> 0.15
+      [0.03, 'USD', 'EUR', 2], // 0.015 EUR -> 0.02
+      [0.05, 'EGP', 'USD', 1], // 0.005 USD -> 0.01
+      [2.5, 'USD', 'JPY', 3], // 2.5 yen -> 3 yen
+      [1.15, 'USD', 'JPY', 1], // 1.15 yen -> 1 yen (below half)
+      [1.15, 'EUR', 'EUR', 115], // same currency, no conversion
+      [2.5, 'JPY', 'JPY', 3], // a JPY amount with decimals -> whole yen
+    ])('%p %s -> %s = %p', (amount, from, to, expected) => {
+      expect(convertToMinorUnits(amount, from, to, HALF_RATES)).toBe(expected);
+    });
+
+    it('stays exact for the largest allowed amount', () => {
+      expect(convertToMinorUnits(999999999.99, 'EGP', 'EGP', null)).toBe(
+        99999999999,
+      );
+      // 999,999,999.99 USD at 150 JPY = 149,999,999,998.5 -> half up
+      expect(convertToMinorUnits(999999999.99, 'USD', 'JPY', RATES)).toBe(
+        149999999999,
+      );
+    });
+  });
 });

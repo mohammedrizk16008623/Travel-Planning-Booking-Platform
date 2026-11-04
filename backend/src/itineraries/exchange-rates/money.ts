@@ -39,6 +39,16 @@ export function crossRate(from: string, to: string, rates: UsdRates): number {
   if (from === to) {
     return 1;
   }
+  const [fromRate, toRate] = usdRatesOrThrow(from, to, rates);
+  return toRate / fromRate;
+}
+
+/** The USD rates of both currencies, or 503 naming the missing ones. */
+function usdRatesOrThrow(
+  from: string,
+  to: string,
+  rates: UsdRates,
+): [number, number] {
   const fromRate = from === 'USD' ? 1 : rates[from];
   const toRate = to === 'USD' ? 1 : rates[to];
   const missing = [!fromRate ? from : null, !toRate ? to : null].filter(
@@ -49,12 +59,31 @@ export function crossRate(from: string, to: string, rates: UsdRates): number {
       `No exchange rate available for ${missing.join(', ')}. Try again later.`,
     );
   }
-  return toRate / fromRate;
+  return [fromRate, toRate];
 }
 
 /**
- * Converts `amount` of `from` into `to` and rounds once, to a whole number
- * of `to`'s smallest unit. `rates` may be null only when from === to.
+ * Rates are turned into whole numbers of ten-billionths (0.5 ->
+ * 5,000,000,000). Real exchange rates have far fewer than 10 decimals, so
+ * this keeps their exact decimal value.
+ */
+const RATE_SCALE = 10_000_000_000;
+
+function scaledRate(rate: number): bigint {
+  return BigInt(Math.round(rate * RATE_SCALE));
+}
+
+/**
+ * Converts `amount` of `from` into `to` and rounds ONCE, half up, to a whole
+ * number of `to`'s smallest unit. `rates` may be null only when from === to.
+ *
+ * Decimal-safe: the calculation uses only whole numbers (BigInt), never
+ * floating point. With ordinary numbers, 0.29 * 0.5 * 100 is
+ * 14.499999999999998 and would round to 14 instead of 15.
+ *   amount   -> exact hundredths (amounts have at most 2 decimals): 0.29 -> 29
+ *   rates    -> exact ten-billionths
+ *   minor    = hundredths * toRate * 10^decimals / (100 * fromRate)
+ *   half up  = floor((2 * numerator + denominator) / (2 * denominator))
  */
 export function convertToMinorUnits(
   amount: number,
@@ -62,6 +91,16 @@ export function convertToMinorUnits(
   to: string,
   rates: UsdRates | null,
 ): number {
-  const rate = from === to ? 1 : crossRate(from, to, rates ?? {});
-  return Math.round(amount * rate * 10 ** currencyDecimals(to));
+  const hundredths = BigInt(Math.round(amount * 100));
+  const targetUnits = 10n ** BigInt(currencyDecimals(to));
+
+  let numerator = hundredths * targetUnits;
+  let denominator = 100n;
+  if (from !== to) {
+    const [fromRate, toRate] = usdRatesOrThrow(from, to, rates ?? {});
+    numerator *= scaledRate(toRate);
+    denominator *= scaledRate(fromRate);
+  }
+  // Amounts are never negative (validated), so this is round-half-up.
+  return Number((2n * numerator + denominator) / (2n * denominator));
 }
