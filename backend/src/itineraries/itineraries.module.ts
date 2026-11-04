@@ -11,6 +11,14 @@ import { ItineraryJwtAuthGuard } from './auth/jwt-auth.guard';
 import { TravelerOnlyGuard } from './auth/traveler-only.guard';
 import { BudgetEntriesController } from './budget-entries.controller';
 import { BudgetEntriesService } from './budget-entries.service';
+import { BudgetSummaryController } from './budget-summary.controller';
+import { BudgetSummaryService } from './budget-summary.service';
+import {
+  ExchangeRate,
+  ExchangeRateSchema,
+} from './exchange-rates/exchange-rate.schema';
+import { ExchangeRatesService } from './exchange-rates/exchange-rates.service';
+import { FETCH_FN, FxRatesClient } from './exchange-rates/fxrates-client';
 import { ItinerariesController } from './itineraries.controller';
 import { ItinerariesService } from './itineraries.service';
 import { ItineraryCascadeService } from './itinerary-cascade.service';
@@ -36,7 +44,8 @@ import { TransportCostsService } from './transport-costs.service';
 
 @Module({
   imports: [
-    // Read-only access to the User model (account status, author name).
+    // Read-only access to the User model (account status, author name,
+    // preferred currency).
     UsersModule,
     // Same secret as the login endpoint, so its tokens can be verified here.
     JwtModule.registerAsync({
@@ -54,6 +63,7 @@ import { TransportCostsService } from './transport-costs.service';
       { name: Activity.name, schema: ActivitySchema },
       { name: BudgetEntry.name, schema: BudgetEntrySchema },
       { name: TransportCost.name, schema: TransportCostSchema },
+      { name: ExchangeRate.name, schema: ExchangeRateSchema },
       { name: ITINERARY_COUNTRY_MODEL, schema: RefCountrySchema },
       { name: ITINERARY_CITY_MODEL, schema: RefCitySchema },
     ]),
@@ -65,6 +75,7 @@ import { TransportCostsService } from './transport-costs.service';
     ActivityImagesController,
     BudgetEntriesController,
     TransportCostsController,
+    BudgetSummaryController,
   ],
   providers: [
     ItinerariesService,
@@ -73,6 +84,11 @@ import { TransportCostsService } from './transport-costs.service';
     BudgetEntriesService,
     TransportCostsService,
     ReferenceDataService,
+    BudgetSummaryService,
+    ExchangeRatesService,
+    FxRatesClient,
+    // The real network call; tests provide a fake instead.
+    { provide: FETCH_FN, useValue: fetch },
     ItineraryCascadeService,
     ImageStorageService,
     ItineraryJwtAuthGuard,

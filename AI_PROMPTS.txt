@@ -225,3 +225,26 @@ inside their transactions. Extended day and itinerary deletion to remove budget
 entries and transport costs. Added unit and HTTP tests and confirmed each
 protection's test fails when that protection is removed.
 ================================================
+
+================================================
+Date: 2026-11-04
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-18, ITN-14, ITN-09
+
+Prompt:
+Build the exchange-rate conversion and budget summary now, even though the
+FXRatesAPI could not be reached from the development environment; I will test
+it against the real API on my machine afterwards.
+
+How the output was used:
+Implemented GET /api/itineraries/:id/budget-summary: totals by category, by day
+and by city group, converted to the user's preferred (or requested) currency.
+Exchange rates are fetched once per day with USD as the base, cached in the
+shared database, shared between simultaneous requests, and replaced by the last
+cached rates (marked stale) if the API fails; with no cache the endpoint returns
+503. Amounts are rounded once to whole minor units so all totals add up exactly.
+All knowledge of the API's format is isolated in one client class to verify
+against the real API. Added unit and HTTP tests, including a hand-calculated
+example, and confirmed each protection's test fails when it is removed.
+================================================
