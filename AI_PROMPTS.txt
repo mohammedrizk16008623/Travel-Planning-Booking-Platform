@@ -74,3 +74,45 @@ How the output was used:
 Used the AI guidance to implement the login DTO, authentication service and controller, JWT configuration, and HTTP-only authentication cookie. Implemented failed login tracking and a 15-minute account lockout after five incorrect passwords. Used atomic MongoDB updates to handle failed attempts and reset the counter after successful authentication. Debugged the Mongoose updatePipeline option and diagnosed a DNS resolution issue affecting MongoDB Atlas connectivity. Verified the login behavior using Swagger and MongoDB Atlas, including failed attempts, account lockout, and successful login after lockout expiry. Confirmed that all 11 Jest tests passed across 3 test suites and that the production build completed successfully.
 
 ================================================
+================================================
+Date: 2026-11-04
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-01 to ITN-28
+
+Prompt:
+Using the project description and the Milestone 1 route assignments, explain the
+design of my itinerary and budgeting endpoints before implementing anything: the
+MongoDB data model, how each endpoint interacts with authentication, the flight
+and hotel modules and FXRatesAPI, and the reasoning behind each design choice.
+Then propose a feature-branch plan that branches from develop and never pushes
+to develop directly.
+
+How the output was used:
+Reviewed and approved a hybrid data model: days embedded inside the itinerary
+(day numbers and dates derived from their position and the start date), with
+activities, budget entries and transport costs in separate collections that
+reference the itinerary and day. Also used the explanation of the route-ordering
+issue (fixed paths such as days/reorder and public/search must be declared before
+:id routes) and the per-requirement branch plan.
+
+================================================
+Date: 2026-11-04
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-01, ITN-03, ITN-20
+
+Prompt:
+Here is the official requirements workbook. Only implement my own user stories
+and only work inside my own module folder. Do not touch other members' folders
+or user stories. Explain what changes based on the workbook, then implement the
+first branch (itinerary create, list, view, edit and delete) and walk me through
+it before committing.
+
+How the output was used:
+Used the generated itinerary schema, DTO validation (title max 100 characters,
+countries from the seeded list, YYYY-MM-DD start date), ownership checks (404 for
+itineraries the user does not own), a cookie-based JWT guard local to the
+itineraries module, and unit and HTTP-level tests. Reviewed each file before
+committing it on feature/ITN-01-ITN-03-itinerary-crud.
+================================================

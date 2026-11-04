@@ -1,0 +1,81 @@
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { InjectModel } from '@nestjs/mongoose';
+import type { Request } from 'express';
+import { Model } from 'mongoose';
+
+import { User, UserStatus } from '../../users/schemas/user.schema';
+import { AuthenticatedUser } from './authenticated-user';
+
+export const ACCESS_TOKEN_COOKIE = 'access_token';
+
+interface AccessTokenPayload {
+  sub: string;
+  email: string;
+  role: string;
+}
+
+/**
+ * Protects itinerary routes.
+ *
+ * Reads the httpOnly `access_token` cookie set by POST /api/auth/login,
+ * verifies its signature and expiry, and re-checks the account status so a
+ * suspended or deactivated user is rejected even if their token has not
+ * expired yet. On success the user is attached to `request.user`.
+ */
+@Injectable()
+export class ItineraryJwtAuthGuard implements CanActivate {
+  constructor(
+    private readonly jwtService: JwtService,
+    @InjectModel(User.name) private readonly userModel: Model<User>,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context
+      .switchToHttp()
+      .getRequest<Request & { user?: AuthenticatedUser }>();
+
+    const cookies = request.cookies as Record<string, string> | undefined;
+    const token = cookies?.[ACCESS_TOKEN_COOKIE];
+    if (!token) {
+      throw new UnauthorizedException('Authentication required');
+    }
+
+    let payload: AccessTokenPayload;
+    try {
+      payload = await this.jwtService.verifyAsync<AccessTokenPayload>(token);
+    } catch {
+      throw new UnauthorizedException('Session expired or invalid');
+    }
+
+    const user = await this.userModel
+      .findById(payload.sub)
+      .select('name role status')
+      .lean()
+      .exec();
+
+    if (!user) {
+      throw new UnauthorizedException('Session expired or invalid');
+    }
+    if (user.status !== UserStatus.ACTIVE) {
+      throw new ForbiddenException(
+        user.status === UserStatus.SUSPENDED
+          ? 'Account suspended'
+          : 'Account is not active',
+      );
+    }
+
+    request.user = {
+      userId: payload.sub,
+      name: user.name,
+      role: user.role,
+    };
+    return true;
+  }
+}
