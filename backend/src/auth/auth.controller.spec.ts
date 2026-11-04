@@ -81,4 +81,24 @@ describe('AuthController', () => {
     expect(result).not.toHaveProperty('accessToken');
   });
 
+  it('should clear the authentication cookie on logout', () => {
+    const mockResponse = {
+      clearCookie: jest.fn(),
+    };
+
+    const result = controller.logout(mockResponse as unknown as Response);
+
+    expect(mockResponse.clearCookie).toHaveBeenCalledWith(
+      'access_token',
+      expect.objectContaining({
+        httpOnly: true,
+        sameSite: 'lax',
+        path: '/',
+      }),
+    );
+
+    expect(result).toEqual({
+      message: 'Logout successful',
+    });
+  });
 });

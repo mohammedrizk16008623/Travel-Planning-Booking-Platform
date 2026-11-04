@@ -316,3 +316,16 @@ an admin, with optional login and no caching (Cache-Control: no-store). Money
 conversion now uses whole-number (BigInt) arithmetic with half-up rounding.
 Added regression tests and confirmed they fail when each fix is removed.
 ================================================
+================================================
+Date: 2026-11-04
+Student: Sam Shady Bostawros
+Tool: ChatGPT
+Related Requirement: ACC-06
+
+Prompt:
+Guide me through implementing POST /api/auth/logout in NestJS using the existing JWT authentication and HTTP-only cookie configuration. Help me write a Jest unit test, verify cookie clearing through Swagger and browser Developer Tools, correct the HTTP response status, and investigate ESLint errors while keeping unrelated changes out of the pull request.
+
+How the output was used:
+Implemented the logout endpoint in AuthController using response.clearCookie() to remove the access_token cookie and configured HTTP 200 OK. Added a Jest controller unit test verifying cookie clearing and the response message. Verified the endpoint through Swagger and confirmed the Set-Cookie header using browser Developer Tools. Successfully ran the production build and all 386 Jest tests across 24 test suites. Identified existing ESLint errors in unrelated authentication service files and kept those changes out of the ACC-06 branch.
+
+================================================
