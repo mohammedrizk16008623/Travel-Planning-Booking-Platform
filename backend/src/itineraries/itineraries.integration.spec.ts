@@ -1,0 +1,227 @@
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { JwtModule, JwtService } from '@nestjs/jwt';
+import { Test } from '@nestjs/testing';
+import cookieParser from 'cookie-parser';
+import { Types } from 'mongoose';
+import request from 'supertest';
+import type { App } from 'supertest/types';
+
+import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
+import { ItineraryJwtAuthGuard } from './auth/jwt-auth.guard';
+import { TravelerOnlyGuard } from './auth/traveler-only.guard';
+import { ItinerariesController } from './itineraries.controller';
+import { ItinerariesService } from './itineraries.service';
+import { Itinerary } from './schemas/itinerary.schema';
+import {
+  ITINERARY_CITY_MODEL,
+  ITINERARY_COUNTRY_MODEL,
+} from './schemas/reference-data.schema';
+
+/**
+ * Integration of the real layers: guards -> ValidationPipe -> controller ->
+ * REAL service. Only the database models are fake.
+ *
+ * This is the boundary the "explicit null" bug slipped through: the DTO and
+ * the service disagreed about what "not sent" means, and tests that checked
+ * each layer separately could not see it.
+ */
+
+interface MockQuery<T> {
+  select: jest.Mock<MockQuery<T>>;
+  sort: jest.Mock<MockQuery<T>>;
+  skip: jest.Mock<MockQuery<T>>;
+  limit: jest.Mock<MockQuery<T>>;
+  lean: jest.Mock<MockQuery<T>>;
+  exec: jest.Mock<Promise<T>>;
+}
+
+function query<T>(result: T): MockQuery<T> {
+  const q = {} as MockQuery<T>;
+  q.select = jest.fn(() => q);
+  q.sort = jest.fn(() => q);
+  q.skip = jest.fn(() => q);
+  q.limit = jest.fn(() => q);
+  q.lean = jest.fn(() => q);
+  q.exec = jest.fn(() => Promise.resolve(result));
+  return q;
+}
+
+interface ItineraryResponse {
+  title: string;
+  countries: string[];
+  startDate: string;
+  visibility: string;
+  days: { dayNumber: number; date: string }[];
+}
+
+describe('Itineraries (controller + validation + real service)', () => {
+  let app: INestApplication<App>;
+  let jwt: JwtService;
+  const userId = new Types.ObjectId().toString();
+
+  const itineraryModel = {
+    create: jest.fn(),
+    findOne: jest.fn(),
+    find: jest.fn(),
+    countDocuments: jest.fn(),
+    deleteOne: jest.fn(),
+  };
+  const countryModel = { find: jest.fn() };
+  const cityModel = { find: jest.fn() };
+  const userModel = {
+    findById: jest.fn(() =>
+      query({ name: 'Yassin', role: UserRole.USER, status: UserStatus.ACTIVE }),
+    ),
+  };
+
+  function storedItinerary(overrides: Record<string, unknown> = {}) {
+    return {
+      _id: new Types.ObjectId(),
+      ownerId: new Types.ObjectId(userId),
+      title: 'Trip',
+      countries: ['EG', 'FR'],
+      startDate: new Date('2026-12-01T00:00:00.000Z'),
+      visibility: 'private',
+      isHidden: false,
+      days: [{ _id: new Types.ObjectId(), cityId: 'paris', notes: '' }],
+      clonedFrom: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      save: jest.fn(() => Promise.resolve()),
+      ...overrides,
+    };
+  }
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [JwtModule.register({ secret: 'test-secret' })],
+      controllers: [ItinerariesController],
+      providers: [
+        ItinerariesService,
+        ItineraryJwtAuthGuard,
+        TravelerOnlyGuard,
+        { provide: `${User.name}Model`, useValue: userModel },
+        { provide: `${Itinerary.name}Model`, useValue: itineraryModel },
+        { provide: `${ITINERARY_COUNTRY_MODEL}Model`, useValue: countryModel },
+        { provide: `${ITINERARY_CITY_MODEL}Model`, useValue: cityModel },
+      ],
+    }).compile();
+
+    app = moduleRef.createNestApplication();
+    // Same global setup as src/main.ts.
+    app.use(cookieParser());
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+        transformOptions: { enableImplicitConversion: false },
+      }),
+    );
+    await app.init();
+    jwt = moduleRef.get(JwtService);
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  const cookie = () =>
+    `access_token=${jwt.sign({ sub: userId, email: 'y@x.com', role: 'user' })}`;
+  const server = () => app.getHttpServer();
+
+  it.each(['title', 'countries', 'startDate', 'visibility'])(
+    'PATCH with %s: null is rejected before the database is touched',
+    async (field) => {
+      await request(server())
+        .patch(`/api/itineraries/${new Types.ObjectId().toString()}`)
+        .set('Cookie', cookie())
+        .send({ [field]: null })
+        .expect(400);
+
+      expect(itineraryModel.findOne).not.toHaveBeenCalled();
+    },
+  );
+
+  it('PATCH with a valid partial body saves only that change', async () => {
+    const doc = storedItinerary();
+    itineraryModel.findOne.mockReturnValue(query(doc));
+
+    const res = await request(server())
+      .patch(`/api/itineraries/${doc._id.toString()}`)
+      .set('Cookie', cookie())
+      .send({ title: '  Renamed  ', startDate: '2027-01-10' })
+      .expect(200);
+
+    const body = res.body as ItineraryResponse;
+    expect(doc.save).toHaveBeenCalledTimes(1);
+    expect(body.title).toBe('Renamed');
+    expect(body.countries).toEqual(['EG', 'FR']);
+    // Derived date follows the new start date.
+    expect(body.days[0]).toMatchObject({ dayNumber: 1, date: '2027-01-10' });
+  });
+
+  it('PATCH that removes a country still used by a day returns 409', async () => {
+    const doc = storedItinerary();
+    itineraryModel.findOne.mockReturnValue(query(doc));
+    countryModel.find.mockReturnValue(query([{ code: 'EG' }]));
+    cityModel.find.mockReturnValue(
+      query([{ city_id: 'paris', name: 'Paris', country_code: 'FR' }]),
+    );
+
+    await request(server())
+      .patch(`/api/itineraries/${doc._id.toString()}`)
+      .set('Cookie', cookie())
+      .send({ countries: ['eg'] })
+      .expect(409);
+
+    expect(doc.save).not.toHaveBeenCalled();
+  });
+
+  it('POST with an unknown country returns 400 and creates nothing', async () => {
+    countryModel.find.mockReturnValue(query([{ code: 'EG' }]));
+
+    const res = await request(server())
+      .post('/api/itineraries')
+      .set('Cookie', cookie())
+      .send({ title: 'Trip', countries: ['EG', 'zz'], startDate: '2026-12-01' })
+      .expect(400);
+
+    expect((res.body as { message: string }).message).toBe(
+      'Unknown country code(s): ZZ',
+    );
+    expect(itineraryModel.create).not.toHaveBeenCalled();
+  });
+
+  it('POST with a valid body creates a private itinerary', async () => {
+    countryModel.find.mockReturnValue(query([{ code: 'EG' }]));
+    itineraryModel.create.mockImplementation((data: Record<string, unknown>) =>
+      Promise.resolve(storedItinerary({ ...data, days: [] })),
+    );
+
+    const res = await request(server())
+      .post('/api/itineraries')
+      .set('Cookie', cookie())
+      .send({ title: 'Trip', countries: ['eg'], startDate: '2026-12-01' })
+      .expect(201);
+
+    expect(res.body).toMatchObject({
+      countries: ['EG'],
+      startDate: '2026-12-01',
+      visibility: 'private',
+    });
+  });
+
+  it("GET someone else's itinerary returns 404", async () => {
+    itineraryModel.findOne.mockReturnValue(query(null));
+
+    await request(server())
+      .get(`/api/itineraries/${new Types.ObjectId().toString()}`)
+      .set('Cookie', cookie())
+      .expect(404);
+  });
+});
