@@ -40,7 +40,25 @@ export class ItineraryJwtAuthGuard implements CanActivate {
     const request = context
       .switchToHttp()
       .getRequest<Request & { user?: AuthenticatedUser }>();
+    request.user = await this.authenticate(request);
+    return true;
+  }
 
+  /**
+   * Optional login, for routes that guests may also use (e.g. images of a
+   * public itinerary): returns the logged-in user, or null for a guest.
+   * Never throws; an invalid, expired or suspended session counts as a guest.
+   */
+  async identify(request: Request): Promise<AuthenticatedUser | null> {
+    try {
+      return await this.authenticate(request);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Throws 401 (no/invalid session) or 403 (account not active). */
+  async authenticate(request: Request): Promise<AuthenticatedUser> {
     const cookies = request.cookies as Record<string, string> | undefined;
     const token = cookies?.[ACCESS_TOKEN_COOKIE];
     if (!token) {
@@ -71,11 +89,6 @@ export class ItineraryJwtAuthGuard implements CanActivate {
       );
     }
 
-    request.user = {
-      userId: payload.sub,
-      name: user.name,
-      role: user.role,
-    };
-    return true;
+    return { userId: payload.sub, name: user.name, role: user.role };
   }
 }

@@ -84,3 +84,6 @@ export const ActivitySchema = SchemaFactory.createForClass(Activity);
 // Activities of an itinerary (detail view, cascade delete) and of one day.
 // The ownership check on /api/activities/:id uses the unique _id index.
 ActivitySchema.index({ itineraryId: 1, dayId: 1 });
+// Finding which activity (and so which itinerary) an image belongs to,
+// on every image request.
+ActivitySchema.index({ 'images.fileName': 1 });
