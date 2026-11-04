@@ -14,6 +14,7 @@ import type { App } from 'supertest/types';
 import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
 import { ActivitiesController, MAX_IMAGE_BYTES } from './activities.controller';
 import { ActivitiesService } from './activities.service';
+import { ActivityImageAccessService } from './activity-image-access.service';
 import { ActivityImagesController } from './activity-images.controller';
 import { ItineraryJwtAuthGuard } from './auth/jwt-auth.guard';
 import { TravelerOnlyGuard } from './auth/traveler-only.guard';
@@ -74,13 +75,28 @@ describe('Activities (HTTP, real uploads)', () => {
     updateOne: jest.fn(),
     exists: jest.fn(),
   };
-  const itineraryModel = { findOne: jest.fn(), updateOne: jest.fn() };
+  const itineraryModel = {
+    findOne: jest.fn(),
+    findById: jest.fn(),
+    updateOne: jest.fn(),
+  };
   const countryModel = {
     distinct: jest.fn(() => mockQuery(['EGP', 'EUR', 'USD'])),
   };
+  const otherUserId = new Types.ObjectId().toString();
+  const adminId = new Types.ObjectId().toString();
+  const accounts: Record<string, { role: UserRole }> = {
+    [userId]: { role: UserRole.USER },
+    [otherUserId]: { role: UserRole.USER },
+    [adminId]: { role: UserRole.ADMIN },
+  };
   const userModel = {
-    findById: jest.fn(() =>
-      mockQuery({ name: 'Y', role: UserRole.USER, status: UserStatus.ACTIVE }),
+    findById: jest.fn((id: string) =>
+      mockQuery(
+        accounts[id]
+          ? { name: 'Y', role: accounts[id].role, status: UserStatus.ACTIVE }
+          : null,
+      ),
     ),
   };
 
@@ -95,6 +111,7 @@ describe('Activities (HTTP, real uploads)', () => {
         ItineraryCascadeService,
         ReferenceDataService,
         ImageStorageService,
+        ActivityImageAccessService,
         ItineraryJwtAuthGuard,
         TravelerOnlyGuard,
         { provide: ConfigService, useValue: { get: () => uploadsDir } },
@@ -168,6 +185,7 @@ describe('Activities (HTTP, real uploads)', () => {
     jest.spyOn(activity, 'save').mockResolvedValue(activity);
 
     itineraryModel.findOne.mockReturnValue(mockQuery(itinerary));
+    itineraryModel.findById.mockImplementation(() => mockQuery(itinerary));
     itineraryModel.updateOne.mockReturnValue(mockQuery({ matchedCount: 1 }));
     activityModel.findOne.mockReturnValue(mockQuery(activity));
     activityModel.updateOne.mockReturnValue(mockQuery({ matchedCount: 1 }));
@@ -180,8 +198,9 @@ describe('Activities (HTTP, real uploads)', () => {
     );
   });
 
-  const cookie = () =>
-    `access_token=${jwt.sign({ sub: userId, email: 'y@x.com', role: 'user' })}`;
+  const cookieFor = (sub: string) =>
+    `access_token=${jwt.sign({ sub, email: 'x@x.com', role: 'user' })}`;
+  const cookie = () => cookieFor(userId);
   const http = () => request(app.getHttpServer());
   const createUrl = () =>
     `/api/itineraries/${itinerary._id.toString()}/days/${itinerary.days[0]._id.toString()}/activities`;
@@ -347,23 +366,66 @@ describe('Activities (HTTP, real uploads)', () => {
     });
   });
 
-  describe('GET /api/activity-images/:fileName (GEN-08)', () => {
-    it('serves a stored image without login, with safe headers', async () => {
+  describe('GET /api/activity-images/:fileName (GEN-08, ITN-20, GEN-10)', () => {
+    let fileName: string;
+    const getImage = () =>
+      http().get(`/api/activity-images/${fileName}`).buffer(true);
+
+    beforeEach(async () => {
       await http()
         .post(`${activityUrl()}/images`)
         .set('Cookie', cookie())
         .attach('image', pngOfSize(64), 'a.png')
         .expect(201);
-      const [fileName] = storedFiles();
+      [fileName] = storedFiles();
+    });
 
-      const res = await http()
-        .get(`/api/activity-images/${fileName}`)
-        .buffer(true)
-        .expect(200);
+    const setItinerary = (visibility: string, isHidden = false) => {
+      itinerary.set({ visibility, isHidden });
+    };
+
+    it('public itinerary: anyone gets the image, never cached', async () => {
+      setItinerary('public');
+
+      const res = await getImage().expect(200);
 
       expect(res.headers['content-type']).toBe('image/png');
       expect(res.headers['x-content-type-options']).toBe('nosniff');
+      // Not kept by browsers or proxies, so going Private takes effect at once.
+      expect(res.headers['cache-control']).toBe('no-store');
       expect((res.body as Buffer).equals(pngOfSize(64))).toBe(true);
+    });
+
+    it('made private AFTER the URL was seen: the same URL stops working for others', async () => {
+      setItinerary('public');
+      await getImage().expect(200);
+
+      setItinerary('private');
+      await getImage().expect(404);
+      await getImage().set('Cookie', cookieFor(otherUserId)).expect(404);
+    });
+
+    it('private itinerary: the owner and an admin still get it', async () => {
+      setItinerary('private');
+      await getImage().set('Cookie', cookie()).expect(200);
+      await getImage().set('Cookie', cookieFor(adminId)).expect(200);
+    });
+
+    it('hidden by an admin: guests get 404, the owner still sees it', async () => {
+      setItinerary('public', true);
+      await getImage().expect(404);
+      await getImage().set('Cookie', cookie()).expect(200);
+    });
+
+    it('a tampered login cookie counts as a guest', async () => {
+      setItinerary('private');
+      await getImage().set('Cookie', `${cookie()}x`).expect(404);
+    });
+
+    it('a file on disk that no activity references is never served', async () => {
+      setItinerary('public');
+      activityModel.findOne.mockReturnValue(mockQuery(null));
+      await getImage().expect(404);
     });
 
     it.each([
