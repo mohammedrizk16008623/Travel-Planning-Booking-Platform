@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
@@ -30,6 +31,8 @@ import { UploadedImageFile } from './storage/uploaded-image-file';
  */
 @Injectable()
 export class ActivitiesService {
+  private readonly logger = new Logger(ActivitiesService.name);
+
   constructor(
     @InjectModel(Activity.name)
     private readonly activityModel: Model<Activity>,
@@ -163,17 +166,26 @@ export class ActivitiesService {
     // The real limit check: "push only if there is no 5th image yet", done
     // by the database in ONE step, so two simultaneous uploads at 4 images
     // cannot both succeed (the second one matches nothing).
-    const pushed = await this.activityModel
-      .updateOne(
-        {
-          ...this.ownedFilter(user, activityId),
-          [`images.${MAX_ACTIVITY_IMAGES - 1}`]: { $exists: false },
-        },
-        {
-          $push: { images: { fileName, mimeType, size: file.size } },
-        },
-      )
-      .exec();
+    let pushed: { matchedCount: number };
+    try {
+      pushed = await this.activityModel
+        .updateOne(
+          {
+            ...this.ownedFilter(user, activityId),
+            [`images.${MAX_ACTIVITY_IMAGES - 1}`]: { $exists: false },
+          },
+          {
+            $push: { images: { fileName, mimeType, size: file.size } },
+          },
+        )
+        .exec();
+    } catch (error) {
+      // The write failed, or MAY have succeeded with the reply lost.
+      if (await this.isImageAttached(user, activityId, fileName)) {
+        return this.getViewOrThrow(user, activityId); // it did succeed
+      }
+      throw error;
+    }
 
     if (pushed.matchedCount === 0) {
       await this.imageStorage.remove([fileName]);
@@ -208,6 +220,42 @@ export class ActivitiesService {
     await this.cascade.removeFiles([image.fileName]);
 
     return this.getViewOrThrow(user, activityId);
+  }
+
+  /**
+   * After a failed image write: was the file attached anyway?
+   *
+   * - not attached -> delete the new file (otherwise it would be an orphan
+   *   that no later delete could ever find) and return false
+   * - attached     -> keep the file (deleting it would break a real image)
+   * - can't check  -> keep the file: a leftover file costs only disk space,
+   *   a deleted attached file breaks what the user sees. The name is logged
+   *   so it can be found and removed by hand.
+   */
+  private async isImageAttached(
+    user: AuthenticatedUser,
+    activityId: string,
+    fileName: string,
+  ): Promise<boolean> {
+    let attached: unknown;
+    try {
+      attached = await this.activityModel
+        .exists({
+          ...this.ownedFilter(user, activityId),
+          'images.fileName': fileName,
+        })
+        .exec();
+    } catch {
+      this.logger.warn(
+        `Image upload failed and could not be verified; kept file ${fileName} for manual cleanup`,
+      );
+      return false;
+    }
+    if (!attached) {
+      await this.imageStorage.remove([fileName]);
+      return false;
+    }
+    return true;
   }
 
   private ownedFilter(user: AuthenticatedUser, activityId: string) {

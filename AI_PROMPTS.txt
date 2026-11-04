@@ -225,3 +225,24 @@ inside their transactions. Extended day and itinerary deletion to remove budget
 entries and transport costs. Added unit and HTTP tests and confirmed each
 protection's test fails when that protection is removed.
 ================================================
+
+================================================
+Date: 2026-11-04
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-12, GEN-08
+
+Prompt:
+An automated pull request review (Codex) says that if the database update
+fails after the uploaded image file was saved, the file is never removed and
+becomes a permanent orphan, and repeated retries can pile up 5 MB per attempt.
+Add cleanup for failed writes while keeping files that were attached.
+
+How the output was used:
+Reproduced the issue with failing tests, then changed the upload so that when
+the database write throws, it checks whether the image was attached anyway
+(the reply may have been lost): if not attached, the new file is deleted; if
+attached, it is kept and the upload succeeds; if the check itself fails, the
+file is kept and its name logged, because a leftover file is safer than a
+broken image. Confirmed with tests that both directions are guarded.
+================================================
