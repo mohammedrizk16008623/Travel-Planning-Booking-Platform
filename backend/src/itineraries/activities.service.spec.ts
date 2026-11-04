@@ -405,6 +405,55 @@ describe('ActivitiesService', () => {
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(imageStorage.remove).toHaveBeenCalled();
     });
+
+    describe('the database write THROWS after the file was saved', () => {
+      const SAVED = '11111111-1111-4111-8111-111111111111.png';
+      const dbDown = new Error('connection reset');
+
+      beforeEach(() => {
+        activityModel.findOne.mockReturnValue(mockQuery(makeActivity(0)));
+        activityModel.updateOne.mockReturnValue({
+          exec: () => Promise.reject(dbDown),
+        });
+      });
+
+      it('image not attached: deletes the new file and reports the error', async () => {
+        activityModel.exists.mockReturnValue(mockQuery(null));
+
+        await expect(
+          service.addImage(user, new Types.ObjectId().toString(), file(png)),
+        ).rejects.toBe(dbDown);
+
+        // The check asks for THIS file on THIS user's activity.
+        const [filter] = activityModel.exists.mock.calls[0] as [
+          Record<string, unknown>,
+        ];
+        expect(filter['images.fileName']).toBe(SAVED);
+        expect(imageStorage.remove).toHaveBeenCalledWith([SAVED]);
+      });
+
+      it('image actually attached (reply lost): keeps the file and succeeds', async () => {
+        const activity = makeActivity(1);
+        activityModel.exists.mockReturnValue(mockQuery({ _id: activity._id }));
+        activityModel.findOne.mockReturnValue(mockQuery(activity));
+
+        await expect(
+          service.addImage(user, activity._id.toString(), file(png)),
+        ).resolves.toMatchObject({ id: activity._id.toString() });
+        expect(imageStorage.remove).not.toHaveBeenCalled();
+      });
+
+      it('cannot even check: keeps the file (never break an image) and reports the error', async () => {
+        activityModel.exists.mockReturnValue({
+          exec: () => Promise.reject(new Error('still down')),
+        });
+
+        await expect(
+          service.addImage(user, new Types.ObjectId().toString(), file(png)),
+        ).rejects.toBe(dbDown);
+        expect(imageStorage.remove).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe('removeImage (ITN-12)', () => {
