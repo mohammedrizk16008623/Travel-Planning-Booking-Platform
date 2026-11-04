@@ -7,6 +7,8 @@ import { UsersModule } from '../users/users.module';
 import { ItineraryJwtAuthGuard } from './auth/jwt-auth.guard';
 import { TravelerOnlyGuard } from './auth/traveler-only.guard';
 import { ItinerariesController } from './itineraries.controller';
+import { ItineraryDaysController } from './itinerary-days.controller';
+import { ItineraryDaysService } from './itinerary-days.service';
 import { ItinerariesService } from './itineraries.service';
 import { Itinerary, ItinerarySchema } from './schemas/itinerary.schema';
 import {
@@ -37,7 +39,12 @@ import {
       { name: ITINERARY_CITY_MODEL, schema: RefCitySchema },
     ]),
   ],
-  controllers: [ItinerariesController],
-  providers: [ItinerariesService, ItineraryJwtAuthGuard, TravelerOnlyGuard],
+  controllers: [ItinerariesController, ItineraryDaysController],
+  providers: [
+    ItinerariesService,
+    ItineraryDaysService,
+    ItineraryJwtAuthGuard,
+    TravelerOnlyGuard,
+  ],
 })
 export class ItinerariesModule {}

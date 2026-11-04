@@ -14,27 +14,7 @@ import {
   ITINERARY_CITY_MODEL,
   ITINERARY_COUNTRY_MODEL,
 } from './schemas/reference-data.schema';
-
-interface MockQuery<T> {
-  select: jest.Mock<MockQuery<T>>;
-  sort: jest.Mock<MockQuery<T>>;
-  skip: jest.Mock<MockQuery<T>>;
-  limit: jest.Mock<MockQuery<T>>;
-  lean: jest.Mock<MockQuery<T>>;
-  exec: jest.Mock<Promise<T>>;
-}
-
-/** Mimics a Mongoose query: chainable, resolved by exec(). */
-function query<T>(result: T): MockQuery<T> {
-  const q = {} as MockQuery<T>;
-  q.select = jest.fn(() => q);
-  q.sort = jest.fn(() => q);
-  q.skip = jest.fn(() => q);
-  q.limit = jest.fn(() => q);
-  q.lean = jest.fn(() => q);
-  q.exec = jest.fn(() => Promise.resolve(result));
-  return q;
-}
+import { mockQuery } from './testing/mock-query';
 
 /** Shape of the filter / document passed to a mocked model method. */
 interface CallArg {
@@ -101,7 +81,7 @@ describe('ItinerariesService', () => {
   describe('create (ITN-01)', () => {
     it('creates a private itinerary owned by the current user', async () => {
       countryModel.find.mockReturnValue(
-        query([{ code: 'EG' }, { code: 'FR' }]),
+        mockQuery([{ code: 'EG' }, { code: 'FR' }]),
       );
       itineraryModel.create.mockImplementation(
         (data: Record<string, unknown>) => Promise.resolve(makeDoc(data)),
@@ -121,7 +101,7 @@ describe('ItinerariesService', () => {
     });
 
     it('rejects country codes that are not in the seeded list', async () => {
-      countryModel.find.mockReturnValue(query([{ code: 'EG' }]));
+      countryModel.find.mockReturnValue(mockQuery([{ code: 'EG' }]));
 
       await expect(
         service.create(user, {
@@ -136,9 +116,9 @@ describe('ItinerariesService', () => {
 
   describe('findMine (ITN-03)', () => {
     it('only queries the owner, newest update first, 10 per page', async () => {
-      const findQuery = query([makeDoc()]);
+      const findQuery = mockQuery([makeDoc()]);
       itineraryModel.find.mockReturnValue(findQuery);
-      itineraryModel.countDocuments.mockReturnValue(query(11));
+      itineraryModel.countDocuments.mockReturnValue(mockQuery(11));
 
       const result = await service.findMine(user, { page: 2 });
 
@@ -153,7 +133,7 @@ describe('ItinerariesService', () => {
 
   describe('ownership', () => {
     it('returns 404 when the itinerary is missing or owned by someone else', async () => {
-      itineraryModel.findOne.mockReturnValue(query(null));
+      itineraryModel.findOne.mockReturnValue(mockQuery(null));
 
       await expect(
         service.findOneOwned(user, new Types.ObjectId().toString()),
@@ -167,7 +147,7 @@ describe('ItinerariesService', () => {
   describe('update (ITN-01, ITN-20)', () => {
     it('updates fields and visibility, then saves', async () => {
       const doc = makeDoc();
-      itineraryModel.findOne.mockReturnValue(query(doc));
+      itineraryModel.findOne.mockReturnValue(mockQuery(doc));
 
       const result = await service.update(user, doc._id.toString(), {
         title: 'New title',
@@ -188,10 +168,10 @@ describe('ItinerariesService', () => {
         countries: ['EG', 'FR'],
         days: [{ _id: new Types.ObjectId(), cityId: 'paris', notes: '' }],
       });
-      itineraryModel.findOne.mockReturnValue(query(doc));
-      countryModel.find.mockReturnValue(query([{ code: 'EG' }]));
+      itineraryModel.findOne.mockReturnValue(mockQuery(doc));
+      countryModel.find.mockReturnValue(mockQuery([{ code: 'EG' }]));
       cityModel.find.mockReturnValue(
-        query([{ city_id: 'paris', name: 'Paris', country_code: 'FR' }]),
+        mockQuery([{ city_id: 'paris', name: 'Paris', country_code: 'FR' }]),
       );
 
       await expect(
@@ -205,7 +185,7 @@ describe('ItinerariesService', () => {
       doc.save.mockRejectedValue(
         new MongooseError.VersionError({ _doc: doc } as never, 0, ['title']),
       );
-      itineraryModel.findOne.mockReturnValue(query(doc));
+      itineraryModel.findOne.mockReturnValue(mockQuery(doc));
 
       await expect(
         service.update(user, doc._id.toString(), { title: 'x' }),
@@ -215,7 +195,7 @@ describe('ItinerariesService', () => {
 
   describe('remove (ITN-01)', () => {
     it('deletes only within the owner scope', async () => {
-      itineraryModel.deleteOne.mockReturnValue(query({ deletedCount: 1 }));
+      itineraryModel.deleteOne.mockReturnValue(mockQuery({ deletedCount: 1 }));
       const id = new Types.ObjectId().toString();
 
       await service.remove(user, id);
@@ -226,7 +206,7 @@ describe('ItinerariesService', () => {
     });
 
     it('returns 404 when nothing was deleted', async () => {
-      itineraryModel.deleteOne.mockReturnValue(query({ deletedCount: 0 }));
+      itineraryModel.deleteOne.mockReturnValue(mockQuery({ deletedCount: 0 }));
 
       await expect(
         service.remove(user, new Types.ObjectId().toString()),
