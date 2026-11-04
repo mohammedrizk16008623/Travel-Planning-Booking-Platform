@@ -61,3 +61,16 @@ How the output was used:
 Tested the registration endpoint through Swagger. Confirmed that a new user was successfully created with HTTP 201 and that attempting to register again with the same email returned HTTP 409 Conflict.
 
 =================================================
+================================================
+Date: 2026-11-04
+Student: Sam Shady Bostawros
+Tool: ChatGPT
+Related Requirement: ACC-04, ACC-05
+
+Prompt:
+Guide me step by step through implementing and testing POST /api/auth/login using NestJS, MongoDB, Mongoose, bcrypt, and JWT authentication. Help me implement secure HTTP-only authentication cookies, handle inactive accounts, track failed login attempts, and enforce a temporary account lockout after five failed attempts. Assist with debugging Mongoose update pipelines and MongoDB Atlas DNS connection errors, and writing Jest unit tests.
+
+How the output was used:
+Used the AI guidance to implement the login DTO, authentication service and controller, JWT configuration, and HTTP-only authentication cookie. Implemented failed login tracking and a 15-minute account lockout after five incorrect passwords. Used atomic MongoDB updates to handle failed attempts and reset the counter after successful authentication. Debugged the Mongoose updatePipeline option and diagnosed a DNS resolution issue affecting MongoDB Atlas connectivity. Verified the login behavior using Swagger and MongoDB Atlas, including failed attempts, account lockout, and successful login after lockout expiry. Confirmed that all 11 Jest tests passed across 3 test suites and that the production build completed successfully.
+
+================================================
