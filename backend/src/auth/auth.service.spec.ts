@@ -1,12 +1,38 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { JwtService } from '@nestjs/jwt';
 import { AuthService } from './auth.service';
+import { User } from '../users/schemas/user.schema';
+import * as bcrypt from 'bcrypt';
 
 describe('AuthService', () => {
   let service: AuthService;
 
+  const mockUserModel = {
+    findOne: jest.fn(),
+    findOneAndUpdate: jest.fn(),
+    updateOne: jest.fn(),
+    create: jest.fn(),
+  };
+
+  const mockJwtService = {
+    signAsync: jest.fn(),
+  };
+
   beforeEach(async () => {
+    jest.clearAllMocks();
+
     const module: TestingModule = await Test.createTestingModule({
-      providers: [AuthService],
+      providers: [
+        AuthService,
+        {
+          provide: `${User.name}Model`,
+          useValue: mockUserModel,
+        },
+        {
+          provide: JwtService,
+          useValue: mockJwtService,
+        },
+      ],
     }).compile();
 
     service = module.get<AuthService>(AuthService);
@@ -15,4 +41,329 @@ describe('AuthService', () => {
   it('should be defined', () => {
     expect(service).toBeDefined();
   });
+
+  it('should log in a user with valid credentials', async () => {
+    const password = 'Password123';
+
+    const mockUser = {
+      _id: 'user123',
+      name: 'Sam',
+      email: 'sam@example.com',
+      passwordHash: await bcrypt.hash(password, 12),
+      role: 'user',
+      status: 'active',
+      failedLoginAttempts: 0,
+      lockUntil: null,
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+
+    const mockExec = jest.fn().mockResolvedValue(mockUser);
+    const mockSelect = jest.fn().mockReturnValue({ exec: mockExec });
+
+    mockUserModel.findOne.mockReturnValue({
+      select: mockSelect,
+    });
+
+    mockJwtService.signAsync.mockResolvedValue('mock-jwt-token');
+
+    mockUserModel.updateOne.mockResolvedValue({
+      acknowledged: true,
+      matchedCount: 1,
+      modifiedCount: 1,
+    });
+
+    const result = await service.login({
+      email: 'sam@example.com',
+      password,
+    });
+
+    expect(result.message).toBe('Login successful');
+    expect(result.accessToken).toBe('mock-jwt-token');
+    expect(result.user.email).toBe('sam@example.com');
+
+    expect(mockUserModel.updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        _id: 'user123',
+        status: 'active',
+      }),
+      {
+        $set: {
+          failedLoginAttempts: 0,
+          lockUntil: null,
+        },
+      },
+    );
+
+    expect(mockUser.save).not.toHaveBeenCalled();
+
+    expect(mockJwtService.signAsync).toHaveBeenCalledWith({
+      sub: 'user123',
+      email: 'sam@example.com',
+      role: 'user',
+    });
+  });
+
+  it('should reject login when the email does not exist', async () => {
+    const mockExec = jest.fn().mockResolvedValue(null);
+    const mockSelect = jest.fn().mockReturnValue({
+      exec: mockExec,
+    });
+
+    mockUserModel.findOne.mockReturnValue({
+      select: mockSelect,
+    });
+
+    await expect(
+      service.login({
+        email: 'unknown@example.com',
+        password: 'WrongPassword123',
+      }),
+    ).rejects.toThrow('Invalid email or password');
+
+    expect(mockJwtService.signAsync).not.toHaveBeenCalled();
+  });
+
+  it('should reject an incorrect password and increment failed attempts', async () => {
+    const mockUser = {
+      _id: 'user123',
+      email: 'sam@example.com',
+      passwordHash: await bcrypt.hash('CorrectPassword123', 12),
+      role: 'user',
+      status: 'active',
+      failedLoginAttempts: 0,
+      lockUntil: null as Date | null,
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+
+    mockUserModel.findOne.mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        exec: jest.fn().mockResolvedValue(mockUser),
+      }),
+    });
+    mockUserModel.findOneAndUpdate.mockResolvedValue({
+      ...mockUser,
+      failedLoginAttempts: 1,
+    });
+    await expect(
+      service.login({
+        email: 'sam@example.com',
+        password: 'WrongPassword123',
+      }),
+    ).rejects.toThrow('Invalid email or password');
+
+    expect(mockUserModel.findOneAndUpdate).toHaveBeenCalledTimes(1);
+
+    const [filter, pipeline, options] =
+      mockUserModel.findOneAndUpdate.mock.calls[0];
+
+    expect(filter).toEqual(
+      expect.objectContaining({
+        _id: 'user123',
+        status: 'active',
+      }),
+    );
+
+    expect(pipeline).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          $set: expect.objectContaining({
+            failedLoginAttempts: expect.any(Object),
+          }),
+        }),
+        expect.objectContaining({
+          $set: expect.objectContaining({
+            lockUntil: expect.any(Object),
+          }),
+        }),
+      ]),
+    );
+
+    expect(options).toEqual({ new: true, updatePipeline: true });
+
+    expect(mockUserModel.updateOne).not.toHaveBeenCalled();
+    expect(mockUser.save).not.toHaveBeenCalled();
+    expect(mockJwtService.signAsync).not.toHaveBeenCalled();
+  });
+
+  it('should lock the account for 15 minutes after the fifth failed attempt', async () => {
+    const mockUser = {
+      _id: 'user123',
+      email: 'sam@example.com',
+      passwordHash: await bcrypt.hash('CorrectPassword123', 12),
+      role: 'user',
+      status: 'active',
+      failedLoginAttempts: 4,
+      lockUntil: null as Date | null,
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+
+    mockUserModel.findOneAndUpdate.mockResolvedValue({
+      ...mockUser,
+      failedLoginAttempts: 5,
+      lockUntil: new Date(Date.now() + 15 * 60 * 1000),
+    });
+
+    mockUserModel.findOne.mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        exec: jest.fn().mockResolvedValue(mockUser),
+      }),
+    });
+
+    await expect(
+      service.login({
+        email: 'sam@example.com',
+        password: 'WrongPassword123',
+      }),
+    ).rejects.toThrow('Invalid email or password');
+
+    expect(mockUserModel.findOneAndUpdate).toHaveBeenCalledTimes(1);
+
+    const [filter, pipeline, options] =
+      mockUserModel.findOneAndUpdate.mock.calls[0];
+
+    expect(filter).toEqual(
+      expect.objectContaining({
+        _id: 'user123',
+        status: 'active',
+      }),
+    );
+
+    expect(pipeline).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          $set: expect.objectContaining({
+            failedLoginAttempts: expect.any(Object),
+          }),
+        }),
+        expect.objectContaining({
+          $set: expect.objectContaining({
+            lockUntil: expect.any(Object),
+          }),
+        }),
+      ]),
+    );
+
+    expect(options).toEqual({ new: true, updatePipeline: true });
+
+    expect(mockUserModel.updateOne).not.toHaveBeenCalled();
+    expect(mockUser.save).not.toHaveBeenCalled();
+    expect(mockJwtService.signAsync).not.toHaveBeenCalled();
+  });
+
+  it('should reject login while the account is locked', async () => {
+    const mockUser = {
+      _id: 'user123',
+      email: 'sam@example.com',
+      passwordHash: await bcrypt.hash('CorrectPassword123', 12),
+      role: 'user',
+      status: 'active',
+      failedLoginAttempts: 5,
+      lockUntil: new Date(Date.now() + 15 * 60 * 1000),
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+
+    mockUserModel.findOne.mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        exec: jest.fn().mockResolvedValue(mockUser),
+      }),
+    });
+
+    await expect(
+      service.login({
+        email: 'sam@example.com',
+        password: 'CorrectPassword123',
+      }),
+    ).rejects.toThrow('Account temporarily locked. Please try again later.');
+
+    expect(mockUser.failedLoginAttempts).toBe(5);
+    expect(mockUser.save).not.toHaveBeenCalled();
+    expect(mockJwtService.signAsync).not.toHaveBeenCalled();
+  });
+
+  it('should reject login for a suspended account', async () => {
+    const mockUser = {
+      _id: 'user123',
+      email: 'sam@example.com',
+      passwordHash: await bcrypt.hash('CorrectPassword123', 12),
+      role: 'user',
+      status: 'suspended',
+      failedLoginAttempts: 0,
+      lockUntil: null,
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+
+    mockUserModel.findOne.mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        exec: jest.fn().mockResolvedValue(mockUser),
+      }),
+    });
+
+    await expect(
+      service.login({
+        email: 'sam@example.com',
+        password: 'CorrectPassword123',
+      }),
+    ).rejects.toThrow('Account suspended');
+
+    expect(mockUser.save).not.toHaveBeenCalled();
+    expect(mockJwtService.signAsync).not.toHaveBeenCalled();
+  });
+
+  
+  it('should allow login after lockout expires and reset failed attempts', async () => {
+    const password = 'CorrectPassword123';
+
+    const mockUser = {
+      _id: 'user123',
+      name: 'Sam',
+      email: 'sam@example.com',
+      passwordHash: await bcrypt.hash(password, 12),
+      role: 'user',
+      status: 'active',
+      failedLoginAttempts: 5,
+      lockUntil: new Date(Date.now() - 60 * 1000),
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+
+    mockUserModel.findOne.mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        exec: jest.fn().mockResolvedValue(mockUser),
+      }),
+    });
+
+    mockJwtService.signAsync.mockResolvedValue('mock-jwt-token');
+
+    mockUserModel.updateOne.mockResolvedValue({
+      acknowledged: true,
+      matchedCount: 1,
+      modifiedCount: 1,
+    });
+
+    const result = await service.login({
+      email: 'sam@example.com',
+      password,
+    });
+
+    expect(result.message).toBe('Login successful');
+    expect(result.accessToken).toBe('mock-jwt-token');
+
+    expect(mockUserModel.updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        _id: 'user123',
+        status: 'active',
+        $or: expect.any(Array),
+      }),
+      {
+        $set: {
+          failedLoginAttempts: 0,
+          lockUntil: null,
+        },
+      },
+    );
+
+    expect(mockUser.save).not.toHaveBeenCalled();
+
+    expect(mockJwtService.signAsync).toHaveBeenCalledTimes(1);
+  });
+
 });
