@@ -293,3 +293,26 @@ restricted to public, non-hidden itineraries; keywords are escaped; copied
 files are removed if the clone fails. Added unit and HTTP tests and confirmed
 each protection's test fails when it is removed.
 ================================================
+
+================================================
+Date: 2026-11-04
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: GEN-08, ITN-20, GEN-10, ITN-18, ITN-14
+
+Prompt:
+An automated pull request review (Codex) reported two issues: (1) activity
+images are served to anyone without checking the itinerary's visibility, with a
+year-long public cache, so images stay reachable after an itinerary is made
+private or hidden; (2) converting money with floating-point numbers can round a
+value that is exactly half a cent down (0.29 USD to EUR at 0.5 gives 14 cents
+instead of 15). Explain both, then fix them on the branches where the code
+lives and carry the fixes forward to the later branches.
+
+How the output was used:
+Verified both issues (reproduced the 14.4999... rounding). Images are now served
+only if their itinerary is currently public and not hidden, or to its owner or
+an admin, with optional login and no caching (Cache-Control: no-store). Money
+conversion now uses whole-number (BigInt) arithmetic with half-up rounding.
+Added regression tests and confirmed they fail when each fix is removed.
+================================================

@@ -6,6 +6,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { UsersModule } from '../users/users.module';
 import { ActivitiesController } from './activities.controller';
 import { ActivitiesService } from './activities.service';
+import { ActivityImageAccessService } from './activity-image-access.service';
 import { ActivityImagesController } from './activity-images.controller';
 import { ItineraryJwtAuthGuard } from './auth/jwt-auth.guard';
 import { TravelerOnlyGuard } from './auth/traveler-only.guard';
@@ -85,6 +86,7 @@ import { TransportCostsService } from './transport-costs.service';
     ItinerariesService,
     ItineraryDaysService,
     ActivitiesService,
+    ActivityImageAccessService,
     BudgetEntriesService,
     TransportCostsService,
     ReferenceDataService,
