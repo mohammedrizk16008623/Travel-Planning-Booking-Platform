@@ -1,5 +1,6 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { JwtModule, JwtService } from '@nestjs/jwt';
+import { getConnectionToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import { Types } from 'mongoose';
@@ -11,11 +12,14 @@ import { ItineraryJwtAuthGuard } from './auth/jwt-auth.guard';
 import { TravelerOnlyGuard } from './auth/traveler-only.guard';
 import { ItinerariesController } from './itineraries.controller';
 import { ItinerariesService } from './itineraries.service';
+import { ItineraryCascadeService } from './itinerary-cascade.service';
+import { Activity } from './schemas/activity.schema';
 import { Itinerary } from './schemas/itinerary.schema';
 import {
   ITINERARY_CITY_MODEL,
   ITINERARY_COUNTRY_MODEL,
 } from './schemas/reference-data.schema';
+import { fakeConnection } from './testing/fake-transaction';
 import { mockQuery } from './testing/mock-query';
 
 /**
@@ -89,6 +93,19 @@ describe('Itineraries (controller + validation + real service)', () => {
         { provide: `${Itinerary.name}Model`, useValue: itineraryModel },
         { provide: `${ITINERARY_COUNTRY_MODEL}Model`, useValue: countryModel },
         { provide: `${ITINERARY_CITY_MODEL}Model`, useValue: cityModel },
+        {
+          provide: `${Activity.name}Model`,
+          useValue: { find: jest.fn(() => mockQuery([])) },
+        },
+        { provide: getConnectionToken(), useValue: fakeConnection() },
+        {
+          provide: ItineraryCascadeService,
+          useValue: {
+            deleteForDay: jest.fn(() => Promise.resolve([])),
+            deleteForItinerary: jest.fn(() => Promise.resolve([])),
+            removeFiles: jest.fn(() => Promise.resolve()),
+          },
+        },
       ],
     }).compile();
 

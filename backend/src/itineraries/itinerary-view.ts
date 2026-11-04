@@ -1,5 +1,11 @@
 import { Types } from 'mongoose';
 
+import {
+  ActivitySource,
+  ActivityView,
+  sortActivities,
+  toActivityView,
+} from './activity-view';
 import { ClonedFrom, ItineraryVisibility } from './schemas/itinerary.schema';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -129,9 +135,27 @@ export function toItinerarySummary(source: ItinerarySource) {
   };
 }
 
-/** ITN-03 detail view for the owner. */
-export function toItineraryDetail(source: ItinerarySource) {
-  const days = buildDays(source);
+/**
+ * ITN-03 detail view for the owner: days with derived numbers/dates, each
+ * with its activities (ITN-10), plus the city groups (ITN-09).
+ */
+export function toItineraryDetail(
+  source: ItinerarySource,
+  activities: ActivitySource[] = [],
+) {
+  const byDay = new Map<string, ActivitySource[]>();
+  for (const activity of activities) {
+    const key = activity.dayId.toString();
+    byDay.set(key, [...(byDay.get(key) ?? []), activity]);
+  }
+
+  const days: (DayView & { activities: ActivityView[] })[] = buildDays(
+    source,
+  ).map((day) => ({
+    ...day,
+    activities: sortActivities(byDay.get(day.id) ?? []).map(toActivityView),
+  }));
+
   return {
     ...toItinerarySummary(source),
     days,

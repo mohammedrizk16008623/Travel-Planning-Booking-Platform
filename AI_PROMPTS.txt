@@ -175,3 +175,49 @@ splice, pull and days.id() behaviour on in-memory documents before relying on
 them. Added unit and HTTP integration tests, and confirmed that the route-order
 and 60-day-limit tests fail when those protections are removed.
 ================================================
+
+================================================
+Date: 2026-11-04
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-10, ITN-12, GEN-08, ITN-07, ITN-01
+
+Prompt:
+Explain the reasoning behind how the itinerary endpoints were split into
+branches, then design and implement the activities branch: adding, editing and
+deleting activities on a day, and attaching or removing activity images under
+the shared upload rule (JPG/PNG, max 5 MB, max 5 images, stored on the server
+and served by URL). Add the uploads folder to .gitignore.
+
+How the output was used:
+Implemented the activity endpoints and image upload/serving in the
+itineraries module. Verified in the library source how oversized uploads are
+reported (413) and how Mongoose transactions behave before relying on them.
+Image types are checked from the file's first bytes, the 5-image limit is
+enforced with one atomic database update, files are stored under random names
+(blocking path traversal), and deleting a day or itinerary removes its
+activities in a transaction, with image files deleted after the commit. Added
+unit and real-upload HTTP tests, and confirmed that each protection's test fails
+when that protection is removed.
+================================================
+
+================================================
+Date: 2026-11-04
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-12, GEN-08
+
+Prompt:
+An automated pull request review (Codex) says that if the database update
+fails after the uploaded image file was saved, the file is never removed and
+becomes a permanent orphan, and repeated retries can pile up 5 MB per attempt.
+Add cleanup for failed writes while keeping files that were attached.
+
+How the output was used:
+Reproduced the issue with failing tests, then changed the upload so that when
+the database write throws, it checks whether the image was attached anyway
+(the reply may have been lost): if not attached, the new file is deleted; if
+attached, it is kept and the upload succeeds; if the check itself fails, the
+file is kept and its name logged, because a leftover file is safer than a
+broken image. Confirmed with tests that both directions are guarded.
+================================================
