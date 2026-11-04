@@ -154,3 +154,24 @@ checks that null is rejected for every validated field (and that @IsOptional()
 is not used), and an integration test that runs validation together with the
 real service. Verified both tests fail when the original bug is re-introduced.
 ================================================
+
+================================================
+Date: 2026-11-04
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-05, ITN-07, ITN-08, ITN-09
+
+Prompt:
+Explain the design of the itinerary day endpoints (add, edit, delete and
+reorder) before writing them, including how the 60-day limit, the reorder route
+clash and invalid reorder requests are handled. Then implement them using the
+"move one day to a new position" design for reordering.
+
+How the output was used:
+Implemented the four day endpoints in the itineraries module. Verified in the
+Mongoose source that optimistic concurrency checks the document version on every
+save (so two concurrent "add day" requests cannot create a 61st day), and checked
+splice, pull and days.id() behaviour on in-memory documents before relying on
+them. Added unit and HTTP integration tests, and confirmed that the route-order
+and 60-day-limit tests fail when those protections are removed.
+================================================

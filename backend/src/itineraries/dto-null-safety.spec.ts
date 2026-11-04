@@ -68,12 +68,15 @@ describe('DTO null safety (itineraries module)', () => {
         'CreateItineraryDto',
         'UpdateItineraryDto',
         'ListItinerariesQueryDto',
+        'AddDayDto',
+        'UpdateDayDto',
+        'ReorderDayDto',
       ]),
     );
   });
 
   it.each(cases)(
-    '$name.$property rejects an explicit null',
+    '$name: $property rejects an explicit null',
     async ({ dto, property }) => {
       const instance = plainToInstance(dto, { [property]: null });
       const errors = await validate(instance);

@@ -16,6 +16,7 @@ import {
   ITINERARY_CITY_MODEL,
   ITINERARY_COUNTRY_MODEL,
 } from './schemas/reference-data.schema';
+import { mockQuery } from './testing/mock-query';
 
 /**
  * Integration of the real layers: guards -> ValidationPipe -> controller ->
@@ -25,26 +26,6 @@ import {
  * the service disagreed about what "not sent" means, and tests that checked
  * each layer separately could not see it.
  */
-
-interface MockQuery<T> {
-  select: jest.Mock<MockQuery<T>>;
-  sort: jest.Mock<MockQuery<T>>;
-  skip: jest.Mock<MockQuery<T>>;
-  limit: jest.Mock<MockQuery<T>>;
-  lean: jest.Mock<MockQuery<T>>;
-  exec: jest.Mock<Promise<T>>;
-}
-
-function query<T>(result: T): MockQuery<T> {
-  const q = {} as MockQuery<T>;
-  q.select = jest.fn(() => q);
-  q.sort = jest.fn(() => q);
-  q.skip = jest.fn(() => q);
-  q.limit = jest.fn(() => q);
-  q.lean = jest.fn(() => q);
-  q.exec = jest.fn(() => Promise.resolve(result));
-  return q;
-}
 
 interface ItineraryResponse {
   title: string;
@@ -70,7 +51,11 @@ describe('Itineraries (controller + validation + real service)', () => {
   const cityModel = { find: jest.fn() };
   const userModel = {
     findById: jest.fn(() =>
-      query({ name: 'Yassin', role: UserRole.USER, status: UserStatus.ACTIVE }),
+      mockQuery({
+        name: 'Yassin',
+        role: UserRole.USER,
+        status: UserStatus.ACTIVE,
+      }),
     ),
   };
 
@@ -149,7 +134,7 @@ describe('Itineraries (controller + validation + real service)', () => {
 
   it('PATCH with a valid partial body saves only that change', async () => {
     const doc = storedItinerary();
-    itineraryModel.findOne.mockReturnValue(query(doc));
+    itineraryModel.findOne.mockReturnValue(mockQuery(doc));
 
     const res = await request(server())
       .patch(`/api/itineraries/${doc._id.toString()}`)
@@ -167,10 +152,10 @@ describe('Itineraries (controller + validation + real service)', () => {
 
   it('PATCH that removes a country still used by a day returns 409', async () => {
     const doc = storedItinerary();
-    itineraryModel.findOne.mockReturnValue(query(doc));
-    countryModel.find.mockReturnValue(query([{ code: 'EG' }]));
+    itineraryModel.findOne.mockReturnValue(mockQuery(doc));
+    countryModel.find.mockReturnValue(mockQuery([{ code: 'EG' }]));
     cityModel.find.mockReturnValue(
-      query([{ city_id: 'paris', name: 'Paris', country_code: 'FR' }]),
+      mockQuery([{ city_id: 'paris', name: 'Paris', country_code: 'FR' }]),
     );
 
     await request(server())
@@ -183,7 +168,7 @@ describe('Itineraries (controller + validation + real service)', () => {
   });
 
   it('POST with an unknown country returns 400 and creates nothing', async () => {
-    countryModel.find.mockReturnValue(query([{ code: 'EG' }]));
+    countryModel.find.mockReturnValue(mockQuery([{ code: 'EG' }]));
 
     const res = await request(server())
       .post('/api/itineraries')
@@ -198,7 +183,7 @@ describe('Itineraries (controller + validation + real service)', () => {
   });
 
   it('POST with a valid body creates a private itinerary', async () => {
-    countryModel.find.mockReturnValue(query([{ code: 'EG' }]));
+    countryModel.find.mockReturnValue(mockQuery([{ code: 'EG' }]));
     itineraryModel.create.mockImplementation((data: Record<string, unknown>) =>
       Promise.resolve(storedItinerary({ ...data, days: [] })),
     );
@@ -217,7 +202,7 @@ describe('Itineraries (controller + validation + real service)', () => {
   });
 
   it("GET someone else's itinerary returns 404", async () => {
-    itineraryModel.findOne.mockReturnValue(query(null));
+    itineraryModel.findOne.mockReturnValue(mockQuery(null));
 
     await request(server())
       .get(`/api/itineraries/${new Types.ObjectId().toString()}`)
