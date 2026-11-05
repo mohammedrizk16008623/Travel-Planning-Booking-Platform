@@ -97,7 +97,8 @@ export class PostsController {
 
   @Get()
   @ApiOperation({
-    summary: 'Browse and search published posts (BLG-02, BLG-09) — no login',
+    summary:
+      'Browse and search published posts (BLG-02, BLG-09, BLG-11) — no login',
     description:
       'Filter by tag; q searches title, tags and author name. Search results are ordered by likes + comments (newest first on ties). 10 per page. Empty "items" means no results.',
   })

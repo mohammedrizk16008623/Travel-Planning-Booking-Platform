@@ -185,8 +185,8 @@ export class PostsService {
   }
 
   /**
-   * BLG-02 / BLG-09: published posts, optionally filtered by tag and
-   * searched by keyword. Search results are ordered by likes + comments.
+   * BLG-02 / BLG-09 / BLG-11: published posts, optionally filtered by tag
+   * and searched by keyword. Search results are ordered by likes + comments.
    */
   list(query: ListPostsQueryDto): Promise<Page<PostSummaryView>> {
     return this.listPublic({
