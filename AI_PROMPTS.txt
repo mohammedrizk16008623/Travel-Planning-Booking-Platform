@@ -384,8 +384,9 @@ How the output was used:
 - Tests could not run because @nestjs/jwt, @nestjs/mongoose and
   @nestjs/config are ES modules and Jest 30 only loads them when Node runs
   with --experimental-vm-modules. Running
-  NODE_OPTIONS=--experimental-vm-modules npx jest works without changing any
-  file; adding the flag to the shared npm test script is left to the leader.
+  NODE_OPTIONS=--experimental-vm-modules npx jest works. The backend test
+  scripts in package.json now start Jest with that flag (works on Windows,
+  macOS and Linux), so plain npm test passes for the whole team.
 - Code review findings, all fixed:
   * unliking someone else's draft revealed that it exists; unlike now uses
     the same visibility rule as reading the post ("Post not found");
