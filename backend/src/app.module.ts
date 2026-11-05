@@ -6,6 +6,7 @@ import { AppService } from './app.service';
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
 import { ItinerariesModule } from './itineraries/itineraries.module';
+import { BlogModule } from './blog/blog.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { ItinerariesModule } from './itineraries/itineraries.module';
     UsersModule,
     AuthModule,
     ItinerariesModule,
+    BlogModule,
   ],
   controllers: [AppController],
   providers: [AppService],
