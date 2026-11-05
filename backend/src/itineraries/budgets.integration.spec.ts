@@ -69,7 +69,21 @@ describe('Budgets and transport costs (HTTP, real services)', () => {
   };
   const userModel = {
     findById: jest.fn(() =>
-      mockQuery({ name: 'Y', role: UserRole.USER, status: UserStatus.ACTIVE }),
+      mockQuery({
+        _id: new Types.ObjectId(userId),
+        name: 'Y',
+        role: UserRole.USER,
+        status: UserStatus.ACTIVE,
+        activeSessionId: 'test-session-id',
+      }),
+    ),
+
+    updateOne: jest.fn(() =>
+      Promise.resolve({
+        acknowledged: true,
+        matchedCount: 1,
+        modifiedCount: 1,
+      }),
     ),
   };
 
@@ -154,7 +168,13 @@ describe('Budgets and transport costs (HTTP, real services)', () => {
   });
 
   const cookie = () =>
-    `access_token=${jwt.sign({ sub: userId, email: 'y@x.com', role: 'user' })}`;
+    `access_token=${jwt.sign({
+      sub: userId,
+      email: 'y@x.com',
+      role: 'user',
+      type: 'access',
+      sid: 'test-session-id',
+    })}`;
   const http = () => request(app.getHttpServer());
   const dayId = (i: number) => itinerary.days[i]._id.toString();
   const budgetUrl = () =>

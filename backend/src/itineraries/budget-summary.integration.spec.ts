@@ -61,13 +61,21 @@ describe('GET /api/itineraries/:id/budget-summary (HTTP, full chain)', () => {
   const exchangeRateModel = { findOne: jest.fn(), updateOne: jest.fn() };
   const userModel = {
     findById: jest.fn((id: string) =>
-      // The guard asks for name/role/status; the summary for the currency.
       mockQuery({
         _id: id,
         name: 'Y',
         role: UserRole.USER,
         status: UserStatus.ACTIVE,
         preferredCurrency: 'EGP',
+        activeSessionId: 'test-session-id',
+      }),
+    ),
+
+    updateOne: jest.fn(() =>
+      Promise.resolve({
+        acknowledged: true,
+        matchedCount: 1,
+        modifiedCount: 1,
       }),
     ),
   };
@@ -162,7 +170,13 @@ describe('GET /api/itineraries/:id/budget-summary (HTTP, full chain)', () => {
   });
 
   const cookie = () =>
-    `access_token=${jwt.sign({ sub: userId, email: 'y@x.com', role: 'user' })}`;
+    `access_token=${jwt.sign({
+      sub: userId,
+      email: 'y@x.com',
+      role: 'user',
+      type: 'access',
+      sid: 'test-session-id',
+    })}`;
   const url = () =>
     `/api/itineraries/${itinerary._id.toString()}/budget-summary`;
   const http = () => request(app.getHttpServer());

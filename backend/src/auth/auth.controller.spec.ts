@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 
 describe('AuthController', () => {
   let controller: AuthController;
@@ -9,6 +9,9 @@ describe('AuthController', () => {
   const mockAuthService = {
     register: jest.fn(),
     login: jest.fn(),
+    verifyAccessToken: jest.fn(),
+    verifyRefreshToken: jest.fn(),
+    logout: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -81,12 +84,38 @@ describe('AuthController', () => {
     expect(result).not.toHaveProperty('accessToken');
   });
 
-  it('should clear the authentication cookie on logout', () => {
+  it('should revoke the session and clear both cookies on logout', async () => {
+    const mockRequest = {
+      cookies: {
+        access_token: 'valid-access-token',
+        refresh_token: 'valid-refresh-token',
+      },
+    };
+
     const mockResponse = {
       clearCookie: jest.fn(),
     };
 
-    const result = controller.logout(mockResponse as unknown as Response);
+    mockAuthService.verifyAccessToken.mockResolvedValue({
+      userId: 'user123',
+      sessionId: 'test-session-id',
+    });
+
+    mockAuthService.logout.mockResolvedValue(undefined);
+
+    const result = await controller.logout(
+      mockRequest as unknown as Request,
+      mockResponse as unknown as Response,
+    );
+
+    expect(mockAuthService.verifyAccessToken).toHaveBeenCalledWith(
+      'valid-access-token',
+    );
+
+    expect(mockAuthService.logout).toHaveBeenCalledWith(
+      'user123',
+      'test-session-id',
+    );
 
     expect(mockResponse.clearCookie).toHaveBeenCalledWith(
       'access_token',
@@ -96,6 +125,101 @@ describe('AuthController', () => {
         path: '/',
       }),
     );
+
+    expect(mockResponse.clearCookie).toHaveBeenCalledWith(
+      'refresh_token',
+      expect.objectContaining({
+        httpOnly: true,
+        sameSite: 'lax',
+        path: '/api/auth',
+      }),
+    );
+
+    expect(result).toEqual({
+      message: 'Logout successful',
+    });
+  });
+
+  it('should log out using the refresh token when the access token has expired', async () => {
+    const mockRequest = {
+      cookies: {
+        access_token: 'expired-access-token',
+        refresh_token: 'valid-refresh-token',
+      },
+    };
+
+    const mockResponse = {
+      clearCookie: jest.fn(),
+    };
+
+    mockAuthService.verifyAccessToken.mockRejectedValue(
+      new Error('Access token expired'),
+    );
+
+    mockAuthService.verifyRefreshToken.mockResolvedValue({
+      userId: 'user123',
+      sessionId: 'test-session-id',
+    });
+
+    mockAuthService.logout.mockResolvedValue(undefined);
+
+    const result = await controller.logout(
+      mockRequest as unknown as Request,
+      mockResponse as unknown as Response,
+    );
+
+    expect(mockAuthService.verifyRefreshToken).toHaveBeenCalledWith(
+      'valid-refresh-token',
+    );
+
+    expect(mockAuthService.logout).toHaveBeenCalledWith(
+      'user123',
+      'test-session-id',
+    );
+
+    expect(mockResponse.clearCookie).toHaveBeenCalledTimes(2);
+
+    expect(result).toEqual({
+      message: 'Logout successful',
+    });
+  });
+
+  it('should clear both cookies when both tokens are invalid', async () => {
+    const mockRequest = {
+      cookies: {
+        access_token: 'invalid-access-token',
+        refresh_token: 'invalid-refresh-token',
+      },
+    };
+
+    const mockResponse = {
+      clearCookie: jest.fn(),
+    };
+
+    mockAuthService.verifyAccessToken.mockRejectedValue(
+      new Error('Invalid access token'),
+    );
+
+    mockAuthService.verifyRefreshToken.mockRejectedValue(
+      new Error('Invalid refresh token'),
+    );
+
+    const result = await controller.logout(
+      mockRequest as unknown as Request,
+      mockResponse as unknown as Response,
+    );
+
+    expect(mockAuthService.verifyAccessToken).toHaveBeenCalledWith(
+      'invalid-access-token',
+    );
+
+    expect(mockAuthService.verifyRefreshToken).toHaveBeenCalledWith(
+      'invalid-refresh-token',
+    );
+
+    expect(mockAuthService.logout).not.toHaveBeenCalled();
+
+    expect(mockResponse.clearCookie).toHaveBeenCalledTimes(2);
 
     expect(result).toEqual({
       message: 'Logout successful',

@@ -37,13 +37,23 @@ describe('ItinerariesController (HTTP)', () => {
         lean: () => ({
           exec: () =>
             Promise.resolve({
+              _id: new Types.ObjectId(userId),
               name: 'Yassin',
               role: accountRole,
               status: accountStatus,
+              activeSessionId: 'test-session-id',
             }),
         }),
       }),
     })),
+
+    updateOne: jest.fn(() =>
+      Promise.resolve({
+        acknowledged: true,
+        matchedCount: 1,
+        modifiedCount: 1,
+      }),
+    ),
   };
 
   beforeAll(async () => {
@@ -84,7 +94,13 @@ describe('ItinerariesController (HTTP)', () => {
   });
 
   const authCookie = () =>
-    `access_token=${jwt.sign({ sub: userId, email: 'y@x.com', role: 'user' })}`;
+    `access_token=${jwt.sign({
+      sub: userId,
+      email: 'y@x.com',
+      role: 'user',
+      type: 'access',
+      sid: 'test-session-id',
+    })}`;
 
   const validBody = {
     title: '  Egypt trip  ',

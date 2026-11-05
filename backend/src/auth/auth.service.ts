@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, ConflictException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -63,7 +64,7 @@ export class AuthService {
         typeof error === 'object' &&
         error !== null &&
         'code' in error &&
-        error.code === 11000
+        (error as { code: unknown }).code === 11000
       ) {
         throw new ConflictException('Email is already registered');
       }
@@ -183,16 +184,51 @@ export class AuthService {
       );
     }
 
+    const sessionId = randomUUID();
 
     const accessToken = await this.jwtService.signAsync({
       sub: user._id.toString(),
       email: user.email,
       role: user.role,
+      type: 'access',
+      sid: sessionId,
     });
+
+    const refreshToken = await this.jwtService.signAsync(
+      {
+        sub: user._id.toString(),
+        type: 'refresh',
+        sid: sessionId,
+      },
+      {
+        expiresIn: '7d',
+      },
+    );
+
+    const refreshTokenHash = await bcrypt.hash(refreshToken, 12);
+
+    const sessionResult = await this.userModel.updateOne(
+      {
+        _id: user._id,
+        status: UserStatus.ACTIVE,
+      },
+      {
+        $set: {
+          refreshTokenHash,
+          lastSessionActivity: new Date(),
+          activeSessionId: sessionId,
+        },
+      },
+    );
+
+    if (sessionResult.matchedCount === 0) {
+      throw new UnauthorizedException('Account is no longer active');
+    }
 
     return {
       message: 'Login successful',
       accessToken,
+      refreshToken,
       user: {
         id: user._id.toString(),
         name: user.name,
@@ -201,5 +237,134 @@ export class AuthService {
         status: user.status,
       },
     };
+  }
+
+  async verifyAccessToken(
+    token: string,
+  ): Promise<{ userId: string; sessionId: string }> {
+    try {
+      const payload = await this.jwtService.verifyAsync<{
+        sub: string;
+        type?: string;
+        sid?: string;
+      }>(token);
+
+      if (
+        typeof payload.sub !== 'string' ||
+        !payload.sub ||
+        payload.type !== 'access' ||
+        typeof payload.sid !== 'string' ||
+        !payload.sid
+      ) {
+        throw new UnauthorizedException('Invalid access token');
+      }
+
+      const user = await this.userModel
+        .findById(payload.sub)
+        .select('+refreshTokenHash +activeSessionId')
+        .exec();
+
+      if (
+        !user ||
+        user.status !== UserStatus.ACTIVE ||
+        !user.refreshTokenHash ||
+        !user.activeSessionId ||
+        user.activeSessionId !== payload.sid ||
+        !user.lastSessionActivity
+      ) {
+        throw new UnauthorizedException('Session expired or invalid');
+      }
+
+      const inactivityLimit = 30 * 60 * 1000;
+
+      if (
+        Date.now() - new Date(user.lastSessionActivity).getTime() >=
+        inactivityLimit
+      ) {
+        throw new UnauthorizedException('Session expired or invalid');
+      }
+
+      return {
+        userId: payload.sub,
+        sessionId: payload.sid,
+      };
+    } catch {
+      throw new UnauthorizedException('Session expired or invalid');
+    }
+  }
+
+  async verifyRefreshToken(
+    token: string,
+  ): Promise<{ userId: string; sessionId: string }> {
+    try {
+      const payload = await this.jwtService.verifyAsync<{
+        sub: string;
+        type?: string;
+        sid?: string;
+      }>(token);
+
+      if (
+        typeof payload.sub !== 'string' ||
+        !payload.sub ||
+        payload.type !== 'refresh' ||
+        typeof payload.sid !== 'string' ||
+        !payload.sid
+      ) {
+        throw new UnauthorizedException('Invalid refresh token');
+      }
+
+      const user = await this.userModel
+        .findById(payload.sub)
+        .select('+refreshTokenHash +activeSessionId')
+        .exec();
+
+      if (
+        !user ||
+        user.status !== UserStatus.ACTIVE ||
+        !user.refreshTokenHash ||
+        user.activeSessionId !== payload.sid ||
+        !user.lastSessionActivity
+      ) {
+        throw new UnauthorizedException('Session expired or invalid');
+      }
+
+      const inactivityLimit = 30 * 60 * 1000;
+
+      if (
+        Date.now() - new Date(user.lastSessionActivity).getTime() >=
+        inactivityLimit
+      ) {
+        throw new UnauthorizedException('Session expired or invalid');
+      }
+
+      const tokenMatches = await bcrypt.compare(token, user.refreshTokenHash);
+
+      if (!tokenMatches) {
+        throw new UnauthorizedException('Invalid refresh token');
+      }
+
+      return {
+        userId: payload.sub,
+        sessionId: payload.sid,
+      };
+    } catch {
+      throw new UnauthorizedException('Session expired or invalid');
+    }
+  }
+
+  async logout(userId: string, sessionId: string): Promise<void> {
+    await this.userModel.updateOne(
+      {
+        _id: userId,
+        activeSessionId: sessionId,
+      },
+      {
+        $set: {
+          refreshTokenHash: null,
+          lastSessionActivity: null,
+          activeSessionId: null,
+        },
+      },
+    );
   }
 }

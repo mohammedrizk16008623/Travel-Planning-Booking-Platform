@@ -5,8 +5,9 @@ import {
   Res,
   HttpCode,
   HttpStatus,
+  Req,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -35,6 +36,14 @@ export class AuthController {
       path: '/',
     });
 
+    response.cookie('refresh_token', result.refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+      path: '/api/auth',
+    });
+
     return {
       message: result.message,
       user: result.user,
@@ -43,7 +52,37 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  logout(@Res({ passthrough: true }) response: Response) {
+  async logout(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const cookies = request.cookies as Record<string, string> | undefined;
+
+    const accessToken = cookies?.access_token;
+    const refreshToken = cookies?.refresh_token;
+
+    let session: { userId: string; sessionId: string } | null = null;
+
+    if (accessToken) {
+      try {
+        session = await this.authService.verifyAccessToken(accessToken);
+      } catch {
+        // Try the refresh token if the access token is invalid or expired.
+      }
+    }
+
+    if (!session && refreshToken) {
+      try {
+        session = await this.authService.verifyRefreshToken(refreshToken);
+      } catch {
+        // Invalid or expired sessions cannot be authenticated.
+      }
+    }
+
+    if (session) {
+      await this.authService.logout(session.userId, session.sessionId);
+    }
+
     response.clearCookie('access_token', {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
@@ -51,8 +90,13 @@ export class AuthController {
       path: '/',
     });
 
-    return {
-      message: 'Logout successful',
-    };
+    response.clearCookie('refresh_token', {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/api/auth',
+    });
+
+    return { message: 'Logout successful' };
   }
 }
