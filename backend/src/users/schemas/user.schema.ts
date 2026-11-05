@@ -65,6 +65,12 @@ export class User {
   @Prop({ type: String, default: null, select: false })
   refreshTokenHash!: string | null;
 
+  @Prop({ type: Date, default: null })
+  lastSessionActivity!: Date | null;
+
+  @Prop({ type: String, default: null, select: false })
+  activeSessionId!: string | null;
+
   @Prop({ type: String, default: null })
   phone!: string | null;
 

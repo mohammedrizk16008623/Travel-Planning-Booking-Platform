@@ -94,9 +94,23 @@ describe('Activities (HTTP, real uploads)', () => {
     findById: jest.fn((id: string) =>
       mockQuery(
         accounts[id]
-          ? { name: 'Y', role: accounts[id].role, status: UserStatus.ACTIVE }
+          ? {
+              _id: new Types.ObjectId(id),
+              name: 'Y',
+              role: accounts[id].role,
+              status: UserStatus.ACTIVE,
+              activeSessionId: 'test-session-id',
+            }
           : null,
       ),
+    ),
+
+    updateOne: jest.fn(() =>
+      Promise.resolve({
+        acknowledged: true,
+        matchedCount: 1,
+        modifiedCount: 1,
+      }),
     ),
   };
 
@@ -199,7 +213,13 @@ describe('Activities (HTTP, real uploads)', () => {
   });
 
   const cookieFor = (sub: string) =>
-    `access_token=${jwt.sign({ sub, email: 'x@x.com', role: 'user' })}`;
+    `access_token=${jwt.sign({
+      sub,
+      email: 'x@x.com',
+      role: accounts[sub]?.role ?? 'user',
+      type: 'access',
+      sid: 'test-session-id',
+    })}`;
   const cookie = () => cookieFor(userId);
   const http = () => request(app.getHttpServer());
   const createUrl = () =>

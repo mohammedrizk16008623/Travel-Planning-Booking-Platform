@@ -19,6 +19,8 @@ interface AccessTokenPayload {
   sub: string;
   email: string;
   role: string;
+  type: 'access';
+  sid: string;
 }
 
 /**
@@ -72,15 +74,29 @@ export class ItineraryJwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Session expired or invalid');
     }
 
+    if (
+      typeof payload.sub !== 'string' ||
+      !payload.sub ||
+      payload.type !== 'access' ||
+      typeof payload.sid !== 'string' ||
+      !payload.sid
+    ) {
+      throw new UnauthorizedException('Session expired or invalid');
+    }
+
+    const now = new Date();
+    const inactivityCutoff = new Date(now.getTime() - 30 * 60 * 1000);
+
     const user = await this.userModel
       .findById(payload.sub)
-      .select('name role status')
+      .select('name role status +activeSessionId')
       .lean()
       .exec();
 
     if (!user) {
       throw new UnauthorizedException('Session expired or invalid');
     }
+
     if (user.status !== UserStatus.ACTIVE) {
       throw new ForbiddenException(
         user.status === UserStatus.SUSPENDED
@@ -89,6 +105,34 @@ export class ItineraryJwtAuthGuard implements CanActivate {
       );
     }
 
-    return { userId: payload.sub, name: user.name, role: user.role };
+    // Atomically verify the session and update its last activity.
+    // A logged-out, replaced, or expired session cannot be revived.
+    const result = await this.userModel.updateOne(
+      {
+        _id: user._id,
+        status: UserStatus.ACTIVE,
+        activeSessionId: payload.sid,
+        refreshTokenHash: { $type: 'string' },
+        lastSessionActivity: {
+          $gt: inactivityCutoff,
+          $lte: now,
+        },
+      },
+      {
+        $set: {
+          lastSessionActivity: now,
+        },
+      },
+    );
+
+    if (result.matchedCount === 0) {
+      throw new UnauthorizedException('Session expired or invalid');
+    }
+
+    return {
+      userId: payload.sub,
+      name: user.name,
+      role: user.role,
+    };
   }
 }

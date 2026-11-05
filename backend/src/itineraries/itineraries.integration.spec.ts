@@ -58,9 +58,19 @@ describe('Itineraries (controller + validation + real service)', () => {
   const userModel = {
     findById: jest.fn(() =>
       mockQuery({
+        _id: new Types.ObjectId(userId),
         name: 'Yassin',
         role: UserRole.USER,
         status: UserStatus.ACTIVE,
+        activeSessionId: 'test-session-id',
+      }),
+    ),
+
+    updateOne: jest.fn(() =>
+      Promise.resolve({
+        acknowledged: true,
+        matchedCount: 1,
+        modifiedCount: 1,
       }),
     ),
   };
@@ -143,7 +153,13 @@ describe('Itineraries (controller + validation + real service)', () => {
   });
 
   const cookie = () =>
-    `access_token=${jwt.sign({ sub: userId, email: 'y@x.com', role: 'user' })}`;
+    `access_token=${jwt.sign({
+      sub: userId,
+      email: 'y@x.com',
+      role: 'user',
+      type: 'access',
+      sid: 'test-session-id',
+    })}`;
   const server = () => app.getHttpServer();
 
   it.each(['title', 'countries', 'startDate', 'visibility'])(

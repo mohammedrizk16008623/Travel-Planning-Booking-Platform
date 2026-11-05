@@ -9,15 +9,24 @@ describe('AuthService', () => {
 
   const mockUserModel = {
     findOne: jest.fn(),
-    findOneAndUpdate: jest.fn(),
-    updateOne: jest.fn(),
+    findOneAndUpdate: jest.fn<
+      Promise<unknown>,
+      [Record<string, unknown>, unknown, Record<string, unknown>]
+    >(),
+    updateOne: jest.fn<
+      Promise<unknown>,
+      [Record<string, unknown>, Record<string, unknown>]
+    >(),
     create: jest.fn(),
   };
 
   const mockJwtService = {
-    signAsync: jest.fn(),
+    signAsync: jest.fn<
+      Promise<string>,
+      [Record<string, unknown>, ...unknown[]]
+    >(),
+    verifyAsync: jest.fn(),
   };
-
   beforeEach(async () => {
     jest.clearAllMocks();
 
@@ -96,11 +105,48 @@ describe('AuthService', () => {
 
     expect(mockUser.save).not.toHaveBeenCalled();
 
-    expect(mockJwtService.signAsync).toHaveBeenCalledWith({
+    const accessPayload = mockJwtService.signAsync.mock.calls[0][0] as {
+      sid: string;
+    };
+
+    const refreshPayload = mockJwtService.signAsync.mock.calls[1][0] as {
+      sid: string;
+    };
+
+    const sessionUpdate = mockUserModel.updateOne.mock.calls[1][1] as {
+      $set: {
+        refreshTokenHash: string;
+        activeSessionId: string;
+        lastSessionActivity: Date;
+      };
+    };
+
+    expect(sessionUpdate.$set.refreshTokenHash).toEqual(expect.any(String));
+    expect(sessionUpdate.$set.refreshTokenHash).not.toBe('mock-jwt-token');
+
+    expect(sessionUpdate.$set.activeSessionId).toBe(accessPayload.sid);
+    expect(sessionUpdate.$set.lastSessionActivity).toBeInstanceOf(Date);
+
+    expect(mockJwtService.signAsync).toHaveBeenNthCalledWith(1, {
       sub: 'user123',
       email: 'sam@example.com',
       role: 'user',
+      type: 'access',
+      sid: expect.any(String) as string,
     });
+
+    expect(mockJwtService.signAsync).toHaveBeenNthCalledWith(
+      2,
+      {
+        sub: 'user123',
+        type: 'refresh',
+        sid: expect.any(String) as string,
+      },
+      { expiresIn: '7d' },
+    );
+
+    expect(accessPayload.sid).toBeTruthy();
+    expect(refreshPayload.sid).toBe(accessPayload.sid);
   });
 
   it('should reject login when the email does not exist', async () => {
@@ -167,13 +213,13 @@ describe('AuthService', () => {
       expect.arrayContaining([
         expect.objectContaining({
           $set: expect.objectContaining({
-            failedLoginAttempts: expect.any(Object),
-          }),
+            failedLoginAttempts: expect.any(Object) as unknown,
+          }) as unknown,
         }),
         expect.objectContaining({
           $set: expect.objectContaining({
-            lockUntil: expect.any(Object),
-          }),
+            lockUntil: expect.any(Object) as unknown,
+          }) as unknown,
         }),
       ]),
     );
@@ -232,13 +278,13 @@ describe('AuthService', () => {
       expect.arrayContaining([
         expect.objectContaining({
           $set: expect.objectContaining({
-            failedLoginAttempts: expect.any(Object),
-          }),
+            failedLoginAttempts: expect.any(Object) as unknown,
+          }) as unknown,
         }),
         expect.objectContaining({
           $set: expect.objectContaining({
-            lockUntil: expect.any(Object),
-          }),
+            lockUntil: expect.any(Object) as unknown,
+          }) as unknown,
         }),
       ]),
     );
@@ -309,7 +355,6 @@ describe('AuthService', () => {
     expect(mockJwtService.signAsync).not.toHaveBeenCalled();
   });
 
-  
   it('should allow login after lockout expires and reset failed attempts', async () => {
     const password = 'CorrectPassword123';
 
@@ -351,7 +396,7 @@ describe('AuthService', () => {
       expect.objectContaining({
         _id: 'user123',
         status: 'active',
-        $or: expect.any(Array),
+        $or: expect.any(Array) as unknown,
       }),
       {
         $set: {
@@ -363,7 +408,191 @@ describe('AuthService', () => {
 
     expect(mockUser.save).not.toHaveBeenCalled();
 
-    expect(mockJwtService.signAsync).toHaveBeenCalledTimes(1);
+    expect(mockJwtService.signAsync).toHaveBeenCalledTimes(2);
   });
 
+  it('should revoke the active session on logout', async () => {
+    mockUserModel.updateOne.mockResolvedValue({
+      acknowledged: true,
+      matchedCount: 1,
+      modifiedCount: 1,
+    });
+
+    await service.logout('user123', 'test-session-id');
+
+    expect(mockUserModel.updateOne).toHaveBeenCalledWith(
+      {
+        _id: 'user123',
+        activeSessionId: 'test-session-id',
+      },
+      {
+        $set: {
+          refreshTokenHash: null,
+          lastSessionActivity: null,
+          activeSessionId: null,
+        },
+      },
+    );
+  });
+
+  it('should not revoke a different session on logout', async () => {
+    mockUserModel.updateOne.mockResolvedValue({
+      acknowledged: true,
+      matchedCount: 0,
+      modifiedCount: 0,
+    });
+
+    await service.logout('user123', 'old-session-id');
+
+    expect(mockUserModel.updateOne).toHaveBeenCalledWith(
+      {
+        _id: 'user123',
+        activeSessionId: 'old-session-id',
+      },
+      {
+        $set: {
+          refreshTokenHash: null,
+          lastSessionActivity: null,
+          activeSessionId: null,
+        },
+      },
+    );
+  });
+
+  it('should reject a session inactive for more than 30 minutes', async () => {
+    mockJwtService.verifyAsync.mockResolvedValue({
+      sub: 'user123',
+      type: 'access',
+      sid: 'test-session-id',
+    });
+
+    const inactiveUser = {
+      _id: 'user123',
+      status: 'active',
+      activeSessionId: 'test-session-id',
+      refreshTokenHash: 'stored-hash',
+      lastSessionActivity: new Date(Date.now() - 31 * 60 * 1000),
+    };
+
+    mockUserModel.findById = jest.fn().mockReturnValue({
+      select: jest.fn().mockResolvedValue(inactiveUser),
+    });
+
+    await expect(
+      service.verifyAccessToken('mock-access-token'),
+    ).rejects.toThrow('Session expired or invalid');
+  });
+
+  it('should accept a valid active session', async () => {
+    mockJwtService.verifyAsync.mockResolvedValue({
+      sub: 'user123',
+      type: 'access',
+      sid: 'test-session-id',
+    });
+
+    const activeUser = {
+      _id: 'user123',
+      status: 'active',
+      activeSessionId: 'test-session-id',
+      refreshTokenHash: 'stored-hash',
+      lastSessionActivity: new Date(Date.now() - 5 * 60 * 1000),
+    };
+
+    mockUserModel.findById = jest.fn().mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        exec: jest.fn().mockResolvedValue(activeUser),
+      }),
+    });
+
+    await expect(
+      service.verifyAccessToken('mock-access-token'),
+    ).resolves.toEqual({
+      userId: 'user123',
+      sessionId: 'test-session-id',
+    });
+  });
+
+  it('should reject an access token from a previous session', async () => {
+    mockJwtService.verifyAsync.mockResolvedValue({
+      sub: 'user123',
+      type: 'access',
+      sid: 'old-session-id',
+    });
+
+    const user = {
+      _id: 'user123',
+      status: 'active',
+      activeSessionId: 'new-session-id',
+      refreshTokenHash: 'stored-hash',
+      lastSessionActivity: new Date(),
+    };
+
+    mockUserModel.findById = jest.fn().mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        exec: jest.fn().mockResolvedValue(user),
+      }),
+    });
+
+    await expect(service.verifyAccessToken('old-access-token')).rejects.toThrow(
+      'Session expired or invalid',
+    );
+  });
+
+  it('should accept a valid refresh token', async () => {
+    const refreshToken = 'valid-refresh-token';
+    const refreshTokenHash = await bcrypt.hash(refreshToken, 12);
+
+    mockJwtService.verifyAsync.mockResolvedValue({
+      sub: 'user123',
+      type: 'refresh',
+      sid: 'test-session-id',
+    });
+
+    const activeUser = {
+      _id: 'user123',
+      status: 'active',
+      activeSessionId: 'test-session-id',
+      refreshTokenHash,
+      lastSessionActivity: new Date(Date.now() - 5 * 60 * 1000),
+    };
+
+    mockUserModel.findById = jest.fn().mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        exec: jest.fn().mockResolvedValue(activeUser),
+      }),
+    });
+
+    await expect(service.verifyRefreshToken(refreshToken)).resolves.toEqual({
+      userId: 'user123',
+      sessionId: 'test-session-id',
+    });
+  });
+
+  it('should reject a refresh token that does not match the stored hash', async () => {
+    const storedHash = await bcrypt.hash('correct-refresh-token', 12);
+
+    mockJwtService.verifyAsync.mockResolvedValue({
+      sub: 'user123',
+      type: 'refresh',
+      sid: 'test-session-id',
+    });
+
+    const activeUser = {
+      _id: 'user123',
+      status: 'active',
+      activeSessionId: 'test-session-id',
+      refreshTokenHash: storedHash,
+      lastSessionActivity: new Date(),
+    };
+
+    mockUserModel.findById = jest.fn().mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        exec: jest.fn().mockResolvedValue(activeUser),
+      }),
+    });
+
+    await expect(
+      service.verifyRefreshToken('incorrect-refresh-token'),
+    ).rejects.toThrow('Session expired or invalid');
+  });
 });
