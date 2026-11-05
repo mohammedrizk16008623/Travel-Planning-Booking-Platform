@@ -5,11 +5,13 @@ import {
   IsInt,
   IsNotEmpty,
   IsString,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
 
 import {
+  MAX_PAGE,
   OptionalButNotNull,
   normalizeTag,
   trimString,
@@ -18,11 +20,12 @@ import { MAX_TAG_LENGTH, PostStatus } from '../schemas/post.schema';
 
 /** GEN-05: page number for a 10-per-page list. */
 export class PageQueryDto {
-  @ApiPropertyOptional({ default: 1, minimum: 1 })
+  @ApiPropertyOptional({ default: 1, minimum: 1, maximum: MAX_PAGE })
   @OptionalButNotNull()
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(MAX_PAGE)
   page: number = 1;
 }
 
@@ -80,27 +83,30 @@ export class MyPostsQueryDto extends PageQueryDto {
 
 /** BLG-02: the post page shows its comments 10 at a time (GEN-05). */
 export class PostDetailQueryDto {
-  @ApiPropertyOptional({ default: 1, minimum: 1 })
+  @ApiPropertyOptional({ default: 1, minimum: 1, maximum: MAX_PAGE })
   @OptionalButNotNull()
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(MAX_PAGE)
   commentsPage: number = 1;
 }
 
 /** BLG-12: the author page lists posts and itineraries 10 at a time. */
 export class AuthorQueryDto {
-  @ApiPropertyOptional({ default: 1, minimum: 1 })
+  @ApiPropertyOptional({ default: 1, minimum: 1, maximum: MAX_PAGE })
   @OptionalButNotNull()
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(MAX_PAGE)
   postsPage: number = 1;
 
-  @ApiPropertyOptional({ default: 1, minimum: 1 })
+  @ApiPropertyOptional({ default: 1, minimum: 1, maximum: MAX_PAGE })
   @OptionalButNotNull()
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(MAX_PAGE)
   itinerariesPage: number = 1;
 }

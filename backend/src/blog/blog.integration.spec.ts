@@ -119,13 +119,16 @@ describe('Blog (controllers + validation + real services)', () => {
     find: jest.fn(),
     exists: jest.fn(),
     updateOne: jest.fn(),
-    deleteOne: jest.fn(),
+    findOneAndUpdate: jest.fn(),
+    findOneAndDelete: jest.fn(),
     countDocuments: jest.fn(),
     aggregate: jest.fn(),
   };
   const commentModel = {
     create: jest.fn(),
     find: jest.fn(),
+    findOne: jest.fn(),
+    exists: jest.fn(),
     countDocuments: jest.fn(),
     findOneAndUpdate: jest.fn(),
     findOneAndDelete: jest.fn(),
@@ -143,6 +146,7 @@ describe('Blog (controllers + validation + real services)', () => {
       return mockQuery(user ? { _id: new Types.ObjectId(id), ...user } : null);
     }),
     find: jest.fn(() => mockQuery<unknown[]>([])),
+    distinct: jest.fn(() => mockQuery<Types.ObjectId[]>([])),
     collection: { name: 'users' },
   };
   const itineraryModel = {
@@ -493,9 +497,12 @@ describe('Blog (controllers + validation + real services)', () => {
 
   describe('DELETE /api/posts/:id (BLG-04)', () => {
     it('deletes the post with its comments, likes and image files', async () => {
-      const post = postDocument();
-      postModel.findOne.mockReturnValue(mockQuery(post));
-      postModel.deleteOne.mockReturnValue(mockQuery({ deletedCount: 1 }));
+      const post = storedPost();
+      // The image list is taken from the deleted document itself, so an
+      // image added just before the delete is cleaned up too.
+      postModel.findOneAndDelete.mockReturnValue(
+        mockQuery({ _id: post._id, images: [{ fileName: 'late-upload' }] }),
+      );
       commentModel.deleteMany.mockReturnValue(mockQuery({}));
       likeModel.deleteMany.mockReturnValue(mockQuery({}));
 
@@ -505,6 +512,10 @@ describe('Blog (controllers + validation + real services)', () => {
         .expect(204);
 
       expect(connection.transaction).toHaveBeenCalled();
+      expect(postModel.findOneAndDelete).toHaveBeenCalledWith(
+        { _id: post._id, authorId: AUTHOR_ID },
+        expect.anything(),
+      );
       expect(commentModel.deleteMany).toHaveBeenCalledWith(
         { postId: post._id },
         expect.anything(),
@@ -513,6 +524,16 @@ describe('Blog (controllers + validation + real services)', () => {
         { postId: post._id },
         expect.anything(),
       );
+    });
+
+    it("cannot delete someone else's post (404)", async () => {
+      postModel.findOneAndDelete.mockReturnValue(mockQuery(null));
+
+      await request(app.getHttpServer())
+        .delete(`/api/posts/${new Types.ObjectId().toString()}`)
+        .set('Cookie', await cookieFor(OTHER_ID))
+        .expect(404);
+      expect(commentModel.deleteMany).not.toHaveBeenCalled();
     });
   });
 
@@ -606,7 +627,7 @@ describe('Blog (controllers + validation + real services)', () => {
     });
 
     it("cannot edit someone else's comment (404)", async () => {
-      commentModel.findOneAndUpdate.mockReturnValue(mockQuery(null));
+      commentModel.findOne.mockReturnValue(mockQuery(null));
       const id = new Types.ObjectId().toString();
 
       await request(app.getHttpServer())
@@ -614,17 +635,136 @@ describe('Blog (controllers + validation + real services)', () => {
         .set('Cookie', await cookieFor(OTHER_ID))
         .send({ body: 'Edited' })
         .expect(404);
+      expect(commentModel.findOne).toHaveBeenCalledWith({
+        _id: new Types.ObjectId(id),
+        authorId: OTHER_ID,
+      });
+      expect(commentModel.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('edits my comment on a published post', async () => {
+      const post = storedPost();
+      const commentId = new Types.ObjectId();
+      commentModel.findOne.mockReturnValue(
+        mockQuery({ postId: post._id, isHidden: false }),
+      );
+      postModel.findById.mockReturnValue(mockQuery(post));
+      commentModel.findOneAndUpdate.mockReturnValue(
+        mockQuery({
+          _id: commentId,
+          postId: post._id,
+          authorId: OTHER_ID,
+          body: 'Edited',
+          isHidden: false,
+          createdAt: new Date('2026-11-01T10:00:00Z'),
+          updatedAt: new Date('2026-11-01T11:00:00Z'),
+        }),
+      );
+
+      const response = await request(app.getHttpServer())
+        .patch(`/api/comments/${commentId.toString()}`)
+        .set('Cookie', await cookieFor(OTHER_ID))
+        .send({ body: 'Edited' })
+        .expect(200);
+      expect(response.body).toMatchObject({ body: 'Edited', edited: true });
       expect(commentModel.findOneAndUpdate).toHaveBeenCalledWith(
-        { _id: new Types.ObjectId(id), authorId: OTHER_ID },
+        { _id: commentId, authorId: OTHER_ID, isHidden: false },
         { $set: { body: 'Edited' } },
         expect.anything(),
       );
     });
 
+    it('cannot edit a comment a moderator hid (403, GEN-10)', async () => {
+      commentModel.findOne.mockReturnValue(
+        mockQuery({ postId: new Types.ObjectId(), isHidden: true }),
+      );
+
+      await request(app.getHttpServer())
+        .patch(`/api/comments/${new Types.ObjectId().toString()}`)
+        .set('Cookie', await cookieFor(OTHER_ID))
+        .send({ body: 'Sneaky edit' })
+        .expect(403);
+      expect(commentModel.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('cannot edit a comment once its post is no longer visible (404)', async () => {
+      const draft = storedPost({ status: PostStatus.DRAFT, publishedAt: null });
+      commentModel.findOne.mockReturnValue(
+        mockQuery({ postId: draft._id, isHidden: false }),
+      );
+      postModel.findById.mockReturnValue(mockQuery(draft));
+
+      await request(app.getHttpServer())
+        .patch(`/api/comments/${new Types.ObjectId().toString()}`)
+        .set('Cookie', await cookieFor(OTHER_ID))
+        .send({ body: 'Edited' })
+        .expect(404);
+      expect(commentModel.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('hiding a comment (GEN-10 hook) lowers the public count; unhiding raises it', async () => {
+      const comments = app.get(CommentsService);
+      const postId = new Types.ObjectId();
+      const commentId = new Types.ObjectId();
+      commentModel.findOneAndUpdate.mockReturnValue(
+        mockQuery({ _id: commentId, postId }),
+      );
+      postModel.updateOne.mockReturnValue(mockQuery({ matchedCount: 1 }));
+
+      await comments.setHidden(commentId.toString(), true);
+      expect(commentModel.findOneAndUpdate).toHaveBeenCalledWith(
+        { _id: commentId, isHidden: false },
+        { $set: { isHidden: true } },
+        expect.anything(),
+      );
+      expect(postModel.updateOne).toHaveBeenLastCalledWith(
+        { _id: postId, commentCount: { $gt: 0 } },
+        { $inc: { commentCount: -1 } },
+        expect.anything(),
+      );
+
+      await comments.setHidden(commentId.toString(), false);
+      expect(postModel.updateOne).toHaveBeenLastCalledWith(
+        { _id: postId },
+        { $inc: { commentCount: 1 } },
+        expect.anything(),
+      );
+    });
+
+    it('hiding an already hidden comment changes nothing; a missing one is 404', async () => {
+      const comments = app.get(CommentsService);
+      commentModel.findOneAndUpdate.mockReturnValue(mockQuery(null));
+      commentModel.exists
+        .mockReturnValueOnce(mockQuery({ _id: new Types.ObjectId() }))
+        .mockReturnValueOnce(mockQuery(null));
+
+      await comments.setHidden(new Types.ObjectId().toString(), true);
+      expect(postModel.updateOne).not.toHaveBeenCalled();
+      await expect(
+        comments.setHidden(new Types.ObjectId().toString(), true),
+      ).rejects.toThrow('Comment not found');
+    });
+
+    it('deleting a hidden comment does not lower the count again', async () => {
+      commentModel.findOneAndDelete.mockReturnValue(
+        mockQuery({
+          _id: new Types.ObjectId(),
+          postId: new Types.ObjectId(),
+          isHidden: true,
+        }),
+      );
+
+      await request(app.getHttpServer())
+        .delete(`/api/comments/${new Types.ObjectId().toString()}`)
+        .set('Cookie', await cookieFor(OTHER_ID))
+        .expect(204);
+      expect(postModel.updateOne).not.toHaveBeenCalled();
+    });
+
     it('deleting my comment lowers the comment count', async () => {
       const postId = new Types.ObjectId();
       commentModel.findOneAndDelete.mockReturnValue(
-        mockQuery({ _id: new Types.ObjectId(), postId }),
+        mockQuery({ _id: new Types.ObjectId(), postId, isHidden: false }),
       );
       postModel.updateOne.mockReturnValue(mockQuery({ matchedCount: 1 }));
 
@@ -643,11 +783,9 @@ describe('Blog (controllers + validation + real services)', () => {
   describe('Likes (BLG-06)', () => {
     it('likes once and returns the new count', async () => {
       const post = storedPost({ likeCount: 4 });
-      postModel.findById
-        .mockReturnValueOnce(mockQuery(post))
-        .mockReturnValueOnce(mockQuery({ likeCount: 5 }));
+      postModel.findById.mockReturnValue(mockQuery(post));
       likeModel.create.mockResolvedValue([{}]);
-      postModel.updateOne.mockReturnValue(mockQuery({ matchedCount: 1 }));
+      postModel.findOneAndUpdate.mockReturnValue(mockQuery({ likeCount: 5 }));
 
       const response = await request(app.getHttpServer())
         .post(`/api/posts/${post._id.toString()}/like`)
@@ -658,6 +796,11 @@ describe('Blog (controllers + validation + real services)', () => {
         liked: true,
         likeCount: 5,
       });
+      expect(postModel.findOneAndUpdate).toHaveBeenCalledWith(
+        { _id: post._id, status: 'published', isHidden: false },
+        { $inc: { likeCount: 1 } },
+        expect.objectContaining({ new: true }),
+      );
     });
 
     it('a second like is rejected with 409 (unique index)', async () => {
@@ -671,34 +814,93 @@ describe('Blog (controllers + validation + real services)', () => {
         .post(`/api/posts/${post._id.toString()}/like`)
         .set('Cookie', await cookieFor(OTHER_ID))
         .expect(409);
-      expect(postModel.updateOne).not.toHaveBeenCalled();
+      expect(postModel.findOneAndUpdate).not.toHaveBeenCalled();
     });
 
     it('removing a like that does not exist gives 404 and changes nothing', async () => {
-      postModel.exists.mockReturnValue(
-        mockQuery({ _id: new Types.ObjectId() }),
-      );
+      const post = storedPost();
+      postModel.findById.mockReturnValue(mockQuery(post));
       likeModel.deleteOne.mockReturnValue(mockQuery({ deletedCount: 0 }));
 
-      await request(app.getHttpServer())
-        .delete(`/api/posts/${new Types.ObjectId().toString()}/like`)
+      const response = await request(app.getHttpServer())
+        .delete(`/api/posts/${post._id.toString()}/like`)
         .set('Cookie', await cookieFor(OTHER_ID))
         .expect(404);
-      expect(postModel.updateOne).not.toHaveBeenCalled();
+      expect(response.body).toMatchObject({
+        message: 'You have not liked this post',
+      });
+      expect(postModel.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it("unliking someone else's draft is 'Post not found' (no existence leak)", async () => {
+      const draft = storedPost({ status: PostStatus.DRAFT, publishedAt: null });
+      postModel.findById.mockReturnValue(mockQuery(draft));
+
+      const response = await request(app.getHttpServer())
+        .delete(`/api/posts/${draft._id.toString()}/like`)
+        .set('Cookie', await cookieFor(OTHER_ID))
+        .expect(404);
+      expect(response.body).toMatchObject({ message: 'Post not found' });
+      expect(likeModel.deleteOne).not.toHaveBeenCalled();
     });
 
     it('removing my like lowers the count', async () => {
-      const postId = new Types.ObjectId();
-      postModel.exists.mockReturnValue(mockQuery({ _id: postId }));
+      const post = storedPost({ likeCount: 1 });
+      postModel.findById.mockReturnValue(mockQuery(post));
       likeModel.deleteOne.mockReturnValue(mockQuery({ deletedCount: 1 }));
-      postModel.updateOne.mockReturnValue(mockQuery({ matchedCount: 1 }));
-      postModel.findById.mockReturnValue(mockQuery({ likeCount: 0 }));
+      postModel.findOneAndUpdate.mockReturnValue(mockQuery({ likeCount: 0 }));
 
       const response = await request(app.getHttpServer())
-        .delete(`/api/posts/${postId.toString()}/like`)
+        .delete(`/api/posts/${post._id.toString()}/like`)
         .set('Cookie', await cookieFor(OTHER_ID))
         .expect(200);
-      expect(response.body).toMatchObject({ liked: false, likeCount: 0 });
+      expect(response.body).toEqual({
+        postId: post._id.toString(),
+        liked: false,
+        likeCount: 0,
+      });
+    });
+  });
+
+  describe('GET /api/posts (BLG-02, BLG-09)', () => {
+    it.each(['0', '100001', '1e300'])(
+      'rejects page=%s with 400',
+      async (page) => {
+        await request(app.getHttpServer())
+          .get(`/api/posts?page=${page}`)
+          .expect(400);
+        expect(postModel.aggregate).not.toHaveBeenCalled();
+      },
+    );
+
+    it('filters out deactivated authors and searches author names by id', async () => {
+      const ghostId = new Types.ObjectId();
+      userModel.distinct
+        .mockReturnValueOnce(mockQuery([ghostId]))
+        .mockReturnValueOnce(mockQuery([OTHER_ID]));
+      postModel.aggregate.mockReturnValue(
+        mockQuery([{ items: [], total: [] }]),
+      );
+
+      await request(app.getHttpServer()).get('/api/posts?q=mona').expect(200);
+
+      const [pipeline] = postModel.aggregate.mock.calls[0] as [
+        Record<string, unknown>[],
+      ];
+      const { $and } = (pipeline[0] as { $match: { $and: unknown[] } }).$match;
+      expect($and).toEqual(
+        expect.arrayContaining([
+          { status: 'published', isHidden: false },
+          { authorId: { $nin: [ghostId] } },
+          {
+            $or: [
+              { title: /mona/i },
+              { tags: /mona/i },
+              { authorId: { $in: [OTHER_ID] } },
+            ],
+          },
+        ]),
+      );
     });
   });
 

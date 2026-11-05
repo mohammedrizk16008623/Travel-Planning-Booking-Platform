@@ -47,7 +47,7 @@ import { Post, PostDocument, PostStatus } from './schemas/post.schema';
 import { PostImageStorageService } from './storage/post-image-storage.service';
 
 /** A post plus its author, as produced by the listing pipeline. */
-type ListedPost = PostSource & { author: AuthorSource };
+type ListedPost = PostSource & { author?: AuthorSource };
 
 export interface PublicListOptions {
   /** Extra conditions on top of "published and visible". */
@@ -117,20 +117,27 @@ export class PostsService {
 
   /** BLG-04: delete your own post with its comments, likes and images. */
   async remove(user: BlogUser, postId: string): Promise<void> {
-    const post = await this.access.getOwnedOrThrow(user, postId);
-    const fileNames = post.images.map((image) => image.fileName);
+    let fileNames: string[] = [];
 
     await this.connection.transaction(async (session) => {
+      // The image list comes from the deleted document itself, so an image
+      // uploaded just before the delete is still cleaned up (one uploaded
+      // after it finds no post and removes its own file).
       const deleted = await this.postModel
-        .deleteOne(this.access.ownedFilter(user, postId), { session })
+        .findOneAndDelete(this.access.ownedFilter(user, postId), { session })
+        .select('images.fileName')
+        .lean<{ _id: Types.ObjectId; images: { fileName: string }[] }>()
         .exec();
-      if (deleted.deletedCount === 0) {
+      if (!deleted) {
         throw new NotFoundException('Post not found');
       }
+      fileNames = deleted.images.map((image) => image.fileName);
       await this.commentModel
-        .deleteMany({ postId: post._id }, { session })
+        .deleteMany({ postId: deleted._id }, { session })
         .exec();
-      await this.likeModel.deleteMany({ postId: post._id }, { session }).exec();
+      await this.likeModel
+        .deleteMany({ postId: deleted._id }, { session })
+        .exec();
     });
 
     // Files last: if this fails the post is still fully deleted.
@@ -256,46 +263,37 @@ export class PostsService {
    * The one query behind every public post list (BLG-02, BLG-08, BLG-09,
    * BLG-12). It always starts from "published, not hidden" and drops posts
    * whose author is deactivated (ACC-12), so no list can leak a draft.
+   *
+   * Author conditions (deactivated accounts, BLG-09 search by author name)
+   * are turned into author-id lists first, so the post filter can use its
+   * indexes and authors are looked up only for the 10 posts on the page.
    */
   async listPublic(options: PublicListOptions): Promise<Page<PostSummaryView>> {
-    const pipeline: PipelineStage[] = [
-      {
-        $match: {
-          ...options.match,
-          status: PostStatus.PUBLISHED,
-          isHidden: false,
-        },
-      },
-      {
-        $lookup: {
-          from: this.userModel.collection.name,
-          let: { authorId: '$authorId' },
-          // Only the name and status ever leave the users collection.
-          pipeline: [
-            { $match: { $expr: { $eq: ['$_id', '$$authorId'] } } },
-            { $project: { name: 1, status: 1 } },
-          ],
-          as: 'author',
-        },
-      },
-      { $unwind: '$author' },
-      { $match: { 'author.status': { $ne: UserStatus.DEACTIVATED } } },
-    ];
+    const pattern = options.q ? containsPattern(options.q) : null;
+    const [deactivatedIds, namedAuthorIds] = await Promise.all([
+      this.userModel.distinct('_id', { status: UserStatus.DEACTIVATED }).exec(),
+      pattern
+        ? this.userModel.distinct('_id', { name: pattern }).exec()
+        : Promise.resolve([]),
+    ]);
 
-    if (options.q) {
-      const pattern = containsPattern(options.q);
-      pipeline.push({
-        $match: {
-          $or: [
-            { title: pattern },
-            { tags: pattern },
-            { 'author.name': pattern },
-          ],
-        },
+    const conditions: Record<string, unknown>[] = [
+      options.match ?? {},
+      { status: PostStatus.PUBLISHED, isHidden: false },
+      { authorId: { $nin: deactivatedIds } },
+    ];
+    if (pattern) {
+      conditions.push({
+        $or: [
+          { title: pattern },
+          { tags: pattern },
+          { authorId: { $in: namedAuthorIds } },
+        ],
       });
     }
 
-    pipeline.push(
+    const pipeline: PipelineStage[] = [
+      { $match: { $and: conditions } },
       {
         $addFields: {
           interactionScore: { $add: ['$likeCount', '$commentCount'] },
@@ -312,6 +310,21 @@ export class PostsService {
           items: [
             { $skip: (options.page - 1) * PAGE_SIZE },
             { $limit: PAGE_SIZE },
+            {
+              $lookup: {
+                from: this.userModel.collection.name,
+                let: { authorId: '$authorId' },
+                // Only the name and status ever leave the users collection.
+                pipeline: [
+                  { $match: { $expr: { $eq: ['$_id', '$$authorId'] } } },
+                  { $project: { name: 1, status: 1 } },
+                ],
+                as: 'author',
+              },
+            },
+            // Accounts are deactivated, never deleted; a missing one is
+            // shown as "Deleted user" rather than shortening the page.
+            { $unwind: { path: '$author', preserveNullAndEmptyArrays: true } },
             {
               $project: {
                 title: 1,
@@ -331,7 +344,7 @@ export class PostsService {
           total: [{ $count: 'count' }],
         },
       },
-    );
+    ];
 
     const [result] = await this.postModel
       .aggregate<{ items: ListedPost[]; total: { count: number }[] }>(pipeline)

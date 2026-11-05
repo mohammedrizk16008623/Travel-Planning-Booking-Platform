@@ -76,5 +76,8 @@ import { PostImageStorageService } from './storage/post-image-storage.service';
     BlogAuthGuard,
     RegisteredUserGuard,
   ],
+  // GEN-10: the admin module hides comments through CommentsService.setHidden
+  // so the posts' comment counts stay correct.
+  exports: [CommentsService],
 })
 export class BlogModule {}

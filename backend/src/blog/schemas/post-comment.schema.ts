@@ -19,8 +19,10 @@ export class PostComment {
   body!: string;
 
   /**
-   * GEN-10 hook: set by the admin moderation flow (not part of this module).
-   * Hidden comments are visible only to their author and admins.
+   * GEN-10 hook: set by the admin moderation flow (not part of this module)
+   * through CommentsService.setHidden, which also keeps the post's
+   * commentCount (visible comments only) in step. Hidden comments are
+   * visible only to their author and admins, and can no longer be edited.
    */
   @Prop({ default: false })
   isHidden!: boolean;

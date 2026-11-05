@@ -31,6 +31,7 @@ export class LikesService {
   async like(user: BlogUser, postId: string): Promise<LikeResult> {
     await this.access.getInteractableOrThrow(postId, user);
 
+    let likeCount = 0;
     try {
       await this.connection.transaction(async (session) => {
         // The unique (postId, userId) index makes a second like fail here,
@@ -45,19 +46,21 @@ export class LikesService {
           { session },
         );
         const counted = await this.postModel
-          .updateOne(
+          .findOneAndUpdate(
             {
               _id: new Types.ObjectId(postId),
               status: PostStatus.PUBLISHED,
               isHidden: false,
             },
             { $inc: { likeCount: 1 } },
-            { session },
+            { session, new: true, projection: { likeCount: 1 } },
           )
+          .lean<{ likeCount: number }>()
           .exec();
-        if (counted.matchedCount === 0) {
+        if (!counted) {
           throw new NotFoundException('Post not found');
         }
+        likeCount = counted.likeCount;
       });
     } catch (error) {
       if (isDuplicateKeyError(error)) {
@@ -66,17 +69,15 @@ export class LikesService {
       throw error;
     }
 
-    return this.result(postId, true);
+    return { postId, liked: true, likeCount };
   }
 
   async unlike(user: BlogUser, postId: string): Promise<LikeResult> {
-    const exists = await this.postModel
-      .exists({ _id: new Types.ObjectId(postId) })
-      .exec();
-    if (!exists) {
-      throw new NotFoundException('Post not found');
-    }
+    // Same visibility rule as reading the post: a draft or hidden post the
+    // user cannot see is "not found", never "you have not liked it".
+    await this.access.getViewableOrThrow(postId, user);
 
+    let likeCount = 0;
     await this.connection.transaction(async (session) => {
       const removed = await this.likeModel
         .deleteOne(
@@ -90,16 +91,18 @@ export class LikesService {
       if (removed.deletedCount === 0) {
         throw new NotFoundException('You have not liked this post');
       }
-      await this.postModel
-        .updateOne(
+      const counted = await this.postModel
+        .findOneAndUpdate(
           { _id: new Types.ObjectId(postId), likeCount: { $gt: 0 } },
           { $inc: { likeCount: -1 } },
-          { session },
+          { session, new: true, projection: { likeCount: 1 } },
         )
+        .lean<{ likeCount: number }>()
         .exec();
+      likeCount = counted?.likeCount ?? 0;
     });
 
-    return this.result(postId, false);
+    return { postId, liked: false, likeCount };
   }
 
   /** Lets the post page show a filled or empty like button. */
@@ -111,14 +114,5 @@ export class LikesService {
       .exists({ postId, userId: new Types.ObjectId(viewer.userId) })
       .exec();
     return like !== null;
-  }
-
-  private async result(postId: string, liked: boolean): Promise<LikeResult> {
-    const post = await this.postModel
-      .findById(postId)
-      .select('likeCount')
-      .lean<{ likeCount: number }>()
-      .exec();
-    return { postId, liked, likeCount: post?.likeCount ?? 0 };
   }
 }

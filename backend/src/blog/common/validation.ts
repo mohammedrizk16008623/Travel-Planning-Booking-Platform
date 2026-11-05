@@ -5,12 +5,21 @@ import {
   PipeTransform,
 } from '@nestjs/common';
 import { ValidateIf, ValidationOptions } from 'class-validator';
-import { Error as MongooseError, isValidObjectId } from 'mongoose';
+import { Error as MongooseError } from 'mongoose';
 
 import { MAX_TAG_LENGTH } from '../schemas/post.schema';
 
+/** Rejects malformed ids with 400 (shared with the itineraries module). */
+export { ParseObjectIdPipe } from '../../itineraries/common/parse-object-id.pipe';
+
 /** GEN-05: every list is paginated with 10 rows per page. */
 export const PAGE_SIZE = 10;
+
+/**
+ * Highest page number accepted. Without a limit, a page like 1e300 passes
+ * @IsInt but gives MongoDB a skip it cannot represent (500 instead of 400).
+ */
+export const MAX_PAGE = 100_000;
 
 export interface Page<T> {
   items: T[];
@@ -28,17 +37,6 @@ export function toPage<T>(items: T[], page: number, total: number): Page<T> {
     total,
     totalPages: Math.ceil(total / PAGE_SIZE),
   };
-}
-
-/** Rejects malformed ids with 400 before they reach the database. */
-@Injectable()
-export class ParseObjectIdPipe implements PipeTransform<string, string> {
-  transform(value: string): string {
-    if (!isValidObjectId(value)) {
-      throw new BadRequestException('Invalid id format');
-    }
-    return value;
-  }
 }
 
 /**

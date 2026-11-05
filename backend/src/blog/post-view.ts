@@ -140,7 +140,10 @@ export function canViewPost(
 }
 
 /** BLG-02 / BLG-09: one row of a public list or search. */
-export function toPostSummary(post: PostSource, author: AuthorSource) {
+export function toPostSummary(
+  post: PostSource,
+  author: AuthorSource | null | undefined,
+) {
   return {
     id: post._id.toString(),
     title: post.title,

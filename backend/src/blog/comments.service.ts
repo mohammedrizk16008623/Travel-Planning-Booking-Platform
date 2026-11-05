@@ -1,6 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import { Connection, Model, Types } from 'mongoose';
+import { ClientSession, Connection, Model, Types } from 'mongoose';
 
 import { UserRole, UserStatus } from '../users/schemas/user.schema';
 import { BlogUser } from './auth/blog-auth.guard';
@@ -65,15 +69,34 @@ export class CommentsService {
     return toCommentView(created!, this.selfAsAuthor(user));
   }
 
-  /** BLG-07: edit one of your own comments. */
+  /**
+   * BLG-07: edit one of your own comments. Not allowed once an admin has
+   * hidden it (GEN-10), or while its post is not published and visible.
+   */
   async update(
     user: BlogUser,
     commentId: string,
     dto: CommentDto,
   ): Promise<CommentView> {
+    const existing = await this.commentModel
+      .findOne(this.ownedFilter(user, commentId))
+      .select('postId isHidden')
+      .lean<Pick<CommentSource, 'postId' | 'isHidden'>>()
+      .exec();
+    if (!existing) {
+      throw new NotFoundException('Comment not found');
+    }
+    if (existing.isHidden) {
+      throw new ForbiddenException(
+        'This comment was hidden by a moderator and can no longer be edited',
+      );
+    }
+    await this.access.getInteractableOrThrow(existing.postId.toString(), user);
+
     const comment = await this.commentModel
       .findOneAndUpdate(
-        this.ownedFilter(user, commentId),
+        // isHidden again: an admin may hide it between the two queries.
+        { ...this.ownedFilter(user, commentId), isHidden: false },
         { $set: { body: dto.body } },
         { new: true, runValidators: true },
       )
@@ -85,7 +108,7 @@ export class CommentsService {
     return toCommentView(comment, this.selfAsAuthor(user));
   }
 
-  /** BLG-07: delete one of your own comments. */
+  /** BLG-07: delete one of your own comments (hidden ones included). */
   async remove(user: BlogUser, commentId: string): Promise<void> {
     await this.connection.transaction(async (session) => {
       const deleted = await this.commentModel
@@ -95,14 +118,54 @@ export class CommentsService {
       if (!deleted) {
         throw new NotFoundException('Comment not found');
       }
-      await this.postModel
-        .updateOne(
-          { _id: deleted.postId, commentCount: { $gt: 0 } },
-          { $inc: { commentCount: -1 } },
+      // commentCount only counts visible comments (see setHidden).
+      if (!deleted.isHidden) {
+        await this.changeCount(deleted.postId, -1, session);
+      }
+    });
+  }
+
+  /**
+   * GEN-10 hook for the admin moderation flow: hide or unhide a comment.
+   * The post's commentCount only counts visible comments, so this changes
+   * the flag and the count together. Setting the current value is a no-op.
+   */
+  async setHidden(commentId: string, isHidden: boolean): Promise<void> {
+    await this.connection.transaction(async (session) => {
+      const changed = await this.commentModel
+        .findOneAndUpdate(
+          { _id: new Types.ObjectId(commentId), isHidden: !isHidden },
+          { $set: { isHidden } },
           { session },
         )
+        .lean<CommentSource>()
         .exec();
+      if (changed) {
+        await this.changeCount(changed.postId, isHidden ? -1 : 1, session);
+        return;
+      }
+      const exists = await this.commentModel
+        .exists({ _id: new Types.ObjectId(commentId) })
+        .session(session)
+        .exec();
+      if (!exists) {
+        throw new NotFoundException('Comment not found');
+      }
     });
+  }
+
+  private async changeCount(
+    postId: Types.ObjectId,
+    delta: 1 | -1,
+    session: ClientSession,
+  ): Promise<void> {
+    await this.postModel
+      .updateOne(
+        delta < 0 ? { _id: postId, commentCount: { $gt: 0 } } : { _id: postId },
+        { $inc: { commentCount: delta } },
+        { session },
+      )
+      .exec();
   }
 
   /**
