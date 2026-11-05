@@ -316,3 +316,46 @@ an admin, with optional login and no caching (Cache-Control: no-store). Money
 conversion now uses whole-number (BigInt) arithmetic with half-up rounding.
 Added regression tests and confirmed they fail when each fix is removed.
 ================================================
+
+================================================
+Date: 2026-11-05
+Student: Tarek
+Tool: Claude (Anthropic)
+Related Requirement: BLG-01 to BLG-13, GEN-08
+
+Prompt:
+I am Tarek and my part of the backend is the Blog section of the route list
+(POST/GET/PATCH/DELETE /api/posts, /api/posts/mine, comments, likes, post
+images, /api/tags/:tag/posts, /api/authors/:id and the optional
+/api/posts/:id/itinerary). Read the project description and the requirements
+sheet carefully and implement my part in the team repository. If something in
+my part needs another member's work first, leave it for them instead of doing
+their part. Backend only, and never work on main.
+
+How the output was used:
+Claude read the project description, the official requirements sheet
+(BLG-01..BLG-13, GEN-05, GEN-08, GEN-10, ACC-10, ACC-12, ACC-16) and the
+existing code on develop, then wrote the Blog module (backend/src/blog) on my
+feature branch: Post, PostComment and PostLike schemas; DTO validation
+(required title/body, max 5 tags of 30 chars, comments 1-500 chars); login via
+the access_token cookie from the auth module, following the itineraries
+module's guard; drafts and hidden posts visible only to the author/admins;
+search by title, tag or author name ordered by likes + comments; one like per
+user enforced by a unique index; like/comment counters updated in
+transactions; JPG/PNG image uploads (max 5 MB, max 5 per post) served by URL;
+public author page with published posts and public itineraries; optional
+itinerary attachment. Login (ACC-04) and admin reports/moderation
+(GEN-09/GEN-10) were left to their owners; posts and comments only carry an
+isHidden flag for the admin module.
+
+Verification:
+- Backend build passed and ESLint passed on all new files.
+- 63 new tests (routes and guards wiring, HTTP integration with the real
+  services, validation limits); all 448 backend tests pass with
+  NODE_OPTIONS=--experimental-vm-modules.
+- Checked the search pipeline against sample data: drafts, hidden posts and
+  deactivated authors are excluded; ordering by likes + comments with newest
+  first on ties.
+- I reviewed the code and will test the endpoints in Swagger against the team
+  database before opening the pull request.
+================================================
