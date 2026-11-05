@@ -142,7 +142,7 @@ describe('Blog (controllers + validation + real services)', () => {
       const user = users[id.toString()];
       return mockQuery(user ? { _id: new Types.ObjectId(id), ...user } : null);
     }),
-    find: jest.fn(() => mockQuery([])),
+    find: jest.fn(() => mockQuery<unknown[]>([])),
     collection: { name: 'users' },
   };
   const itineraryModel = {
@@ -294,7 +294,7 @@ describe('Blog (controllers + validation + real services)', () => {
         { title: 'T', body: 'B', authorId: OTHER_ID },
         'an authorId in the body',
       ],
-    ])('rejects %j (%s) with 400', async (body) => {
+    ])('rejects %j (%s) with 400', async (...[body]: [object, string]) => {
       const response = await request(app.getHttpServer())
         .post('/api/posts')
         .set('Cookie', await cookieFor(AUTHOR_ID))
