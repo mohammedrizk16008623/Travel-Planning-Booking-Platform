@@ -359,3 +359,54 @@ Verification:
 - I reviewed the code and will test the endpoints in Swagger against the team
   database before opening the pull request.
 ================================================
+================================================
+Date: 2026-11-05
+Student: Tarek
+Tool: Claude (Claude Code)
+Related Requirement: BLG-01 to BLG-13, GEN-05, GEN-08, GEN-10
+
+Prompt:
+Create my own branch feature/BLG-01-BLG-13-blog from origin/develop without
+changing any files, check that only my blog files are changed, and commit
+them (no push; only the team leader pushes to or merges into main/develop).
+Then: fix the red errors VS Code shows, review my blog code, fix any
+problems the review finds, explain why the tests could not run and make
+sure my part is complete and ready.
+
+How the output was used:
+- Branch created from origin/develop with git fetch, git switch -c and a
+  mixed git reset, so no files changed; my blog work was committed locally.
+- VS Code errors: backend/node_modules was missing (fixed with npm ci).
+  Remaining marks came from VS Code's bundled TypeScript 6.0.3 rejecting
+  backend/tsconfig.json (deprecated baseUrl); a local, git-ignored
+  .vscode/settings.json points VS Code at the project's TypeScript 5.9.
+- Fixed two type errors in blog.integration.spec.ts.
+- Tests could not run because @nestjs/jwt, @nestjs/mongoose and
+  @nestjs/config are ES modules and Jest 30 only loads them when Node runs
+  with --experimental-vm-modules. Running
+  NODE_OPTIONS=--experimental-vm-modules npx jest works without changing any
+  file; adding the flag to the shared npm test script is left to the leader.
+- Code review findings, all fixed:
+  * unliking someone else's draft revealed that it exists; unlike now uses
+    the same visibility rule as reading the post ("Post not found");
+  * a comment hidden by a moderator (GEN-10), or one on a post that is no
+    longer published, could still be edited (now 403 / 404);
+  * commentCount included hidden comments; added CommentsService.setHidden
+    for the admin module so the count only includes visible comments;
+  * huge page numbers (e.g. page=1e300) caused a 500; pages are now capped
+    at 100000 (400);
+  * deleting a post could leave an image uploaded at the same moment on
+    disk; the file list now comes from the deleted document;
+  * public lists looked up the author of every published post; authors are
+    now resolved to id lists first and looked up only for the 10 posts shown;
+  * likes no longer re-read the post to return the count;
+  * reused the itineraries module's login guard and ObjectId pipe instead of
+    keeping copies.
+
+Verification:
+- Backend build, TypeScript (0 errors), ESLint and Prettier pass.
+- All 460 backend tests pass (75 blog tests, 12 of them new) plus the e2e
+  test, with NODE_OPTIONS=--experimental-vm-modules.
+- I reviewed the changes. Endpoints still to be tested in Swagger against the
+  team database before the pull request.
+================================================
