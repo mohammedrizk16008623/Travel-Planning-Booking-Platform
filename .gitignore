@@ -150,3 +150,6 @@ vite.config.ts.timestamp-*
 
 # Uploaded images stored on the server (GEN-08)
 backend/uploads/
+
+# Disposable Postman environment and sanitized local execution artifacts
+backend/postman/results/

@@ -485,7 +485,6 @@ Verification:
   team leader, not changed here.
 - I reviewed the test changes before committing.
 ================================================
-================================================
 Date: 2026-11-06
 Student: Sam Shady Bostawros
 Tool: ChatGPT
@@ -497,4 +496,40 @@ Help me investigate and resolve five TypeScript TS2339 errors in auth.service.sp
 How the output was used:
 Followed ChatGPT's guidance to create the fix/ACC-06-auth-service-spec-types branch from the latest develop branch instead of modifying develop directly. Reviewed the existing auth.service.spec.ts file and confirmed that the mockUserModel declaration was missing findById. Added findById: jest.fn() to the mock declaration, resolving all five TS2339 errors without modifying the authentication implementation or existing tests. Verified the fix using npx tsc --noEmit, which completed with zero errors. Initially encountered a Jest ESM loading error, then followed the suggested PowerShell command to enable --experimental-vm-modules and successfully ran all 15 authentication service tests. Ran ESLint on the modified file with zero errors and confirmed through git status that only the intended test file had changed before updating the AI prompt log.
 
-================================================
+
+Date: 2026-11-06
+Student: See Git author
+Tool: OpenAI Codex
+Related Requirement: API testing across Auth, Itineraries and Blog
+
+Prompt (summary):
+Update develop safely, inventory every registered backend endpoint, and
+create a comprehensive Postman collection, safe environment, automated
+workflows, setup guide and coverage report. Then organize the work into
+semantic commits on a separate branch for the user to push and propose
+merging into develop. Do not push or merge.
+
+How the output was used:
+- Updated develop to 253a58bd48fba2944f44f713061b486e42b0570e without
+  discarding local work, and inventoried all 46 registered HTTP endpoints.
+- Added a generated Postman v2.1 collection with 264 scenarios, cookie
+  authentication, dynamic IDs, validation, authorization, persisted CRUD,
+  image, budget, clone and session workflows.
+- Added an isolated Newman runner using a disposable MongoDB replica set,
+  temporary uploads, generated fixture credentials and a sandbox handshake.
+  Runtime environments and reports are git-ignored; no credentials are
+  committed. Production business logic and existing test sources are unchanged.
+- Added route/DTO freshness checks, Swagger parity checks, an optional
+  Supertest observation hook, an inventory, setup guide and coverage report.
+- Created feature/postman-api-testing from develop for local commits only.
+  The generator accepts this branch while requiring backend/src to match
+  develop and recording the develop API source commit.
+
+Verification:
+- Newman: 264 requests and 804 assertions passed, covering successful
+  scenarios for all 46 endpoints against a real disposable database.
+- Existing Jest: 482 tests across 26 suites passed; the root e2e test passed.
+- Swagger: all 46 registered routes are present. Incomplete schemas, cookie
+  security declarations and error documentation are listed in COVERAGE.md.
+- Sandbox guard rejection, interactive environment generation, Windows
+  shutdown cleanup, backend build and script formatting were verified.
