@@ -18,6 +18,7 @@ describe('AuthService', () => {
       [Record<string, unknown>, Record<string, unknown>]
     >(),
     create: jest.fn(),
+    findById: jest.fn(),
   };
 
   const mockJwtService = {

@@ -485,8 +485,18 @@ Verification:
   team leader, not changed here.
 - I reviewed the test changes before committing.
 ================================================
+Date: 2026-11-06
+Student: Sam Shady Bostawros
+Tool: ChatGPT
+Related Requirement: ACC-06 (PR #11 TypeScript Fix)
 
-================================================
+Prompt:
+Help me investigate and resolve five TypeScript TS2339 errors in auth.service.spec.ts reported by the team leader after merging PR #11. The mockUserModel declaration is missing findById, although five session-validation tests assign it later. Guide me through fixing the issue on a separate Git branch, making the smallest possible change, and verifying the fix using TypeScript, Jest, and ESLint.
+
+How the output was used:
+Followed ChatGPT's guidance to create the fix/ACC-06-auth-service-spec-types branch from the latest develop branch instead of modifying develop directly. Reviewed the existing auth.service.spec.ts file and confirmed that the mockUserModel declaration was missing findById. Added findById: jest.fn() to the mock declaration, resolving all five TS2339 errors without modifying the authentication implementation or existing tests. Verified the fix using npx tsc --noEmit, which completed with zero errors. Initially encountered a Jest ESM loading error, then followed the suggested PowerShell command to enable --experimental-vm-modules and successfully ran all 15 authentication service tests. Ran ESLint on the modified file with zero errors and confirmed through git status that only the intended test file had changed before updating the AI prompt log.
+
+
 Date: 2026-11-06
 Student: See Git author
 Tool: OpenAI Codex
@@ -523,4 +533,3 @@ Verification:
   security declarations and error documentation are listed in COVERAGE.md.
 - Sandbox guard rejection, interactive environment generation, Windows
   shutdown cleanup, backend build and script formatting were verified.
-================================================
