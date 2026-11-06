@@ -140,6 +140,38 @@ describe('Blog (controllers + validation + real services)', () => {
     deleteOne: jest.fn(),
     deleteMany: jest.fn(),
   };
+  /**
+   * Login sessions (ACC-06), as stored on the user document: the active
+   * session id, whether a refresh token is still held (cleared on logout)
+   * and the last activity (expires after 30 minutes of inactivity).
+   */
+  interface SessionState {
+    activeSessionId: string | null;
+    refreshTokenHash: string | null;
+    lastSessionActivity: Date | null;
+  }
+  const sessions = new Map<string, SessionState>();
+  let sessionCounter = 0;
+
+  /** Logs the user in: a new active session (replacing any older one). */
+  function startSession(userId: Types.ObjectId): string {
+    const sid = `blog-test-session-${++sessionCounter}`;
+    sessions.set(userId.toString(), {
+      activeSessionId: sid,
+      refreshTokenHash: 'hashed-refresh-token',
+      lastSessionActivity: new Date(),
+    });
+    return sid;
+  }
+
+  interface SessionFilter {
+    _id: Types.ObjectId | string;
+    status: UserStatus;
+    activeSessionId: string;
+    refreshTokenHash: { $type: 'string' };
+    lastSessionActivity: { $gt: Date; $lte: Date };
+  }
+
   const userModel = {
     findById: jest.fn((id: Types.ObjectId | string) => {
       const user = users[id.toString()];
@@ -147,6 +179,36 @@ describe('Blog (controllers + validation + real services)', () => {
     }),
     find: jest.fn(() => mockQuery<unknown[]>([])),
     distinct: jest.fn(() => mockQuery<Types.ObjectId[]>([])),
+    /**
+     * Evaluates the guard's atomic session check the way MongoDB would, so
+     * logged-out, replaced and expired sessions really fail to match.
+     */
+    updateOne: jest.fn(
+      (
+        filter: SessionFilter,
+        update: { $set: { lastSessionActivity: Date } },
+      ) => {
+        const userId = filter._id.toString();
+        const session = sessions.get(userId);
+        const activity = session?.lastSessionActivity;
+        const matched =
+          session !== undefined &&
+          users[userId]?.status === filter.status &&
+          session.activeSessionId === filter.activeSessionId &&
+          typeof session.refreshTokenHash === 'string' &&
+          activity instanceof Date &&
+          activity > filter.lastSessionActivity.$gt &&
+          activity <= filter.lastSessionActivity.$lte;
+        if (matched) {
+          session.lastSessionActivity = update.$set.lastSessionActivity;
+        }
+        return Promise.resolve({
+          acknowledged: true,
+          matchedCount: matched ? 1 : 0,
+          modifiedCount: matched ? 1 : 0,
+        });
+      },
+    ),
     collection: { name: 'users' },
   };
   const itineraryModel = {
@@ -157,11 +219,24 @@ describe('Blog (controllers + validation + real services)', () => {
   };
   const connection = fakeConnection();
 
-  const cookieFor = async (userId: Types.ObjectId) => {
+  /**
+   * The access_token cookie POST /api/auth/login sets (ACC-04, ACC-06): an
+   * access token bound to the user's current session (one is started if the
+   * user has none). `claims` overrides fields to build invalid tokens.
+   */
+  const cookieFor = async (
+    userId: Types.ObjectId,
+    claims: Record<string, unknown> = {},
+  ) => {
+    const sid =
+      sessions.get(userId.toString())?.activeSessionId ?? startSession(userId);
     const token = await jwt.signAsync({
       sub: userId.toString(),
       email: 'x@example.com',
       role: users[userId.toString()].role,
+      type: 'access',
+      sid,
+      ...claims,
     });
     return `access_token=${token}`;
   };
@@ -231,6 +306,8 @@ describe('Blog (controllers + validation + real services)', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    // Every test starts with everyone logged out; cookieFor() logs in.
+    sessions.clear();
   });
 
   describe('POST /api/posts (BLG-01, BLG-08)', () => {
@@ -1037,6 +1114,129 @@ describe('Blog (controllers + validation + real services)', () => {
         visibility: 'public',
         isHidden: false,
       });
+    });
+  });
+
+  /**
+   * ACC-06: the blog routes use the shared login guard, so a session that
+   * was logged out, replaced by a newer login or expired must be refused
+   * here too, even though its access token is still correctly signed.
+   */
+  describe('Login sessions on blog routes (ACC-06)', () => {
+    /** A request that needs login: 400 means the guard let it through. */
+    const createPost = (cookie: string) =>
+      request(app.getHttpServer())
+        .post('/api/posts')
+        .set('Cookie', cookie)
+        .send({});
+
+    it('accepts an active session and refreshes its last activity', async () => {
+      const cookie = await cookieFor(AUTHOR_ID);
+      const session = sessions.get(AUTHOR_ID.toString())!;
+      const before = session.lastSessionActivity!;
+
+      await createPost(cookie).expect(400); // passed login, failed validation
+
+      expect(userModel.updateOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          _id: AUTHOR_ID,
+          status: UserStatus.ACTIVE,
+          activeSessionId: session.activeSessionId,
+          refreshTokenHash: { $type: 'string' },
+        }),
+        { $set: { lastSessionActivity: expect.any(Date) as Date } },
+      );
+      expect(session.lastSessionActivity!.getTime()).toBeGreaterThanOrEqual(
+        before.getTime(),
+      );
+    });
+
+    it.each([
+      [
+        'logged out',
+        (session: SessionState) => {
+          session.activeSessionId = null;
+          session.refreshTokenHash = null;
+        },
+      ],
+      [
+        'revoked (refresh token cleared)',
+        (session: SessionState) => {
+          session.refreshTokenHash = null;
+        },
+      ],
+      [
+        'expired after 30 minutes without activity',
+        (session: SessionState) => {
+          session.lastSessionActivity = new Date(Date.now() - 31 * 60 * 1000);
+        },
+      ],
+    ])('rejects a session that was %s (401)', async (_case, change) => {
+      const cookie = await cookieFor(AUTHOR_ID);
+      change(sessions.get(AUTHOR_ID.toString())!);
+
+      const response = await createPost(cookie).expect(401);
+      expect(response.body).toMatchObject({
+        message: 'Session expired or invalid',
+      });
+      expect(postModel.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects the old session after a newer login replaced it (401)', async () => {
+      const oldCookie = await cookieFor(AUTHOR_ID);
+      startSession(AUTHOR_ID); // logged in again somewhere else
+      const newCookie = await cookieFor(AUTHOR_ID);
+
+      await createPost(oldCookie).expect(401);
+      await createPost(newCookie).expect(400);
+    });
+
+    it.each([
+      ['a refresh token instead of an access token', { type: 'refresh' }],
+      ['no token type', { type: undefined }],
+      ['no session id', { sid: undefined }],
+      ['an empty session id', { sid: '' }],
+      ['a session id that was never issued', { sid: 'forged-session' }],
+    ])('rejects a token with %s (401)', async (_case, claims) => {
+      const cookie = await cookieFor(AUTHOR_ID, claims);
+
+      await createPost(cookie).expect(401);
+      expect(postModel.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a token signed with a different secret (401)', async () => {
+      const sid = startSession(AUTHOR_ID);
+      const forged = await new JwtService({
+        secret: 'not-the-server-secret',
+      }).signAsync({
+        sub: AUTHOR_ID.toString(),
+        email: 'x@example.com',
+        role: UserRole.USER,
+        type: 'access',
+        sid,
+      });
+
+      await createPost(`access_token=${forged}`).expect(401);
+      expect(userModel.updateOne).not.toHaveBeenCalled();
+    });
+
+    it('treats a revoked session as a guest on routes guests may use', async () => {
+      const draft = storedPost({ status: PostStatus.DRAFT, publishedAt: null });
+      stubPostPage(draft);
+      const cookie = await cookieFor(AUTHOR_ID);
+
+      // While the session is active, the author sees their own draft...
+      await request(app.getHttpServer())
+        .get(`/api/posts/${draft._id.toString()}`)
+        .set('Cookie', cookie)
+        .expect(200);
+
+      // ...after logging out, the same cookie is just a guest: 404.
+      sessions.get(AUTHOR_ID.toString())!.refreshTokenHash = null;
+      await request(app.getHttpServer())
+        .get(`/api/posts/${draft._id.toString()}`)
+        .set('Cookie', cookie)
+        .expect(404);
     });
   });
 });

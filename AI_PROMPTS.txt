@@ -445,3 +445,43 @@ Verification:
 - I reviewed the changes. Endpoints still to be tested in Swagger against the
   team database before the pull request.
 ================================================
+================================================
+Date: 2026-11-06
+Student: Tarek
+Tool: Claude (Claude Code)
+Related Requirement: BLG-01 to BLG-13, ACC-06
+
+Prompt:
+The team leader reported that after the logout change (ACC-06) was merged,
+the Blog integration tests fail with 401: the shared JWT guard now requires
+access tokens with type 'access' and a session id, and checks the active
+session through userModel.updateOne(), but the blog tests still sign old
+tokens and their User mock has no updateOne(). Check whether this is a real
+problem and, if so, fix the Blog tests on a new fix branch following the
+project description, without weakening the guard, and add regression tests
+for revoked or expired sessions.
+
+How the output was used:
+- Confirmed the report: on the latest develop, 42 of the 75 blog tests
+  failed with 401. The blog routes reuse the shared guard, so the live app
+  already follows the new session rules; only the tests were outdated.
+- On branch fix/BLG-01-blog-tests-session-auth (from the latest develop),
+  the test helper now signs access tokens with type 'access' and a per-user
+  test session id, and the User mock's updateOne() evaluates the guard's
+  session filter (active session id, refresh token present, activity in the
+  last 30 minutes) instead of always matching.
+- Added 12 regression tests: logged-out, revoked, expired and replaced
+  sessions, wrong token type, missing/empty/unknown session id and a token
+  signed with another secret are all rejected with 401; a revoked session is
+  treated as a guest on routes guests may use.
+- The guard was not changed.
+
+Verification:
+- npm test -- --runInBand src/blog: 87/87 pass (75 existing + 12 new).
+- npm test: 482/482 pass; npm run test:e2e and npm run build pass; ESLint
+  and Prettier pass on the changed file.
+- npx tsc --noEmit reports 5 type errors in src/auth/auth.service.spec.ts,
+  which come from the logout change already on develop; reported to the
+  team leader, not changed here.
+- I reviewed the test changes before committing.
+================================================
