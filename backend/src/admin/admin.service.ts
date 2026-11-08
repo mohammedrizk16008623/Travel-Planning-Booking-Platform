@@ -1,0 +1,87 @@
+import { randomBytes } from 'node:crypto';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import * as bcrypt from 'bcrypt';
+import { isValidObjectId, Model } from 'mongoose';
+import { AuthService } from '../auth/auth.service';
+import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
+
+@Injectable()
+export class AdminService {
+  constructor(
+    @InjectModel(User.name) private readonly userModel: Model<User>,
+    private readonly authService: AuthService,
+  ) {}
+
+  private generateTemporaryPassword(): string {
+    let password: string;
+    do {
+      password = randomBytes(18).toString('base64url');
+    } while (!/[A-Za-z]/.test(password) || !/\d/.test(password));
+    return password;
+  }
+
+  async resetUserPassword(userId: string, accessToken: string) {
+    if (!accessToken)
+      throw new UnauthorizedException('Authentication required');
+    const session = await this.authService.verifyAccessToken(accessToken);
+    const admin = await this.userModel.findById(session.userId).exec();
+    if (!admin || admin.status !== UserStatus.ACTIVE) {
+      throw new UnauthorizedException('Administrator account unavailable');
+    }
+    if (admin.role !== UserRole.ADMIN) {
+      throw new ForbiddenException('Administrator access required');
+    }
+    if (!isValidObjectId(userId)) {
+      throw new BadRequestException('Invalid user ID');
+    }
+    // Admin accounts are excluded: ACC-07a covers users and moderators.
+    const target = await this.userModel
+      .findOne({
+        _id: userId,
+        role: {
+          $in: [
+            UserRole.USER,
+            UserRole.HOTEL_MODERATOR,
+            UserRole.AIRLINE_MODERATOR,
+          ],
+        },
+      })
+      .exec();
+    if (!target) throw new NotFoundException('User or moderator not found');
+
+    const temporaryPassword = this.generateTemporaryPassword();
+    const passwordHash = await bcrypt.hash(temporaryPassword, 12);
+    const result = await this.userModel.updateOne(
+      { _id: target._id, role: target.role },
+      {
+        $set: {
+          passwordHash,
+          mustChangePassword: true,
+          failedLoginAttempts: 0,
+          lockUntil: null,
+          refreshTokenHash: null,
+          activeSessionId: null,
+          lastSessionActivity: null,
+        },
+      },
+    );
+    if (result.matchedCount !== 1) {
+      throw new NotFoundException('User or moderator not found');
+    }
+    // Display once to the authorized admin; never log or store plaintext.
+    return {
+      message:
+        'Temporary password generated. User must change it at next login.',
+      userId: target._id.toString(),
+      temporaryPassword,
+      mustChangePassword: true,
+    };
+  }
+}
