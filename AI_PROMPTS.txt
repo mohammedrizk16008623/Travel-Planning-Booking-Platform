@@ -560,6 +560,20 @@ Verification:
 - Login using the generated temporary password returned 200 OK.
 - Mandatory password-change enforcement remains dependent on ACC-08 and was not verified as part of ACC-07a.
 ================================================
+Feature: ACC-09 — Update User Profile (`PATCH /api/users/me`)**
+
+AI Tool Used: ChatGPT (OpenAI)
+
+Purpose: Assistance with implementing, testing, debugging, and verifying the authenticated user profile update endpoint.
+
+Prompts / Assistance:
+- Requested step-by-step guidance for implementing ACC-09 in NestJS.
+- Implemented a profile update DTO with validation for name, phone number, and preferred currency.
+- Implemented authenticated profile updates using the existing JWT session verification mechanism.
+- Restricted editable fields to prevent users from modifying sensitive account properties such as role and status.
+- Created Jest unit tests for the controller and service.
+- Debugged ESLint and Prettier issues in the implementation and test files.
+- Verified the endpoint using Swagger, MongoDB Compass, Jest, ESLint, and the NestJS production build.
 Date: 2026-11-09
 Student: Sam Shady Bostawros
 Tool: ChatGPT
@@ -591,8 +605,6 @@ Used ChatGPT to guide the implementation of the ACC-08 Change Password endpoint,
 Verified the endpoint through Swagger, including successful password changes, login with the new password, incorrect current passwords, unchanged passwords, and unauthenticated requests. Added three Jest unit tests covering successful password changes and session invalidation, incorrect current passwords, and unchanged passwords.
 
 Confirmed that all 18 authentication service tests passed, the full Jest test suite passed, ESLint passed, and the NestJS build succeeded. Reviewed the existing authentication guards and identified that enforcing mustChangePassword across other protected endpoints requires coordination with the team leader. Kept the Cloudflare DNS workaround and unrelated ACC-07a backup files outside the ACC-08 commit.
-================================================
-================================================
 Date: 2026-11-09
 Student: Ziad Khaled Saber
 Tool: Gemini
@@ -604,8 +616,6 @@ Suggest an initial draft for the schemas for Hotel, Room, RoomAvailability, and 
 How the output was used:
 Used to design the Mongoose schemas, DTO validations, and NestJS service/controller implementation for the Hotels & Rooms module.
 
-================================================
-================================================
 Date: 2026-11-09
 Student: Ziad Khaled Saber
 Tool: Claude Code (Claude Opus)
@@ -622,4 +632,3 @@ Verification:
 - npm run build passed.
 - Full Jest suite: 487 tests across 27 suites passed.
 - Live server checks (25/25 passed): POST /api/hotels returns 401 without login, 403 for users and moderators, 201 for admin; 400 for starClass 9, 6 photos, a .gif photo, an unknown city or a city/country mismatch; GET /api/hotels/:id returns 200 for guests; PATCH /api/hotels/:id returns 403 for admin, unassigned or other moderators and 200 for the assigned moderator.
-================================================
