@@ -1,6 +1,8 @@
+
 import {
   Body,
   Controller,
+  Get,
   Patch,
   Req,
   UnauthorizedException,
@@ -18,6 +20,21 @@ export class UsersController {
     private readonly usersService: UsersService,
   ) {}
 
+  @Get('me')
+  async getMe(@Req() request: Request) {
+    const cookies = request.cookies as Record<string, string> | undefined;
+
+    const accessToken = cookies?.access_token;
+
+    if (!accessToken) {
+      throw new UnauthorizedException('Authentication required');
+    }
+
+    const session = await this.authService.verifyAccessToken(accessToken);
+
+    return this.usersService.getMyProfile(session.userId);
+  }
+
   @Patch('me')
   async updateMe(
     @Req() request: Request,
@@ -33,6 +50,9 @@ export class UsersController {
 
     const session = await this.authService.verifyAccessToken(accessToken);
 
-    return this.usersService.updateMyProfile(session.userId, updateProfileDto);
+    return this.usersService.updateMyProfile(
+      session.userId,
+      updateProfileDto,
+    );
   }
 }

@@ -1,3 +1,4 @@
+
 import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';
 import { UnauthorizedException } from '@nestjs/common';
@@ -9,6 +10,7 @@ describe('UsersService', () => {
   let service: UsersService;
 
   const mockUserModel = {
+    findById: jest.fn(),
     findOneAndUpdate: jest.fn(),
   };
 
@@ -41,6 +43,8 @@ describe('UsersService', () => {
   it('should be defined', () => {
     expect(service).toBeDefined();
   });
+
+  // ACC-09: Update authenticated user profile
 
   it('should update the authenticated user profile', async () => {
     mockUserModel.findOneAndUpdate.mockReturnValue({
@@ -154,7 +158,7 @@ describe('UsersService', () => {
     expect(update.$set).not.toHaveProperty('status');
   });
 
-  it('should reject a nonexistent user', async () => {
+  it('should reject a nonexistent user when updating', async () => {
     mockUserModel.findOneAndUpdate.mockReturnValue({
       exec: jest.fn().mockResolvedValue(null),
     });
@@ -166,7 +170,7 @@ describe('UsersService', () => {
     ).rejects.toThrow(UnauthorizedException);
   });
 
-  it('should reject a suspended or deactivated user', async () => {
+  it('should reject a suspended or deactivated user when updating', async () => {
     mockUserModel.findOneAndUpdate.mockReturnValue({
       exec: jest.fn().mockResolvedValue(null),
     });
@@ -185,5 +189,77 @@ describe('UsersService', () => {
       expect.any(Object),
       expect.any(Object),
     );
+  });
+
+  // ACC-11: Retrieve authenticated user profile
+
+  it('should return the authenticated user profile', async () => {
+    const mockUser = {
+      _id: 'user123',
+      name: 'Sam',
+      email: 'sam@example.com',
+      role: 'user',
+      status: UserStatus.ACTIVE,
+      phone: null,
+      preferredCurrency: 'EGP',
+    };
+
+    mockUserModel.findById.mockReturnValue({
+      exec: jest.fn().mockResolvedValue(mockUser),
+    });
+
+    const result = await service.getMyProfile('user123');
+
+    expect(mockUserModel.findById).toHaveBeenCalledWith('user123');
+
+    expect(result).toEqual({
+      id: 'user123',
+      name: 'Sam',
+      email: 'sam@example.com',
+      role: 'user',
+      status: UserStatus.ACTIVE,
+      phone: null,
+      preferredCurrency: 'EGP',
+    });
+  });
+
+  it('should reject a nonexistent user when retrieving', async () => {
+    mockUserModel.findById.mockReturnValue({
+      exec: jest.fn().mockResolvedValue(null),
+    });
+
+    await expect(
+      service.getMyProfile('nonexistent-user'),
+    ).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('should reject a suspended user when retrieving', async () => {
+    const mockUser = {
+      _id: 'user123',
+      status: UserStatus.SUSPENDED,
+    };
+
+    mockUserModel.findById.mockReturnValue({
+      exec: jest.fn().mockResolvedValue(mockUser),
+    });
+
+    await expect(
+      service.getMyProfile('user123'),
+    ).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('should reject a deactivated user when retrieving', async () => {
+    const mockUser = {
+      _id: 'user123',
+      status: UserStatus.DEACTIVATED,
+    };
+
+    mockUserModel.findById.mockReturnValue({
+      exec: jest.fn().mockResolvedValue(mockUser),
+    });
+
+    await expect(
+      service.getMyProfile('user123'),
+    ).rejects.toThrow(UnauthorizedException);
   });
 });

@@ -1,3 +1,4 @@
+
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -12,6 +13,26 @@ export class UsersService {
     private readonly userModel: Model<User>,
   ) {}
 
+  // ACC-11: Retrieve the authenticated user's profile
+  async getMyProfile(userId: string) {
+    const user = await this.userModel.findById(userId).exec();
+
+    if (!user || user.status !== UserStatus.ACTIVE) {
+      throw new UnauthorizedException('User not found or account is inactive');
+    }
+
+    return {
+      id: user._id.toString(),
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      status: user.status,
+      phone: user.phone,
+      preferredCurrency: user.preferredCurrency,
+    };
+  }
+
+  // ACC-09: Update the authenticated user's profile
   async updateMyProfile(userId: string, updateProfileDto: UpdateProfileDto) {
     const updates: {
       name?: string;

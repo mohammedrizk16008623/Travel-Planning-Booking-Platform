@@ -1,3 +1,4 @@
+
 import { Test, TestingModule } from '@nestjs/testing';
 import { UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
@@ -16,6 +17,7 @@ describe('UsersController', () => {
 
   const mockUsersService = {
     updateMyProfile: jest.fn(),
+    getMyProfile: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -41,6 +43,8 @@ describe('UsersController', () => {
   it('should be defined', () => {
     expect(controller).toBeDefined();
   });
+
+  // ACC-09: Update authenticated user profile
 
   it('should update the authenticated user profile', async () => {
     const mockRequest = {
@@ -89,7 +93,46 @@ describe('UsersController', () => {
     expect(result).toEqual(updatedProfile);
   });
 
-  it('should reject requests without an access token', async () => {
+  // ACC-11: Retrieve authenticated user profile
+
+  it('should return the authenticated user profile', async () => {
+    const mockRequest = {
+      cookies: {
+        access_token: 'valid-access-token',
+      },
+    };
+
+    const mockProfile = {
+      id: 'user123',
+      name: 'Sam',
+      email: 'sam@example.com',
+      role: 'user',
+      status: 'active',
+      phone: null,
+      preferredCurrency: 'EGP',
+    };
+
+    mockAuthService.verifyAccessToken.mockResolvedValue({
+      userId: 'user123',
+      sessionId: 'test-session-id',
+    });
+
+    mockUsersService.getMyProfile.mockResolvedValue(mockProfile);
+
+    const result = await controller.getMe(mockRequest as unknown as Request);
+
+    expect(mockAuthService.verifyAccessToken).toHaveBeenCalledWith(
+      'valid-access-token',
+    );
+
+    expect(mockUsersService.getMyProfile).toHaveBeenCalledWith('user123');
+
+    expect(result).toEqual(mockProfile);
+  });
+
+  // ACC-09: Reject update requests without an access token
+
+  it('should reject profile updates without an access token', async () => {
     const mockRequest = {
       cookies: {},
     };
@@ -103,11 +146,27 @@ describe('UsersController', () => {
     ).rejects.toThrow(UnauthorizedException);
 
     expect(mockAuthService.verifyAccessToken).not.toHaveBeenCalled();
-
     expect(mockUsersService.updateMyProfile).not.toHaveBeenCalled();
   });
 
-  it('should reject invalid or expired access tokens', async () => {
+  // ACC-11: Reject retrieval requests without an access token
+
+  it('should reject profile retrieval without an access token', async () => {
+    const mockRequest = {
+      cookies: {},
+    };
+
+    await expect(
+      controller.getMe(mockRequest as unknown as Request),
+    ).rejects.toThrow(UnauthorizedException);
+
+    expect(mockAuthService.verifyAccessToken).not.toHaveBeenCalled();
+    expect(mockUsersService.getMyProfile).not.toHaveBeenCalled();
+  });
+
+  // ACC-09: Reject update requests with invalid or expired tokens
+
+  it('should reject profile updates with invalid or expired access tokens', async () => {
     const mockRequest = {
       cookies: {
         access_token: 'invalid-access-token',
@@ -127,5 +186,25 @@ describe('UsersController', () => {
     ).rejects.toThrow(UnauthorizedException);
 
     expect(mockUsersService.updateMyProfile).not.toHaveBeenCalled();
+  });
+
+  // ACC-11: Reject retrieval requests with invalid or expired tokens
+
+  it('should reject profile retrieval with invalid or expired access tokens', async () => {
+    const mockRequest = {
+      cookies: {
+        access_token: 'invalid-access-token',
+      },
+    };
+
+    mockAuthService.verifyAccessToken.mockRejectedValue(
+      new UnauthorizedException('Session expired or invalid'),
+    );
+
+    await expect(
+      controller.getMe(mockRequest as unknown as Request),
+    ).rejects.toThrow(UnauthorizedException);
+
+    expect(mockUsersService.getMyProfile).not.toHaveBeenCalled();
   });
 });
