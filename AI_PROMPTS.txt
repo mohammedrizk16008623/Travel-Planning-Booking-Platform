@@ -562,6 +562,22 @@ Verification:
 ================================================
 ================================================
 Date: 2026-11-09
+Student: Sam Shady Bostawros
+Tool: ChatGPT
+Related Requirement: ACC-08 (Change Password)
+
+Prompt:
+Help me implement and verify PATCH /api/auth/change-password in the NestJS backend. The endpoint must allow authenticated users to change their password by providing their current password and a valid new password. Guide me through DTO validation, controller and service implementation, bcrypt password verification and hashing, session invalidation, unit testing, Swagger testing, and preparing a pull request. Ensure compatibility with ACC-07a (Admin Reset User Password).
+
+How the output was used:
+Used ChatGPT to guide the implementation of the ACC-08 Change Password endpoint, including its DTO, controller, service, and unit tests. Implemented current-password verification, new-password validation and hashing, clearing mustChangePassword after a successful password change, and invalidating the existing authentication session.
+
+Verified the endpoint through Swagger, including successful password changes, login with the new password, incorrect current passwords, unchanged passwords, and unauthenticated requests. Added three Jest unit tests covering successful password changes and session invalidation, incorrect current passwords, and unchanged passwords.
+
+================================================
+Confirmed that all 18 authentication service tests passed, the full Jest test suite passed, ESLint passed, and the NestJS build succeeded. Reviewed the existing authentication guards and identified that enforcing mustChangePassword across other protected endpoints requires coordination with the team leader. Kept the Cloudflare DNS workaround and unrelated ACC-07a backup files outside the ACC-08 commit.
+================================================
+Date: 2026-11-09
 Student: Ziad Khaled Saber
 Tool: Gemini
 Related Requirement: HTL-01, HTL-02, HTL-03, HTL-04, HTL-05, HTL-06, HTL-08, HTL-09, HTL-10, HTL-11, HTL-12, HTL-15
