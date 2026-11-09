@@ -352,6 +352,22 @@ export class AuthService {
     }
   }
 
+  async getAuthenticatedUser(userId: string) {
+    const user = await this.userModel.findById(userId).exec();
+
+    if (!user || user.status !== UserStatus.ACTIVE) {
+      throw new UnauthorizedException('User not found or account is inactive');
+    }
+
+    return {
+      id: user._id.toString(),
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      status: user.status,
+    };
+  }
+
   async logout(userId: string, sessionId: string): Promise<void> {
     await this.userModel.updateOne(
       {

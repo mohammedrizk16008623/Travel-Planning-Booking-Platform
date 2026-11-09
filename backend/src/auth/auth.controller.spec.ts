@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import type { Request, Response } from 'express';
+import { UnauthorizedException } from '@nestjs/common';
 
 describe('AuthController', () => {
   let controller: AuthController;
@@ -12,6 +13,7 @@ describe('AuthController', () => {
     verifyAccessToken: jest.fn(),
     verifyRefreshToken: jest.fn(),
     logout: jest.fn(),
+    getAuthenticatedUser: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -224,5 +226,52 @@ describe('AuthController', () => {
     expect(result).toEqual({
       message: 'Logout successful',
     });
+  });
+  it('should return the authenticated user', async () => {
+    const mockRequest = {
+      cookies: {
+        access_token: 'valid-access-token',
+      },
+    };
+
+    const mockUser = {
+      id: 'user123',
+      name: 'Sam',
+      email: 'sam@example.com',
+      role: 'user',
+      status: 'active',
+    };
+
+    mockAuthService.verifyAccessToken.mockResolvedValue({
+      userId: 'user123',
+      sessionId: 'test-session-id',
+    });
+
+    mockAuthService.getAuthenticatedUser.mockResolvedValue(mockUser);
+
+    const result = await controller.getMe(mockRequest as unknown as Request);
+
+    expect(mockAuthService.verifyAccessToken).toHaveBeenCalledWith(
+      'valid-access-token',
+    );
+
+    expect(mockAuthService.getAuthenticatedUser).toHaveBeenCalledWith(
+      'user123',
+    );
+
+    expect(result).toEqual(mockUser);
+  });
+
+  it('should reject requests without an access token', async () => {
+    const mockRequest = {
+      cookies: {},
+    };
+
+    await expect(
+      controller.getMe(mockRequest as unknown as Request),
+    ).rejects.toThrow(UnauthorizedException);
+
+    expect(mockAuthService.verifyAccessToken).not.toHaveBeenCalled();
+    expect(mockAuthService.getAuthenticatedUser).not.toHaveBeenCalled();
   });
 });

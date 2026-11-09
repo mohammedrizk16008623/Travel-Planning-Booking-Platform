@@ -1,11 +1,13 @@
 import {
   Body,
   Controller,
+  Get,
   Post,
   Res,
   HttpCode,
   HttpStatus,
   Req,
+  UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
@@ -48,6 +50,21 @@ export class AuthController {
       message: result.message,
       user: result.user,
     };
+  }
+
+  @Get('me')
+  async getMe(@Req() request: Request) {
+    const cookies = request.cookies as Record<string, string> | undefined;
+
+    const accessToken = cookies?.access_token;
+
+    if (!accessToken) {
+      throw new UnauthorizedException('Authentication required');
+    }
+
+    const session = await this.authService.verifyAccessToken(accessToken);
+
+    return this.authService.getAuthenticatedUser(session.userId);
   }
 
   @Post('logout')
