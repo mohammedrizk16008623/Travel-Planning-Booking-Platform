@@ -596,4 +596,155 @@ describe('AuthService', () => {
       service.verifyRefreshToken('incorrect-refresh-token'),
     ).rejects.toThrow('Session expired or invalid');
   });
+  it('should return the authenticated user information', async () => {
+    const mockUser = {
+      _id: 'user123',
+      name: 'Sam',
+      email: 'sam@example.com',
+      role: 'user',
+      status: 'active',
+    };
+
+    mockUserModel.findById.mockReturnValue({
+      exec: jest.fn().mockResolvedValue(mockUser),
+    });
+
+    const result = await service.getAuthenticatedUser('user123');
+
+    expect(mockUserModel.findById).toHaveBeenCalledWith('user123');
+
+    expect(result).toEqual({
+      id: 'user123',
+      name: 'Sam',
+      email: 'sam@example.com',
+      role: 'user',
+      status: 'active',
+    });
+  });
+  it('should reject when the authenticated user does not exist', async () => {
+    mockUserModel.findById.mockReturnValue({
+      exec: jest.fn().mockResolvedValue(null),
+    });
+
+    await expect(
+      service.getAuthenticatedUser('nonexistent-user'),
+    ).rejects.toThrow('User not found or account is inactive');
+  });
+  it('should reject when the authenticated user is suspended', async () => {
+    const mockUser = {
+      _id: 'user123',
+      name: 'Sam',
+      email: 'sam@example.com',
+      role: 'user',
+      status: 'suspended',
+    };
+
+    mockUserModel.findById.mockReturnValue({
+      exec: jest.fn().mockResolvedValue(mockUser),
+    });
+
+    await expect(service.getAuthenticatedUser('user123')).rejects.toThrow(
+      'User not found or account is inactive',
+    );
+
+  describe('ACC-08: Change Password', () => {
+    const currentPassword = 'CurrentPassword123';
+    const newPassword = 'NewPassword456';
+
+    async function mockExistingUser() {
+      const user = {
+        _id: 'user123',
+        status: 'active',
+        passwordHash: await bcrypt.hash(currentPassword, 12),
+        mustChangePassword: true,
+      };
+
+      mockUserModel.findById.mockReturnValue({
+        select: jest.fn().mockReturnValue({
+          exec: jest.fn().mockResolvedValue(user),
+        }),
+      });
+
+      return user;
+    }
+
+    it('should change the password and invalidate the session', async () => {
+      const user = await mockExistingUser();
+
+      mockUserModel.updateOne.mockResolvedValue({
+        acknowledged: true,
+        matchedCount: 1,
+        modifiedCount: 1,
+      });
+
+      const result = await service.changePassword('user123', {
+        currentPassword,
+        newPassword,
+      });
+
+      expect(result.message).toBe(
+        'Password changed successfully. Please log in again.',
+      );
+
+      expect(mockUserModel.updateOne).toHaveBeenCalledTimes(1);
+
+      const [filter, update] = mockUserModel.updateOne.mock.calls[0];
+
+      expect(filter).toEqual({
+        _id: 'user123',
+        status: 'active',
+        passwordHash: user.passwordHash,
+      });
+
+      const changes = update as {
+        $set: {
+          passwordHash: string;
+          mustChangePassword: boolean;
+          refreshTokenHash: null;
+          activeSessionId: null;
+          lastSessionActivity: null;
+        };
+      };
+
+      const passwordMatches = await bcrypt.compare(
+        newPassword,
+        changes.$set.passwordHash,
+      );
+
+      expect(passwordMatches).toBe(true);
+
+      expect(changes.$set.mustChangePassword).toBe(false);
+      expect(changes.$set.refreshTokenHash).toBeNull();
+      expect(changes.$set.activeSessionId).toBeNull();
+      expect(changes.$set.lastSessionActivity).toBeNull();
+    });
+
+    it('should reject an incorrect current password', async () => {
+      await mockExistingUser();
+
+      await expect(
+        service.changePassword('user123', {
+          currentPassword: 'WrongPassword123',
+          newPassword,
+        }),
+      ).rejects.toThrow('Current password is incorrect');
+
+      expect(mockUserModel.updateOne).not.toHaveBeenCalled();
+    });
+
+    it('should reject a new password identical to the current password', async () => {
+      await mockExistingUser();
+
+      await expect(
+        service.changePassword('user123', {
+          currentPassword,
+          newPassword: currentPassword,
+        }),
+      ).rejects.toThrow(
+        'New password must be different from the current password',
+      );
+
+      expect(mockUserModel.updateOne).not.toHaveBeenCalled();
+    });
+  });
 });
