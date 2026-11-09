@@ -4,6 +4,7 @@ import { UsersModule } from '../users/users.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { ConfigService } from '@nestjs/config';
+import { UsersController } from '../users/users.controller';
 
 @Module({
   imports: [
@@ -26,7 +27,7 @@ import { ConfigService } from '@nestjs/config';
       },
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, UsersController],
   providers: [AuthService],
   exports: [AuthService],
 })

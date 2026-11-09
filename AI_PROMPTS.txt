@@ -560,3 +560,17 @@ Verification:
 - Login using the generated temporary password returned 200 OK.
 - Mandatory password-change enforcement remains dependent on ACC-08 and was not verified as part of ACC-07a.
 ================================================
+Feature: ACC-09 — Update User Profile (`PATCH /api/users/me`)**
+
+AI Tool Used: ChatGPT (OpenAI)
+
+Purpose: Assistance with implementing, testing, debugging, and verifying the authenticated user profile update endpoint.
+
+Prompts / Assistance:
+- Requested step-by-step guidance for implementing ACC-09 in NestJS.
+- Implemented a profile update DTO with validation for name, phone number, and preferred currency.
+- Implemented authenticated profile updates using the existing JWT session verification mechanism.
+- Restricted editable fields to prevent users from modifying sensitive account properties such as role and status.
+- Created Jest unit tests for the controller and service.
+- Debugged ESLint and Prettier issues in the implementation and test files.
+- Verified the endpoint using Swagger, MongoDB Compass, Jest, ESLint, and the NestJS production build.
