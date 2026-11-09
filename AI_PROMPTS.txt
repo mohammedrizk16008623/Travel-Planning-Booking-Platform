@@ -560,7 +560,16 @@ Verification:
 - Login using the generated temporary password returned 200 OK.
 - Mandatory password-change enforcement remains dependent on ACC-08 and was not verified as part of ACC-07a.
 ================================================
-================================================
+Date: 2026-11-09
+Student: Sam Shady Bostawros
+Tool: ChatGPT
+Related Requirement: ACC-04, ACC-11
+
+Prompt:
+Requested step-by-step assistance implementing GET /api/auth/me in a NestJS backend, reusing existing JWT cookie authentication and MongoDB user models. Asked for explanations, controller and service implementation, Jest unit tests, Swagger verification, and final build and lint checks.
+
+How the output was used:
+Reviewed the suggested implementation and added getAuthenticatedUser() to AuthService and GET /api/auth/me to AuthController. Added controller and service unit tests, verified authenticated and unauthenticated responses through Swagger, and confirmed that the full Jest suite, ESLint, and NestJS build passed.
 Date: 2026-11-09
 Student: Sam Shady Bostawros
 Tool: ChatGPT

@@ -596,6 +596,56 @@ describe('AuthService', () => {
       service.verifyRefreshToken('incorrect-refresh-token'),
     ).rejects.toThrow('Session expired or invalid');
   });
+  it('should return the authenticated user information', async () => {
+    const mockUser = {
+      _id: 'user123',
+      name: 'Sam',
+      email: 'sam@example.com',
+      role: 'user',
+      status: 'active',
+    };
+
+    mockUserModel.findById.mockReturnValue({
+      exec: jest.fn().mockResolvedValue(mockUser),
+    });
+
+    const result = await service.getAuthenticatedUser('user123');
+
+    expect(mockUserModel.findById).toHaveBeenCalledWith('user123');
+
+    expect(result).toEqual({
+      id: 'user123',
+      name: 'Sam',
+      email: 'sam@example.com',
+      role: 'user',
+      status: 'active',
+    });
+  });
+  it('should reject when the authenticated user does not exist', async () => {
+    mockUserModel.findById.mockReturnValue({
+      exec: jest.fn().mockResolvedValue(null),
+    });
+
+    await expect(
+      service.getAuthenticatedUser('nonexistent-user'),
+    ).rejects.toThrow('User not found or account is inactive');
+  });
+  it('should reject when the authenticated user is suspended', async () => {
+    const mockUser = {
+      _id: 'user123',
+      name: 'Sam',
+      email: 'sam@example.com',
+      role: 'user',
+      status: 'suspended',
+    };
+
+    mockUserModel.findById.mockReturnValue({
+      exec: jest.fn().mockResolvedValue(mockUser),
+    });
+
+    await expect(service.getAuthenticatedUser('user123')).rejects.toThrow(
+      'User not found or account is inactive',
+    );
 
   describe('ACC-08: Change Password', () => {
     const currentPassword = 'CurrentPassword123';
