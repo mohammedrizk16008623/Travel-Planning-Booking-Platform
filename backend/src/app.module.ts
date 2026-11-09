@@ -8,6 +8,7 @@ import { AuthModule } from './auth/auth.module';
 import { ItinerariesModule } from './itineraries/itineraries.module';
 import { BlogModule } from './blog/blog.module';
 import { AdminModule } from './admin/admin.module';
+import { HotelsModule } from './hotels/hotels.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { AdminModule } from './admin/admin.module';
     ItinerariesModule,
     BlogModule,
     AdminModule,
+    HotelsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

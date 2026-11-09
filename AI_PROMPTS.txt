@@ -591,3 +591,35 @@ Used ChatGPT to guide the implementation of the ACC-08 Change Password endpoint,
 Verified the endpoint through Swagger, including successful password changes, login with the new password, incorrect current passwords, unchanged passwords, and unauthenticated requests. Added three Jest unit tests covering successful password changes and session invalidation, incorrect current passwords, and unchanged passwords.
 
 Confirmed that all 18 authentication service tests passed, the full Jest test suite passed, ESLint passed, and the NestJS build succeeded. Reviewed the existing authentication guards and identified that enforcing mustChangePassword across other protected endpoints requires coordination with the team leader. Kept the Cloudflare DNS workaround and unrelated ACC-07a backup files outside the ACC-08 commit.
+================================================
+================================================
+Date: 2026-11-09
+Student: Ziad Khaled Saber
+Tool: Gemini
+Related Requirement: HTL-01, HTL-02, HTL-03, HTL-04, HTL-05, HTL-06, HTL-08, HTL-09, HTL-10, HTL-11, HTL-12, HTL-15
+
+Prompt:
+Suggest an initial draft for the schemas for Hotel, Room, RoomAvailability, and HotelPolicy, and generate the NestJS DTOs, HotelsService, and HotelsController.
+
+How the output was used:
+Used to design the Mongoose schemas, DTO validations, and NestJS service/controller implementation for the Hotels & Rooms module.
+
+================================================
+================================================
+Date: 2026-11-09
+Student: Ziad Khaled Saber
+Tool: Claude Code (Claude Opus)
+Related Requirement: HTL-01, GEN-08, GEN-12
+
+Prompt:
+Fix the TypeScript/ESLint errors in the hotels module, register HotelsModule, and complete HTL-01: validate cityId/countryCode against the seeded reference data (GEN-12), validate hotel photo URLs (GEN-08), protect create (Admin) and edit (assigned Hotel Moderator) with auth and role guards, and verify everything against the running server.
+
+How the output was used:
+Fixed a wrong DTO import path and untyped arrays that caused the editor errors, formatted the module with Prettier, and registered HotelsModule in AppModule. Added validateCityAndCountry() to HotelsService, JPG/PNG URL validation on photos, and HotelsAuthGuard/HotelRolesGuard (reusing the existing ItineraryJwtAuthGuard session check). Made the moderator ownership check strict so only the moderator assigned to a hotel can manage it.
+
+Verification:
+- npx tsc --noEmit and ESLint passed.
+- npm run build passed.
+- Full Jest suite: 487 tests across 27 suites passed.
+- Live server checks (25/25 passed): POST /api/hotels returns 401 without login, 403 for users and moderators, 201 for admin; 400 for starClass 9, 6 photos, a .gif photo, an unknown city or a city/country mismatch; GET /api/hotels/:id returns 200 for guests; PATCH /api/hotels/:id returns 403 for admin, unassigned or other moderators and 200 for the assigned moderator.
+================================================
