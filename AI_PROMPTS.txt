@@ -574,8 +574,8 @@ Used ChatGPT to guide the implementation of the ACC-08 Change Password endpoint,
 
 Verified the endpoint through Swagger, including successful password changes, login with the new password, incorrect current passwords, unchanged passwords, and unauthenticated requests. Added three Jest unit tests covering successful password changes and session invalidation, incorrect current passwords, and unchanged passwords.
 
-================================================
 Confirmed that all 18 authentication service tests passed, the full Jest test suite passed, ESLint passed, and the NestJS build succeeded. Reviewed the existing authentication guards and identified that enforcing mustChangePassword across other protected endpoints requires coordination with the team leader. Kept the Cloudflare DNS workaround and unrelated ACC-07a backup files outside the ACC-08 commit.
+================================================
 ================================================
 Date: 2026-11-09
 Student: Ziad Khaled Saber
