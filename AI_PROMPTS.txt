@@ -563,6 +563,13 @@ Verification:
 Date: 2026-11-09
 Student: Sam Shady Bostawros
 Tool: ChatGPT
+Related Requirement: ACC-11
+
+Prompt:
+Requested step-by-step assistance implementing GET /api/users/me in a NestJS backend using the existing MongoDB User schema and JWT cookie authentication. Asked for module configuration, controller and service implementation, Jest unit tests, Swagger verification, and final build and lint checks.
+
+How the output was used:
+Created UsersService and UsersController to retrieve the authenticated user's profile. Registered UsersService in UsersModule and UsersController in AuthModule to reuse AuthService without introducing a circular module dependency. Added controller and service unit tests, verified authenticated and unauthenticated responses through Swagger, and confirmed that the full Jest suite, ESLint, and NestJS build passed.
 Related Requirement: ACC-04, ACC-11
 
 Prompt:
