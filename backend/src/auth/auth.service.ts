@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import * as bcrypt from 'bcrypt';
@@ -12,6 +16,7 @@ import { JwtService } from '@nestjs/jwt';
 
 import { UnauthorizedException, ForbiddenException } from '@nestjs/common';
 import { LoginDto } from './dto/login.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 
 @Injectable()
 export class AuthService {
@@ -382,5 +387,70 @@ export class AuthService {
         },
       },
     );
+  }
+
+  async changePassword(
+    userId: string,
+    changePasswordDto: ChangePasswordDto,
+  ): Promise<{ message: string }> {
+    const user = await this.userModel
+      .findById(userId)
+      .select('+passwordHash')
+      .exec();
+
+    if (!user || user.status !== UserStatus.ACTIVE) {
+      throw new UnauthorizedException(
+        'Account is not active or does not exist',
+      );
+    }
+
+    const currentPasswordMatches = await bcrypt.compare(
+      changePasswordDto.currentPassword,
+      user.passwordHash,
+    );
+
+    if (!currentPasswordMatches) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+
+    const newPasswordMatches = await bcrypt.compare(
+      changePasswordDto.newPassword,
+      user.passwordHash,
+    );
+
+    if (newPasswordMatches) {
+      throw new BadRequestException(
+        'New password must be different from the current password',
+      );
+    }
+
+    const passwordHash = await bcrypt.hash(changePasswordDto.newPassword, 12);
+
+    const result = await this.userModel.updateOne(
+      {
+        _id: userId,
+        status: UserStatus.ACTIVE,
+        passwordHash: user.passwordHash,
+      },
+      {
+        $set: {
+          passwordHash,
+          mustChangePassword: false,
+          refreshTokenHash: null,
+          activeSessionId: null,
+          lastSessionActivity: null,
+        },
+      },
+    );
+
+    if (result.matchedCount === 0) {
+      throw new UnauthorizedException(
+        'Password change failed. Please sign in again.',
+      );
+    }
+
+    return {
+      message: 'Password changed successfully. Please log in again.',
+    };
   }
 }
