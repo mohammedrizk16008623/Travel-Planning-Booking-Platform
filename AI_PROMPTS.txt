@@ -623,3 +623,29 @@ Verification:
 - Full Jest suite: 487 tests across 27 suites passed.
 - Live server checks (25/25 passed): POST /api/hotels returns 401 without login, 403 for users and moderators, 201 for admin; 400 for starClass 9, 6 photos, a .gif photo, an unknown city or a city/country mismatch; GET /api/hotels/:id returns 200 for guests; PATCH /api/hotels/:id returns 403 for admin, unassigned or other moderators and 200 for the assigned moderator.
 ================================================
+
+================================================
+Date: 2026-11-13
+Student: Sam
+Tool: ChatGPT
+Related Requirement: ACC-13
+Prompt:
+How can I implement POST /api/admin/moderators
+in NestJS with administrator-only access,
+hotel assignment, temporary password hashing,
+and mandatory password-change tracking?
+How can I write Jest unit tests for moderator
+creation and resolve dependency injection
+and test failures?
+How the output was used:
+Used the guidance to implement hotel moderator
+creation with bcrypt password hashing and a
+MongoDB transaction for hotel assignment.
+Added the mustChangePassword flag and updated
+the login response to expose it.
+Used the suggested Jest tests to verify access
+control, duplicate emails, hotel conflicts,
+and successful moderator creation.
+Verified the implementation using Swagger,
+MongoDB Compass, Jest, NestJS build, and ESLint.
+================================================
