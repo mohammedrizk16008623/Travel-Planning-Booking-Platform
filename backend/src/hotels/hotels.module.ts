@@ -5,7 +5,13 @@ import { JwtModule } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
 import { UsersModule } from '../users/users.module';
 import { HotelRolesGuard, HotelsAuthGuard } from './auth/hotels-auth.guard';
+import {
+  HotelPhotoFilesController,
+  HotelPhotosController,
+} from './hotel-photos.controller';
+import { HotelPhotosService } from './hotel-photos.service';
 import { HotelsController } from './hotels.controller';
+import { HotelPhotoStorageService } from './storage/hotel-photo-storage.service';
 import { HotelsService } from './hotels.service';
 import { Hotel, HotelSchema } from './schemas/hotel.schema';
 import { Room, RoomSchema } from './schemas/room.schema';
@@ -35,8 +41,18 @@ import {
       { name: RoomAvailability.name, schema: RoomAvailabilitySchema },
     ]),
   ],
-  controllers: [HotelsController],
-  providers: [HotelsService, HotelsAuthGuard, HotelRolesGuard],
+  controllers: [
+    HotelsController,
+    HotelPhotosController,
+    HotelPhotoFilesController,
+  ],
+  providers: [
+    HotelsService,
+    HotelPhotosService,
+    HotelPhotoStorageService,
+    HotelsAuthGuard,
+    HotelRolesGuard,
+  ],
   exports: [HotelsService, MongooseModule], // Exports service & schemas for Alaa, Yassin, and Fady!
 })
 export class HotelsModule {}
