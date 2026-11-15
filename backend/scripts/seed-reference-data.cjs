@@ -36,15 +36,17 @@ const cities = [
   { city_id: 'paris', name: 'Paris', country_code: 'FR' },
   { city_id: 'tokyo', name: 'Tokyo', country_code: 'JP' },
   { city_id: 'riyadh', name: 'Riyadh', country_code: 'SA' },
+  { city_id: 'frankfurt', name: 'Frankfurt', country_code: 'DE' },
 ];
 const airports = [
-  { iata_code: 'CAI', name: 'Cairo International Airport', city_id: 'cairo', country_code: 'EG' },
-  { iata_code: 'DXB', name: 'Dubai International Airport', city_id: 'dubai', country_code: 'AE' },
-  { iata_code: 'LHR', name: 'Heathrow Airport', city_id: 'london', country_code: 'GB' },
-  { iata_code: 'JFK', name: 'John F. Kennedy International Airport', city_id: 'new_york', country_code: 'US' },
-  { iata_code: 'CDG', name: 'Charles de Gaulle Airport', city_id: 'paris', country_code: 'FR' },
-  { iata_code: 'HND', name: 'Haneda Airport', city_id: 'tokyo', country_code: 'JP' },
-  { iata_code: 'RUH', name: 'King Khalid International Airport', city_id: 'riyadh', country_code: 'SA' },
+  { iata_code: 'CAI', name: 'Cairo International Airport', city_id: 'cairo', country_code: 'EG', time_zone: 'Africa/Cairo' },
+  { iata_code: 'DXB', name: 'Dubai International Airport', city_id: 'dubai', country_code: 'AE', time_zone: 'Asia/Dubai' },
+  { iata_code: 'LHR', name: 'Heathrow Airport', city_id: 'london', country_code: 'GB', time_zone: 'Europe/London' },
+  { iata_code: 'JFK', name: 'John F. Kennedy International Airport', city_id: 'new_york', country_code: 'US', time_zone: 'America/New_York' },
+  { iata_code: 'CDG', name: 'Charles de Gaulle Airport', city_id: 'paris', country_code: 'FR', time_zone: 'Europe/Paris' },
+  { iata_code: 'HND', name: 'Haneda Airport', city_id: 'tokyo', country_code: 'JP', time_zone: 'Asia/Tokyo' },
+  { iata_code: 'RUH', name: 'King Khalid International Airport', city_id: 'riyadh', country_code: 'SA', time_zone: 'Asia/Riyadh' },
+  { iata_code: 'FRA', name: 'Frankfurt Airport', city_id: 'frankfurt', country_code: 'DE', time_zone: 'Europe/Berlin' },
 ];
 const attractions = [
   { attraction_id: 'att-1', name: 'Giza Pyramids and Sphinx', city_id: 'cairo' },
@@ -54,6 +56,7 @@ const attractions = [
   { attraction_id: 'att-5', name: 'Louvre Museum', city_id: 'paris' },
   { attraction_id: 'att-6', name: 'Senso-ji Temple', city_id: 'tokyo' },
   { attraction_id: 'att-7', name: 'Kingdom Centre Tower (Sky Bridge)', city_id: 'riyadh' },
+  { attraction_id: 'att-8', name: 'Römerberg', city_id: 'frankfurt' },
 ];
 const datasets = [
   { collection: 'countries', key: 'code', rows: countries },
