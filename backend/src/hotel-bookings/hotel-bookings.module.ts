@@ -10,6 +10,8 @@ import { HotelsModule } from '../hotels/hotels.module';
 import { UsersModule } from '../users/users.module';
 import { HotelBookingsController } from './hotel-bookings.controller';
 import { HotelBookingsService } from './hotel-bookings.service';
+import { HotelModeratorReservationsController } from './hotel-moderator-reservations.controller';
+import { HotelModeratorReservationsService } from './hotel-moderator-reservations.service';
 import { HotelReservationsService } from './hotel-reservations.service';
 import {
   HotelBooking,
@@ -36,14 +38,23 @@ import {
       { name: HotelBooking.name, schema: HotelBookingSchema },
     ]),
   ],
-  controllers: [HotelBookingsController],
+  controllers: [
+    HotelBookingsController,
+    HotelModeratorReservationsController,
+  ],
   providers: [
     HotelBookingsService,
     HotelReservationsService,
+    HotelModeratorReservationsService,
     HotelsAuthGuard,
     HotelRolesGuard,
   ],
   // The payments module calls confirmPayment(); later controllers reuse these.
-  exports: [HotelBookingsService, HotelReservationsService, MongooseModule],
+  exports: [
+    HotelBookingsService,
+    HotelReservationsService,
+    HotelModeratorReservationsService,
+    MongooseModule,
+  ],
 })
 export class HotelBookingsModule {}
