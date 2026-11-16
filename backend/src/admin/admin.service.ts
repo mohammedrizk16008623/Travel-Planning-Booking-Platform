@@ -27,6 +27,89 @@ export class AdminService {
     return password;
   }
 
+  async suspendAccount(userId: string, accessToken: string) {
+    // 1. Require authentication.
+    if (!accessToken) {
+      throw new UnauthorizedException('Authentication required');
+    }
+
+    // 2. Verify the session and administrator permissions.
+    const session = await this.authService.verifyAccessToken(accessToken);
+
+    const admin = await this.userModel.findById(session.userId).exec();
+
+    if (!admin || admin.status !== UserStatus.ACTIVE) {
+      throw new UnauthorizedException('Administrator account unavailable');
+    }
+
+    if (admin.role !== UserRole.ADMIN) {
+      throw new ForbiddenException('Administrator access required');
+    }
+
+    // 3. Validate the target account ID.
+    if (!isValidObjectId(userId)) {
+      throw new BadRequestException('Invalid user ID');
+    }
+
+    // 4. Prevent administrators from suspending themselves.
+    if (userId === admin._id.toString()) {
+      throw new ForbiddenException('Cannot suspend your own account');
+    }
+
+    // 5. Suspend only an active, non-admin account.
+    // Use an atomic update to avoid concurrent status changes.
+    const target = await this.userModel
+      .findOneAndUpdate(
+        {
+          _id: userId,
+          role: { $ne: UserRole.ADMIN },
+          status: UserStatus.ACTIVE,
+        },
+        {
+          $set: {
+            status: UserStatus.SUSPENDED,
+
+            // Immediately invalidate the existing session.
+            refreshTokenHash: null,
+            activeSessionId: null,
+            lastSessionActivity: null,
+          },
+        },
+        { new: true },
+      )
+      .exec();
+
+    if (!target) {
+      const existingAccount = await this.userModel.findById(userId).exec();
+
+      if (!existingAccount) {
+        throw new NotFoundException('Account not found');
+      }
+
+      if (existingAccount.role === UserRole.ADMIN) {
+        throw new ForbiddenException('Cannot suspend administrator accounts');
+      }
+
+      if (existingAccount.status === UserStatus.SUSPENDED) {
+        throw new BadRequestException('Account is already suspended');
+      }
+
+      throw new BadRequestException('Only active accounts can be suspended');
+    }
+
+    // 6. Return only safe account information.
+    return {
+      message: 'Account suspended successfully',
+      account: {
+        id: target._id.toString(),
+        name: target.name,
+        email: target.email,
+        role: target.role,
+        status: target.status,
+      },
+    };
+  }
+
   async resetUserPassword(userId: string, accessToken: string) {
     if (!accessToken)
       throw new UnauthorizedException('Authentication required');

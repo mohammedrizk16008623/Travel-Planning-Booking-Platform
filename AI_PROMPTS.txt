@@ -632,3 +632,26 @@ Verification:
 - npm run build passed.
 - Full Jest suite: 487 tests across 27 suites passed.
 - Live server checks (25/25 passed): POST /api/hotels returns 401 without login, 403 for users and moderators, 201 for admin; 400 for starClass 9, 6 photos, a .gif photo, an unknown city or a city/country mismatch; GET /api/hotels/:id returns 200 for guests; PATCH /api/hotels/:id returns 403 for admin, unassigned or other moderators and 200 for the assigned moderator.
+
+================================================
+Date: 2026-11-16
+Student: Sam
+Tool: ChatGPT
+Related Requirement: ACC-15, ACC-16
+Prompt:
+Help implement PATCH /api/admin/accounts/:id/suspend
+in NestJS, including administrator authorization,
+account validation, prevention of self-suspension,
+session invalidation, and appropriate HTTP errors.
+Help write Jest tests and resolve ESLint formatting
+issues.
+
+How the output was used:
+Implemented the suspend-account endpoint in
+AdminController and AdminService. Added seven Jest
+unit tests covering authentication, authorization,
+invalid IDs, self-suspension, missing accounts,
+already-suspended accounts, and successful suspension.
+Applied ESLint/Prettier formatting fixes.
+Verified all 548 tests, NestJS build, and ESLint.
+================================================

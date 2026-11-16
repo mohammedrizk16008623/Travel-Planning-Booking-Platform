@@ -1,4 +1,3 @@
-
 import {
   Body,
   Controller,
@@ -50,9 +49,6 @@ export class UsersController {
 
     const session = await this.authService.verifyAccessToken(accessToken);
 
-    return this.usersService.updateMyProfile(
-      session.userId,
-      updateProfileDto,
-    );
+    return this.usersService.updateMyProfile(session.userId, updateProfileDto);
   }
 }
