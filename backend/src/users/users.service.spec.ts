@@ -1,4 +1,3 @@
-
 import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';
 import { UnauthorizedException } from '@nestjs/common';
@@ -228,9 +227,9 @@ describe('UsersService', () => {
       exec: jest.fn().mockResolvedValue(null),
     });
 
-    await expect(
-      service.getMyProfile('nonexistent-user'),
-    ).rejects.toThrow(UnauthorizedException);
+    await expect(service.getMyProfile('nonexistent-user')).rejects.toThrow(
+      UnauthorizedException,
+    );
   });
 
   it('should reject a suspended user when retrieving', async () => {
@@ -243,9 +242,9 @@ describe('UsersService', () => {
       exec: jest.fn().mockResolvedValue(mockUser),
     });
 
-    await expect(
-      service.getMyProfile('user123'),
-    ).rejects.toThrow(UnauthorizedException);
+    await expect(service.getMyProfile('user123')).rejects.toThrow(
+      UnauthorizedException,
+    );
   });
 
   it('should reject a deactivated user when retrieving', async () => {
@@ -258,8 +257,8 @@ describe('UsersService', () => {
       exec: jest.fn().mockResolvedValue(mockUser),
     });
 
-    await expect(
-      service.getMyProfile('user123'),
-    ).rejects.toThrow(UnauthorizedException);
+    await expect(service.getMyProfile('user123')).rejects.toThrow(
+      UnauthorizedException,
+    );
   });
 });

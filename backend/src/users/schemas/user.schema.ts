@@ -76,6 +76,10 @@ export class User {
 
   @Prop({ default: 'EGP' })
   preferredCurrency!: string;
+
+  // Automatically managed by Mongoose timestamps.
+  createdAt!: Date;
+  updatedAt!: Date;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);
