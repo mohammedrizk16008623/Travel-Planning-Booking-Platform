@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
-import { isValidObjectId, Model } from 'mongoose';
+import { isValidObjectId, Model, QueryFilter } from 'mongoose';
 import { AuthService } from '../auth/auth.service';
 import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
 
@@ -25,6 +25,126 @@ export class AdminService {
       password = randomBytes(18).toString('base64url');
     } while (!/[A-Za-z]/.test(password) || !/\d/.test(password));
     return password;
+  }
+
+  async listAccounts(
+    query: {
+      page?: string;
+      limit?: string;
+      search?: string;
+      role?: string;
+      status?: string;
+    },
+    accessToken: string,
+  ) {
+    if (!accessToken) {
+      throw new UnauthorizedException('Authentication required');
+    }
+
+    const session = await this.authService.verifyAccessToken(accessToken);
+
+    const admin = await this.userModel.findById(session.userId).exec();
+
+    if (!admin || admin.status !== UserStatus.ACTIVE) {
+      throw new UnauthorizedException('Administrator account unavailable');
+    }
+
+    if (admin.role !== UserRole.ADMIN) {
+      throw new ForbiddenException('Administrator access required');
+    }
+
+    const parsePositiveInteger = (
+      value: string | undefined,
+      fallback: number,
+      maximum: number,
+    ): number => {
+      if (value === undefined) return fallback;
+
+      if (!/^[1-9]\d*$/.test(value)) {
+        throw new BadRequestException('Invalid pagination parameters');
+      }
+
+      const parsed = Number(value);
+
+      if (!Number.isSafeInteger(parsed) || parsed > maximum) {
+        throw new BadRequestException('Invalid pagination parameters');
+      }
+
+      return parsed;
+    };
+
+    const page = parsePositiveInteger(query.page, 1, 1000000);
+    const limit = parsePositiveInteger(query.limit, 10, 100);
+
+    if (
+      query.role &&
+      !Object.values(UserRole).includes(query.role as UserRole)
+    ) {
+      throw new BadRequestException('Invalid role filter');
+    }
+
+    if (
+      query.status &&
+      !Object.values(UserStatus).includes(query.status as UserStatus)
+    ) {
+      throw new BadRequestException('Invalid status filter');
+    }
+
+    const filter: QueryFilter<User> = {};
+
+    if (query.role) {
+      filter.role = query.role as UserRole;
+    }
+
+    if (query.status) {
+      filter.status = query.status as UserStatus;
+    }
+
+    const search = query.search?.trim();
+
+    if (search) {
+      if (search.length > 100) {
+        throw new BadRequestException('Search term is too long');
+      }
+
+      const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+      filter.$or = [
+        { name: { $regex: escapedSearch, $options: 'i' } },
+        { email: { $regex: escapedSearch, $options: 'i' } },
+      ];
+    }
+
+    const skip = (page - 1) * limit;
+
+    const [accounts, total] = await Promise.all([
+      this.userModel
+        .find(filter)
+        .select('name email role status createdAt')
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean()
+        .exec(),
+      this.userModel.countDocuments(filter).exec(),
+    ]);
+
+    return {
+      data: accounts.map((account) => ({
+        id: account._id.toString(),
+        name: account.name,
+        email: account.email,
+        role: account.role,
+        status: account.status,
+        createdAt: account.createdAt,
+      })),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
   }
 
   async resetUserPassword(userId: string, accessToken: string) {

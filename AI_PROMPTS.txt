@@ -632,3 +632,25 @@ Verification:
 - npm run build passed.
 - Full Jest suite: 487 tests across 27 suites passed.
 - Live server checks (25/25 passed): POST /api/hotels returns 401 without login, 403 for users and moderators, 201 for admin; 400 for starClass 9, 6 photos, a .gif photo, an unknown city or a city/country mismatch; GET /api/hotels/:id returns 200 for guests; PATCH /api/hotels/:id returns 403 for admin, unassigned or other moderators and 200 for the assigned moderator.
+
+================================================
+Date: 2026-11-16
+Student: Sam
+Tool: ChatGPT
+Related Requirement: ACC-14
+Prompt:
+Help implement GET /api/admin/accounts in NestJS with
+administrator-only access, pagination, search, role and
+status filters, and safe account fields. Help resolve
+TypeScript errors, write Jest unit tests, fix test
+syntax errors, and verify the implementation.
+
+How the output was used:
+Implemented the ACC-14 endpoint in AdminController
+and AdminService. Added TypeScript declarations for
+Mongoose timestamps in the User schema. Added five
+ACC-14 Jest tests covering authentication, authorization,
+validation, pagination, and safe account fields.
+Fixed an existing syntax error in auth.service.spec.ts.
+Verified the full Jest suite, NestJS build, and ESLint.
+================================================
