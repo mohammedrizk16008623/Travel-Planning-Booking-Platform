@@ -1,3 +1,4 @@
+
 import { randomBytes } from 'node:crypto';
 import {
   BadRequestException,
@@ -27,6 +28,83 @@ export class AdminService {
     return password;
   }
 
+  // ACC-15: Suspend an account
+  async suspendAccount(userId: string, accessToken: string) {
+    if (!accessToken) {
+      throw new UnauthorizedException('Authentication required');
+    }
+
+    const session = await this.authService.verifyAccessToken(accessToken);
+    const admin = await this.userModel.findById(session.userId).exec();
+
+    if (!admin || admin.status !== UserStatus.ACTIVE) {
+      throw new UnauthorizedException('Administrator account unavailable');
+    }
+
+    if (admin.role !== UserRole.ADMIN) {
+      throw new ForbiddenException('Administrator access required');
+    }
+
+    if (!isValidObjectId(userId)) {
+      throw new BadRequestException('Invalid user ID');
+    }
+
+    if (userId === admin._id.toString()) {
+      throw new ForbiddenException('Cannot suspend your own account');
+    }
+
+    const target = await this.userModel
+      .findOneAndUpdate(
+        {
+          _id: userId,
+          role: { $ne: UserRole.ADMIN },
+          status: UserStatus.ACTIVE,
+        },
+        {
+          $set: {
+            status: UserStatus.SUSPENDED,
+            refreshTokenHash: null,
+            activeSessionId: null,
+            lastSessionActivity: null,
+          },
+        },
+        { new: true },
+      )
+      .exec();
+
+    if (!target) {
+      const existingAccount = await this.userModel.findById(userId).exec();
+
+      if (!existingAccount) {
+        throw new NotFoundException('Account not found');
+      }
+
+      if (existingAccount.role === UserRole.ADMIN) {
+        throw new ForbiddenException(
+          'Cannot suspend administrator accounts',
+        );
+      }
+
+      if (existingAccount.status === UserStatus.SUSPENDED) {
+        throw new BadRequestException('Account is already suspended');
+      }
+
+      throw new BadRequestException('Only active accounts can be suspended');
+    }
+
+    return {
+      message: 'Account suspended successfully',
+      account: {
+        id: target._id.toString(),
+        name: target.name,
+        email: target.email,
+        role: target.role,
+        status: target.status,
+      },
+    };
+  }
+
+  // ACC-14: List accounts with filters and pagination
   async listAccounts(
     query: {
       page?: string;
@@ -42,7 +120,6 @@ export class AdminService {
     }
 
     const session = await this.authService.verifyAccessToken(accessToken);
-
     const admin = await this.userModel.findById(session.userId).exec();
 
     if (!admin || admin.status !== UserStatus.ACTIVE) {
@@ -107,7 +184,10 @@ export class AdminService {
         throw new BadRequestException('Search term is too long');
       }
 
-      const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const escapedSearch = search.replace(
+        /[.*+?^${}()|[\]\\]/g,
+        '\\$&',
+      );
 
       filter.$or = [
         { name: { $regex: escapedSearch, $options: 'i' } },
@@ -147,21 +227,27 @@ export class AdminService {
     };
   }
 
+  // ACC-07a: Administrator password reset
   async resetUserPassword(userId: string, accessToken: string) {
     if (!accessToken)
       throw new UnauthorizedException('Authentication required');
+
     const session = await this.authService.verifyAccessToken(accessToken);
     const admin = await this.userModel.findById(session.userId).exec();
+
     if (!admin || admin.status !== UserStatus.ACTIVE) {
       throw new UnauthorizedException('Administrator account unavailable');
     }
+
     if (admin.role !== UserRole.ADMIN) {
       throw new ForbiddenException('Administrator access required');
     }
+
     if (!isValidObjectId(userId)) {
       throw new BadRequestException('Invalid user ID');
     }
-    // Admin accounts are excluded: ACC-07a covers users and moderators.
+
+    // ACC-07a covers users and moderators, not administrators.
     const target = await this.userModel
       .findOne({
         _id: userId,
@@ -174,10 +260,14 @@ export class AdminService {
         },
       })
       .exec();
-    if (!target) throw new NotFoundException('User or moderator not found');
+
+    if (!target) {
+      throw new NotFoundException('User or moderator not found');
+    }
 
     const temporaryPassword = this.generateTemporaryPassword();
     const passwordHash = await bcrypt.hash(temporaryPassword, 12);
+
     const result = await this.userModel.updateOne(
       { _id: target._id, role: target.role },
       {
@@ -192,10 +282,11 @@ export class AdminService {
         },
       },
     );
+
     if (result.matchedCount !== 1) {
       throw new NotFoundException('User or moderator not found');
     }
-    // Display once to the authorized admin; never log or store plaintext.
+
     return {
       message:
         'Temporary password generated. User must change it at next login.',
