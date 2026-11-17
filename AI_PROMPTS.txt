@@ -655,4 +655,40 @@ the main success and failure scenarios. The endpoint
 reactivates suspended accounts and clears login lockout
 information. Used ChatGPT guidance for testing and
 code formatting.
+Date: 2026-11-16
+Student: Sam
+Tool: ChatGPT
+Related Requirement: ACC-15, ACC-16
+Prompt:
+Help implement PATCH /api/admin/accounts/:id/suspend
+in NestJS, including administrator authorization,
+account validation, prevention of self-suspension,
+session invalidation, and appropriate HTTP errors.
+Help write Jest tests and resolve ESLint formatting
+issues.
+
+How the output was used:
+Implemented the suspend-account endpoint in
+AdminController and AdminService. Added seven Jest
+unit tests covering authentication, authorization,
+invalid IDs, self-suspension, missing accounts,
+already-suspended accounts, and successful suspension.
+Applied ESLint/Prettier formatting fixes.
+Verified all 548 tests, NestJS build, and ESLint.
+Related Requirement: ACC-14
+Prompt:
+Help implement GET /api/admin/accounts in NestJS with
+administrator-only access, pagination, search, role and
+status filters, and safe account fields. Help resolve
+TypeScript errors, write Jest unit tests, fix test
+syntax errors, and verify the implementation.
+
+How the output was used:
+Implemented the ACC-14 endpoint in AdminController
+and AdminService. Added TypeScript declarations for
+Mongoose timestamps in the User schema. Added five
+ACC-14 Jest tests covering authentication, authorization,
+validation, pagination, and safe account fields.
+Fixed an existing syntax error in auth.service.spec.ts.
+Verified the full Jest suite, NestJS build, and ESLint.
 ================================================
