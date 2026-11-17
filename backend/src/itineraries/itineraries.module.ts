@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
 
+import { HotelsModule } from '../hotels/hotels.module';
 import { UsersModule } from '../users/users.module';
 import { ActivitiesController } from './activities.controller';
 import { ActivitiesService } from './activities.service';
@@ -25,6 +26,8 @@ import { ItinerariesService } from './itineraries.service';
 import { ItineraryCascadeService } from './itinerary-cascade.service';
 import { ItineraryDaysController } from './itinerary-days.controller';
 import { ItineraryDaysService } from './itinerary-days.service';
+import { ItineraryHotelsController } from './itinerary-hotels.controller';
+import { ItineraryHotelsService } from './itinerary-hotels.service';
 import { PublicItinerariesController } from './public-itineraries.controller';
 import { PublicItinerariesService } from './public-itineraries.service';
 import { ReferenceDataService } from './reference-data.service';
@@ -50,6 +53,8 @@ import { TransportCostsService } from './transport-costs.service';
     // Read-only access to the User model (account status, author name,
     // preferred currency).
     UsersModule,
+    // ITN-25 reuses the hotel search (HTL-11); HotelsModule exports it.
+    HotelsModule,
     // Same secret as the login endpoint, so its tokens can be verified here.
     JwtModule.registerAsync({
       inject: [ConfigService],
@@ -81,6 +86,7 @@ import { TransportCostsService } from './transport-costs.service';
     BudgetEntriesController,
     TransportCostsController,
     BudgetSummaryController,
+    ItineraryHotelsController,
   ],
   providers: [
     ItinerariesService,
@@ -90,6 +96,7 @@ import { TransportCostsService } from './transport-costs.service';
     BudgetEntriesService,
     TransportCostsService,
     ReferenceDataService,
+    ItineraryHotelsService,
     PublicItinerariesService,
     BudgetSummaryService,
     ExchangeRatesService,
