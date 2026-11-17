@@ -3,6 +3,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
   Req,
 } from '@nestjs/common';
@@ -26,6 +27,24 @@ export class AdminController {
   ) {
     const cookies = request.cookies as Record<string, string> | undefined;
     return this.adminService.resetUserPassword(
+      userId,
+      cookies?.access_token ?? '',
+    );
+  }
+
+  @Patch('accounts/:id/reactivate')
+  @HttpCode(HttpStatus.OK)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({
+    summary: 'Reactivate a suspended account (ACC-16)',
+  })
+  async reactivateAccount(
+    @Param('id') userId: string,
+    @Req() request: Request,
+  ) {
+    const cookies = request.cookies as Record<string, string> | undefined;
+
+    return this.adminService.reactivateAccount(
       userId,
       cookies?.access_token ?? '',
     );

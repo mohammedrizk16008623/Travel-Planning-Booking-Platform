@@ -646,7 +646,7 @@ describe('AuthService', () => {
     await expect(service.getAuthenticatedUser('user123')).rejects.toThrow(
       'User not found or account is inactive',
     );
-
+  });
   describe('ACC-08: Change Password', () => {
     const currentPassword = 'CurrentPassword123';
     const newPassword = 'NewPassword456';

@@ -27,6 +27,85 @@ export class AdminService {
     return password;
   }
 
+  async reactivateAccount(userId: string, accessToken: string) {
+    // 1. Require authentication.
+    if (!accessToken) {
+      throw new UnauthorizedException('Authentication required');
+    }
+
+    // 2. Verify the administrator's session.
+    const session = await this.authService.verifyAccessToken(accessToken);
+
+    const admin = await this.userModel.findById(session.userId).exec();
+
+    if (!admin || admin.status !== UserStatus.ACTIVE) {
+      throw new UnauthorizedException('Administrator account unavailable');
+    }
+
+    if (admin.role !== UserRole.ADMIN) {
+      throw new ForbiddenException('Administrator access required');
+    }
+
+    // 3. Validate the target account ID.
+    if (!isValidObjectId(userId)) {
+      throw new BadRequestException('Invalid user ID');
+    }
+
+    // 4. Reactivate only suspended, non-admin accounts.
+    // The update is atomic to avoid concurrent status changes.
+    const target = await this.userModel
+      .findOneAndUpdate(
+        {
+          _id: userId,
+          role: { $ne: UserRole.ADMIN },
+          status: UserStatus.SUSPENDED,
+        },
+        {
+          $set: {
+            status: UserStatus.ACTIVE,
+            failedLoginAttempts: 0,
+            lockUntil: null,
+          },
+        },
+        { new: true },
+      )
+      .exec();
+
+    if (!target) {
+      const existingAccount = await this.userModel.findById(userId).exec();
+
+      if (!existingAccount) {
+        throw new NotFoundException('Account not found');
+      }
+
+      if (existingAccount.role === UserRole.ADMIN) {
+        throw new ForbiddenException(
+          'Cannot reactivate administrator accounts',
+        );
+      }
+
+      if (existingAccount.status === UserStatus.ACTIVE) {
+        throw new BadRequestException('Account is already active');
+      }
+
+      throw new BadRequestException(
+        'Only suspended accounts can be reactivated',
+      );
+    }
+
+    // 5. Return safe account information.
+    return {
+      message: 'Account reactivated successfully',
+      account: {
+        id: target._id.toString(),
+        name: target.name,
+        email: target.email,
+        role: target.role,
+        status: target.status,
+      },
+    };
+  }
+
   async resetUserPassword(userId: string, accessToken: string) {
     if (!accessToken)
       throw new UnauthorizedException('Authentication required');
