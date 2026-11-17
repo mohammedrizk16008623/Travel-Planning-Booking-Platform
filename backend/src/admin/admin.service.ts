@@ -104,6 +104,81 @@ export class AdminService {
     };
   }
 
+  // ACC-16: Reactivate a suspended account
+  async reactivateAccount(userId: string, accessToken: string) {
+    if (!accessToken) {
+      throw new UnauthorizedException('Authentication required');
+    }
+
+    const session = await this.authService.verifyAccessToken(accessToken);
+    const admin = await this.userModel.findById(session.userId).exec();
+
+    if (!admin || admin.status !== UserStatus.ACTIVE) {
+      throw new UnauthorizedException('Administrator account unavailable');
+    }
+
+    if (admin.role !== UserRole.ADMIN) {
+      throw new ForbiddenException('Administrator access required');
+    }
+
+    if (!isValidObjectId(userId)) {
+      throw new BadRequestException('Invalid user ID');
+    }
+
+    // Reactivate only suspended, non-admin accounts.
+    // Use an atomic update to prevent concurrent status changes.
+    const target = await this.userModel
+      .findOneAndUpdate(
+        {
+          _id: userId,
+          role: { $ne: UserRole.ADMIN },
+          status: UserStatus.SUSPENDED,
+        },
+        {
+          $set: {
+            status: UserStatus.ACTIVE,
+            failedLoginAttempts: 0,
+            lockUntil: null,
+          },
+        },
+        { new: true },
+      )
+      .exec();
+
+    if (!target) {
+      const existingAccount = await this.userModel.findById(userId).exec();
+
+      if (!existingAccount) {
+        throw new NotFoundException('Account not found');
+      }
+
+      if (existingAccount.role === UserRole.ADMIN) {
+        throw new ForbiddenException(
+          'Cannot reactivate administrator accounts',
+        );
+      }
+
+      if (existingAccount.status === UserStatus.ACTIVE) {
+        throw new BadRequestException('Account is already active');
+      }
+
+      throw new BadRequestException(
+        'Only suspended accounts can be reactivated',
+      );
+    }
+
+    return {
+      message: 'Account reactivated successfully',
+      account: {
+        id: target._id.toString(),
+        name: target.name,
+        email: target.email,
+        role: target.role,
+        status: target.status,
+      },
+    };
+  }
+
   // ACC-14: List accounts with filters and pagination
   async listAccounts(
     query: {
@@ -229,8 +304,9 @@ export class AdminService {
 
   // ACC-07a: Administrator password reset
   async resetUserPassword(userId: string, accessToken: string) {
-    if (!accessToken)
+    if (!accessToken) {
       throw new UnauthorizedException('Authentication required');
+    }
 
     const session = await this.authService.verifyAccessToken(accessToken);
     const admin = await this.userModel.findById(session.userId).exec();
@@ -287,6 +363,7 @@ export class AdminService {
       throw new NotFoundException('User or moderator not found');
     }
 
+    // Display once to the authorized admin; never log plaintext.
     return {
       message:
         'Temporary password generated. User must change it at next login.',

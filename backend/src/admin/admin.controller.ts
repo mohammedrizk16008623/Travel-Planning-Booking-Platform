@@ -1,3 +1,4 @@
+
 import {
   Controller,
   Get,
@@ -18,6 +19,7 @@ import { UserRole, UserStatus } from '../users/schemas/user.schema';
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 
+  // ACC-14: List registered accounts
   @Get('accounts')
   @ApiCookieAuth('access_token')
   @ApiOperation({
@@ -50,6 +52,7 @@ export class AdminController {
     );
   }
 
+  // ACC-07a: Reset user or moderator password
   @Post('users/:id/reset-password')
   @HttpCode(HttpStatus.OK)
   @ApiCookieAuth('access_token')
@@ -61,22 +64,46 @@ export class AdminController {
     @Req() request: Request,
   ) {
     const cookies = request.cookies as Record<string, string> | undefined;
+
     return this.adminService.resetUserPassword(
       userId,
       cookies?.access_token ?? '',
     );
   }
 
+  // ACC-15: Suspend an account
   @Patch('accounts/:id/suspend')
   @HttpCode(HttpStatus.OK)
   @ApiCookieAuth('access_token')
   @ApiOperation({
     summary: 'Suspend a registered account (ACC-15)',
   })
-  async suspendAccount(@Param('id') userId: string, @Req() request: Request) {
+  async suspendAccount(
+    @Param('id') userId: string,
+    @Req() request: Request,
+  ) {
     const cookies = request.cookies as Record<string, string> | undefined;
 
     return this.adminService.suspendAccount(
+      userId,
+      cookies?.access_token ?? '',
+    );
+  }
+
+  // ACC-16: Reactivate a suspended account
+  @Patch('accounts/:id/reactivate')
+  @HttpCode(HttpStatus.OK)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({
+    summary: 'Reactivate a suspended account (ACC-16)',
+  })
+  async reactivateAccount(
+    @Param('id') userId: string,
+    @Req() request: Request,
+  ) {
+    const cookies = request.cookies as Record<string, string> | undefined;
+
+    return this.adminService.reactivateAccount(
       userId,
       cookies?.access_token ?? '',
     );

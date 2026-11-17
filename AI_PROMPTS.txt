@@ -634,6 +634,27 @@ Verification:
 - Live server checks (25/25 passed): POST /api/hotels returns 401 without login, 403 for users and moderators, 201 for admin; 400 for starClass 9, 6 photos, a .gif photo, an unknown city or a city/country mismatch; GET /api/hotels/:id returns 200 for guests; PATCH /api/hotels/:id returns 403 for admin, unassigned or other moderators and 200 for the assigned moderator.
 
 ================================================
+Date: 2026-11-17
+Student: Sam
+Tool: ChatGPT
+Related Requirement: ACC-16
+Prompt:
+Help implement PATCH /api/admin/accounts/:id/reactivate
+in NestJS with administrator-only authorization,
+MongoDB ObjectId validation, account status checks,
+atomic updates, and safe response fields.
+Write Jest unit tests covering authentication,
+authorization, invalid IDs, nonexistent accounts,
+already-active accounts, administrator protection,
+and successful account reactivation.
+
+How the output was used:
+Implemented the reactivation endpoint in AdminController
+and AdminService. Added seven Jest unit tests covering
+the main success and failure scenarios. The endpoint
+reactivates suspended accounts and clears login lockout
+information. Used ChatGPT guidance for testing and
+code formatting.
 Date: 2026-11-16
 Student: Sam
 Tool: ChatGPT
