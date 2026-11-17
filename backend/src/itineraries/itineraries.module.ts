@@ -25,6 +25,8 @@ import { ItinerariesService } from './itineraries.service';
 import { ItineraryCascadeService } from './itinerary-cascade.service';
 import { ItineraryDaysController } from './itinerary-days.controller';
 import { ItineraryDaysService } from './itinerary-days.service';
+import { ItineraryPdfController } from './pdf/itinerary-pdf.controller';
+import { ItineraryPdfService } from './pdf/itinerary-pdf.service';
 import { PublicItinerariesController } from './public-itineraries.controller';
 import { PublicItinerariesService } from './public-itineraries.service';
 import { ReferenceDataService } from './reference-data.service';
@@ -81,6 +83,7 @@ import { TransportCostsService } from './transport-costs.service';
     BudgetEntriesController,
     TransportCostsController,
     BudgetSummaryController,
+    ItineraryPdfController,
   ],
   providers: [
     ItinerariesService,
@@ -90,6 +93,7 @@ import { TransportCostsService } from './transport-costs.service';
     BudgetEntriesService,
     TransportCostsService,
     ReferenceDataService,
+    ItineraryPdfService,
     PublicItinerariesService,
     BudgetSummaryService,
     ExchangeRatesService,
