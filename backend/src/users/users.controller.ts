@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Patch,
   Req,
@@ -50,5 +51,19 @@ export class UsersController {
     const session = await this.authService.verifyAccessToken(accessToken);
 
     return this.usersService.updateMyProfile(session.userId, updateProfileDto);
+  }
+
+  @Delete('me')
+  async deleteMe(@Req() request: Request) {
+    const cookies = request.cookies as Record<string, string> | undefined;
+    const accessToken = cookies?.access_token;
+
+    if (!accessToken) {
+      throw new UnauthorizedException('Authentication required');
+    }
+
+    const session = await this.authService.verifyAccessToken(accessToken);
+
+    return this.usersService.deleteMyAccount(session.userId);
   }
 }

@@ -1,4 +1,3 @@
-
 import { randomBytes } from 'node:crypto';
 import {
   BadRequestException,
@@ -80,9 +79,7 @@ export class AdminService {
       }
 
       if (existingAccount.role === UserRole.ADMIN) {
-        throw new ForbiddenException(
-          'Cannot suspend administrator accounts',
-        );
+        throw new ForbiddenException('Cannot suspend administrator accounts');
       }
 
       if (existingAccount.status === UserStatus.SUSPENDED) {
@@ -184,10 +181,7 @@ export class AdminService {
         throw new BadRequestException('Search term is too long');
       }
 
-      const escapedSearch = search.replace(
-        /[.*+?^${}()|[\]\\]/g,
-        '\\$&',
-      );
+      const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
       filter.$or = [
         { name: { $regex: escapedSearch, $options: 'i' } },

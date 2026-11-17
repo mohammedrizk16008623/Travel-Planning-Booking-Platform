@@ -79,4 +79,42 @@ export class UsersService {
       preferredCurrency: user.preferredCurrency,
     };
   }
+
+  // ACC-12: Soft-delete the authenticated user's account.
+  async deleteMyAccount(userId: string) {
+    const user = await this.userModel
+      .findOneAndUpdate(
+        {
+          _id: userId,
+          status: UserStatus.ACTIVE,
+        },
+        {
+          $set: {
+            status: UserStatus.DEACTIVATED,
+
+            // Revoke the active authentication session.
+            refreshTokenHash: null,
+            activeSessionId: null,
+            lastSessionActivity: null,
+
+            // Clear temporary login restrictions.
+            failedLoginAttempts: 0,
+            lockUntil: null,
+          },
+        },
+        {
+          new: true,
+          runValidators: true,
+        },
+      )
+      .exec();
+
+    if (!user) {
+      throw new UnauthorizedException('User not found or account is inactive');
+    }
+
+    return {
+      message: 'Account deactivated successfully',
+    };
+  }
 }
