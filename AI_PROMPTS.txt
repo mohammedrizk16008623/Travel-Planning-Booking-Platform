@@ -692,6 +692,24 @@ validation, pagination, and safe account fields.
 Fixed an existing syntax error in auth.service.spec.ts.
 Verified the full Jest suite, NestJS build, and ESLint.
 ================================================
+
+Date: 2026-11-17
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-28
+
+Prompt:
+Implement ITN-28 (export an itinerary as PDF) using the pdfkit library,
+owner only, with standard fonts.
+
+How the output was used:
+Added GET /api/itineraries/:id/pdf. The content (title, countries, dates, each
+day with its city, notes, activities, budget entries and transport costs) is
+built as a plain list of lines and then drawn with pdfkit; amounts stay in the
+currency they were entered in. Characters the standard fonts cannot draw are
+replaced with "?", and the download file name is cleaned before it goes into
+the HTTP header. Added tests for the content, a 60-day multi-page PDF, file
+name safety and the HTTP route.
 Date: 2026-11-18
 Student: Ziad Khaled Saber
 Tool: Claude Code (Claude Opus 5.5)

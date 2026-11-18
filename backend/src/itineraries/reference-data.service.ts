@@ -63,6 +63,29 @@ export class ReferenceDataService {
     }
   }
 
+  /** Display names for city ids and country codes (e.g. for the PDF). */
+  async namesFor(
+    cityIds: string[],
+    countryCodes: string[],
+  ): Promise<{ cities: Map<string, string>; countries: Map<string, string> }> {
+    const [cities, countries] = await Promise.all([
+      this.cityModel
+        .find({ city_id: { $in: [...new Set(cityIds)] } })
+        .select('city_id name')
+        .lean()
+        .exec(),
+      this.countryModel
+        .find({ code: { $in: [...new Set(countryCodes)] } })
+        .select('code name')
+        .lean()
+        .exec(),
+    ]);
+    return {
+      cities: new Map(cities.map((city) => [city.city_id, city.name])),
+      countries: new Map(countries.map((c) => [c.code, c.name])),
+    };
+  }
+
   /**
    * ITN-21 keyword search: itineraries store country CODES and city IDS, so
    * a keyword like "par" is first turned into the countries and cities whose
