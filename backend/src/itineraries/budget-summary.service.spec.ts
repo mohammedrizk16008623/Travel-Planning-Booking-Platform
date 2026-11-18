@@ -19,6 +19,7 @@ import {
   ItinerarySchema,
 } from './schemas/itinerary.schema';
 import {
+  ITINERARY_AIRPORT_MODEL,
   ITINERARY_CITY_MODEL,
   ITINERARY_COUNTRY_MODEL,
 } from './schemas/reference-data.schema';
@@ -88,6 +89,7 @@ describe('BudgetSummaryService (ITN-14, ITN-18, ITN-09)', () => {
         { provide: `${TransportCost.name}Model`, useValue: transportModel },
         { provide: `${User.name}Model`, useValue: userModel },
         { provide: `${ITINERARY_COUNTRY_MODEL}Model`, useValue: countryModel },
+        { provide: `${ITINERARY_AIRPORT_MODEL}Model`, useValue: {} },
         { provide: `${ITINERARY_CITY_MODEL}Model`, useValue: {} },
       ],
     }).compile();

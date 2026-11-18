@@ -25,6 +25,8 @@ import { ItinerariesService } from './itineraries.service';
 import { ItineraryCascadeService } from './itinerary-cascade.service';
 import { ItineraryDaysController } from './itinerary-days.controller';
 import { ItineraryDaysService } from './itinerary-days.service';
+import { ItineraryFlightsController } from './itinerary-flights.controller';
+import { ItineraryFlightsService } from './itinerary-flights.service';
 import { PublicItinerariesController } from './public-itineraries.controller';
 import { PublicItinerariesService } from './public-itineraries.service';
 import { ReferenceDataService } from './reference-data.service';
@@ -32,8 +34,10 @@ import { Activity, ActivitySchema } from './schemas/activity.schema';
 import { BudgetEntry, BudgetEntrySchema } from './schemas/budget-entry.schema';
 import { Itinerary, ItinerarySchema } from './schemas/itinerary.schema';
 import {
+  ITINERARY_AIRPORT_MODEL,
   ITINERARY_CITY_MODEL,
   ITINERARY_COUNTRY_MODEL,
+  RefAirportSchema,
   RefCitySchema,
   RefCountrySchema,
 } from './schemas/reference-data.schema';
@@ -69,6 +73,7 @@ import { TransportCostsService } from './transport-costs.service';
       { name: ExchangeRate.name, schema: ExchangeRateSchema },
       { name: ITINERARY_COUNTRY_MODEL, schema: RefCountrySchema },
       { name: ITINERARY_CITY_MODEL, schema: RefCitySchema },
+      { name: ITINERARY_AIRPORT_MODEL, schema: RefAirportSchema },
     ]),
   ],
   controllers: [
@@ -81,6 +86,9 @@ import { TransportCostsService } from './transport-costs.service';
     BudgetEntriesController,
     TransportCostsController,
     BudgetSummaryController,
+    // ITN-26. FLIGHT_SEARCH_PORT is NOT provided here: the flight search
+    // module provides it; until then the route answers 503.
+    ItineraryFlightsController,
   ],
   providers: [
     ItinerariesService,
@@ -90,6 +98,7 @@ import { TransportCostsService } from './transport-costs.service';
     BudgetEntriesService,
     TransportCostsService,
     ReferenceDataService,
+    ItineraryFlightsService,
     PublicItinerariesService,
     BudgetSummaryService,
     ExchangeRatesService,

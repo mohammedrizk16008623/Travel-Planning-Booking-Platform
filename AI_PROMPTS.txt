@@ -692,3 +692,27 @@ validation, pagination, and safe account fields.
 Fixed an existing syntax error in auth.service.spec.ts.
 Verified the full Jest suite, NestJS build, and ESLint.
 ================================================
+
+================================================
+Date: 2026-11-18
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-26
+
+Prompt:
+Implement ITN-26 (flights from a chosen origin airport to the city of the
+itinerary's first day) in the itineraries module only, mirroring ITN-25. The
+flight search (FLT-11/FLT-12) does not exist yet, so do not implement or stub
+it: declare what itineraries needs through a port (interface plus injection
+token), validate everything on the itinerary side, and answer 503 until the
+flight search module provides the port.
+
+How the output was used:
+Added the FLIGHT_SEARCH_PORT interface, a read-only airports view with
+airportsInCity/findAirport, the query DTO and GET /api/itineraries/:id/flights.
+The service checks ownership, days, destination airports, the origin airport
+and the dates (defaults: start date and last day's date; one-way sends no
+return date), then calls the port once and passes its result through, or
+answers 503 if no flight search is provided yet. Added HTTP tests for both
+cases and confirmed the key checks fail when removed.
+================================================
