@@ -21,7 +21,9 @@ import {
 import { mockQuery } from '../itineraries/testing/mock-query';
 import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
 import { BlogAuthGuard, RegisteredUserGuard } from './auth/blog-auth.guard';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AuthorsService } from './authors.service';
+import { BlogNotificationsService } from './blog-notifications.service';
 import {
   AuthorsController,
   CommentsController,
@@ -218,6 +220,10 @@ describe('Blog (controllers + validation + real services)', () => {
     countDocuments: jest.fn(),
   };
   const connection = fakeConnection();
+  /** The shared inbox; the blog's calls to it are checked below. */
+  const notificationsService = {
+    notify: jest.fn((): Promise<void> => Promise.resolve()),
+  };
 
   /**
    * The access_token cookie POST /api/auth/login sets (ACC-04, ACC-06): an
@@ -267,6 +273,8 @@ describe('Blog (controllers + validation + real services)', () => {
         PostImagesService,
         AuthorsService,
         PostAccessService,
+        BlogNotificationsService,
+        { provide: NotificationsService, useValue: notificationsService },
         BlogAuthGuard,
         RegisteredUserGuard,
         {
@@ -784,7 +792,7 @@ describe('Blog (controllers + validation + real services)', () => {
       const postId = new Types.ObjectId();
       const commentId = new Types.ObjectId();
       commentModel.findOneAndUpdate.mockReturnValue(
-        mockQuery({ _id: commentId, postId }),
+        mockQuery({ _id: commentId, postId, authorId: OTHER_ID }),
       );
       postModel.updateOne.mockReturnValue(mockQuery({ matchedCount: 1 }));
 
@@ -1122,6 +1130,186 @@ describe('Blog (controllers + validation + real services)', () => {
    * was logged out, replaced by a newer login or expired must be refused
    * here too, even though its access token is still correctly signed.
    */
+  describe('In-app notifications (section 6.7)', () => {
+    function stubComment(post: ReturnType<typeof storedPost>) {
+      postModel.findById.mockReturnValue(mockQuery(post));
+      postModel.updateOne.mockReturnValue(mockQuery({ matchedCount: 1 }));
+      commentModel.create.mockImplementation(
+        ([doc]: [Record<string, unknown>]) => [
+          {
+            toObject: () => ({
+              _id: new Types.ObjectId(),
+              isHidden: false,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+              ...doc,
+            }),
+          },
+        ],
+      );
+    }
+
+    function stubLike(post: ReturnType<typeof storedPost>) {
+      postModel.findById.mockReturnValue(mockQuery(post));
+      likeModel.create.mockResolvedValue([{}]);
+      postModel.findOneAndUpdate.mockReturnValue(mockQuery({ likeCount: 1 }));
+    }
+
+    it("a comment notifies the post's author (BLG-05)", async () => {
+      const post = storedPost();
+      stubComment(post);
+
+      const response = await request(app.getHttpServer())
+        .post(`/api/posts/${post._id.toString()}/comments`)
+        .set('Cookie', await cookieFor(OTHER_ID))
+        .send({ body: 'Great tips' })
+        .expect(201);
+
+      expect(notificationsService.notify).toHaveBeenCalledTimes(1);
+      expect(notificationsService.notify).toHaveBeenCalledWith(
+        AUTHOR_ID.toString(),
+        {
+          type: 'blog_comment',
+          title: 'New comment on your post',
+          message: 'Mona commented on "Cairo food guide".',
+          data: {
+            postId: post._id.toString(),
+            commentId: (response.body as { id: string }).id,
+            actorId: OTHER_ID.toString(),
+          },
+        },
+        undefined,
+      );
+    });
+
+    it('commenting on my own post notifies nobody', async () => {
+      const post = storedPost();
+      stubComment(post);
+
+      await request(app.getHttpServer())
+        .post(`/api/posts/${post._id.toString()}/comments`)
+        .set('Cookie', await cookieFor(AUTHOR_ID))
+        .send({ body: 'Thanks for reading' })
+        .expect(201);
+      expect(notificationsService.notify).not.toHaveBeenCalled();
+    });
+
+    it('a failing notification never fails the comment itself', async () => {
+      const post = storedPost();
+      stubComment(post);
+      notificationsService.notify.mockRejectedValueOnce(
+        new Error('database down'),
+      );
+
+      await request(app.getHttpServer())
+        .post(`/api/posts/${post._id.toString()}/comments`)
+        .set('Cookie', await cookieFor(OTHER_ID))
+        .send({ body: 'Still saved' })
+        .expect(201);
+    });
+
+    it('shortens a long post title in the message', async () => {
+      const post = storedPost({ title: 'T'.repeat(150) });
+      stubComment(post);
+
+      await request(app.getHttpServer())
+        .post(`/api/posts/${post._id.toString()}/comments`)
+        .set('Cookie', await cookieFor(OTHER_ID))
+        .send({ body: 'Nice' })
+        .expect(201);
+      const [, notification] = notificationsService.notify.mock
+        .calls[0] as unknown as [string, { message: string }];
+      expect(notification.message).toBe(
+        `Mona commented on "${'T'.repeat(79)}…".`,
+      );
+    });
+
+    it("a like notifies the post's author, once per person (BLG-06)", async () => {
+      const post = storedPost();
+      stubLike(post);
+
+      await request(app.getHttpServer())
+        .post(`/api/posts/${post._id.toString()}/like`)
+        .set('Cookie', await cookieFor(OTHER_ID))
+        .expect(201);
+
+      expect(notificationsService.notify).toHaveBeenCalledWith(
+        AUTHOR_ID.toString(),
+        {
+          type: 'blog_like',
+          title: 'New like on your post',
+          message: 'Mona liked "Cairo food guide".',
+          data: { postId: post._id.toString(), actorId: OTHER_ID.toString() },
+        },
+        // Liking, unliking and liking again gives one notification.
+        {
+          dedupeKey: `blog_like:${post._id.toString()}:${OTHER_ID.toString()}`,
+        },
+      );
+    });
+
+    it('liking my own post notifies nobody', async () => {
+      const post = storedPost();
+      stubLike(post);
+
+      await request(app.getHttpServer())
+        .post(`/api/posts/${post._id.toString()}/like`)
+        .set('Cookie', await cookieFor(AUTHOR_ID))
+        .expect(201);
+      expect(notificationsService.notify).not.toHaveBeenCalled();
+    });
+
+    it('a rejected second like (409) sends no notification', async () => {
+      const post = storedPost();
+      postModel.findById.mockReturnValue(mockQuery(post));
+      likeModel.create.mockRejectedValue(
+        Object.assign(new Error('E11000 duplicate key'), { code: 11000 }),
+      );
+
+      await request(app.getHttpServer())
+        .post(`/api/posts/${post._id.toString()}/like`)
+        .set('Cookie', await cookieFor(OTHER_ID))
+        .expect(409);
+      expect(notificationsService.notify).not.toHaveBeenCalled();
+    });
+
+    it('hiding and unhiding a comment notify its author (GEN-10)', async () => {
+      const comments = app.get(CommentsService);
+      const postId = new Types.ObjectId();
+      const commentId = new Types.ObjectId();
+      commentModel.findOneAndUpdate.mockReturnValue(
+        mockQuery({ _id: commentId, postId, authorId: OTHER_ID }),
+      );
+      postModel.updateOne.mockReturnValue(mockQuery({ matchedCount: 1 }));
+
+      await comments.setHidden(commentId.toString(), true);
+      expect(notificationsService.notify).toHaveBeenLastCalledWith(
+        OTHER_ID.toString(),
+        expect.objectContaining({
+          type: 'blog_comment_hidden',
+          data: { postId: postId.toString(), commentId: commentId.toString() },
+        }),
+        undefined,
+      );
+
+      await comments.setHidden(commentId.toString(), false);
+      expect(notificationsService.notify).toHaveBeenLastCalledWith(
+        OTHER_ID.toString(),
+        expect.objectContaining({ type: 'blog_comment_unhidden' }),
+        undefined,
+      );
+    });
+
+    it('setting the same hidden value again notifies nobody', async () => {
+      const comments = app.get(CommentsService);
+      commentModel.findOneAndUpdate.mockReturnValue(mockQuery(null));
+      commentModel.exists.mockReturnValue(mockQuery({ _id: 'x' }));
+
+      await comments.setHidden(new Types.ObjectId().toString(), true);
+      expect(notificationsService.notify).not.toHaveBeenCalled();
+    });
+  });
+
   describe('Login sessions on blog routes (ACC-06)', () => {
     /** A request that needs login: 400 means the guard let it through. */
     const createPost = (cookie: string) =>
