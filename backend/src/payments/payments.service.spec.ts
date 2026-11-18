@@ -33,11 +33,12 @@ describe('PaymentsService', () => {
     },
   };
 
-  const mockBookingProvider = {
-    getPayableBooking: jest.fn(),
-    confirmPaidBooking: jest.fn(),
-    expireBookingHold: jest.fn(),
-  };
+const mockBookingProvider = {
+  getBookingForUser: jest.fn(),
+  getPayableBooking: jest.fn(),
+  confirmPaidBooking: jest.fn(),
+  expireBookingHold: jest.fn(),
+};
 
   const mockPaymentModel = {
     findById: jest.fn(),
@@ -1450,6 +1451,7 @@ describe('PaymentsService', () => {
     mockPaymentModel.create.mockReset();
     mockStripeClient.client.paymentIntents.create.mockReset();
     mockBookingProvider.getPayableBooking.mockReset();
+    mockBookingProvider.getBookingForUser.mockReset();
     mockPaymentModel.findOneAndUpdate.mockReset();
     mockPaymentModel.updateOne.mockReset();
     mockWebhookEventModel.findOne.mockReset();
@@ -1507,6 +1509,117 @@ describe('PaymentsService', () => {
     expect(exec).toHaveBeenCalledTimes(1);
     expect(result).toBeNull();
   });
+
+
+describe('getPaymentForUser - historical payment access', () => {
+  const paymentId = '507f1f77bcf86cd799439011';
+  const bookingId = '507f1f77bcf86cd799439012';
+  const userId = 'user-123';
+
+  const payment = {
+    id: paymentId,
+    bookingType: BookingType.FLIGHT,
+    bookingId,
+    amountMinor: 15000,
+    currency: 'USD',
+    status: PaymentStatus.SUCCEEDED,
+    bookingConfirmationStatus: BookingConfirmationStatus.CONFIRMED,
+  };
+
+  beforeEach(() => {
+    mockPaymentModel.findById.mockReturnValue({
+      exec: jest.fn().mockResolvedValue(payment),
+    });
+  });
+
+  it.each(['Confirmed', 'Expired', 'Canceled'])(
+    'allows the owner to retrieve a payment for a %s booking',
+    async (status) => {
+      mockBookingProvider.getBookingForUser.mockResolvedValue({
+        bookingId,
+        userId,
+        status,
+      });
+
+      const result = await service.getPaymentForUser(
+        paymentId,
+        userId,
+      );
+
+      expect(result).toMatchObject({
+        paymentId,
+        bookingId,
+        status: PaymentStatus.SUCCEEDED,
+      });
+
+      expect(
+        mockBookingProvider.getBookingForUser,
+      ).toHaveBeenCalledWith(
+        BookingType.FLIGHT,
+        bookingId,
+        userId,
+      );
+
+      expect(
+        mockBookingProvider.getPayableBooking,
+      ).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects access when the booking belongs to another user', async () => {
+    mockBookingProvider.getBookingForUser.mockResolvedValue({
+      bookingId,
+      userId: 'another-user',
+    });
+
+    await expect(
+      service.getPaymentForUser(paymentId, userId),
+    ).rejects.toThrow(NotFoundException);
+  });
+
+  it('rejects access when the booking does not exist', async () => {
+    mockBookingProvider.getBookingForUser.mockResolvedValue(null);
+
+    await expect(
+      service.getPaymentForUser(paymentId, userId),
+    ).rejects.toThrow(NotFoundException);
+  });
+
+  it('rejects access when the payment does not exist', async () => {
+    mockPaymentModel.findById.mockReturnValue({
+      exec: jest.fn().mockResolvedValue(null),
+    });
+
+    await expect(
+      service.getPaymentForUser(paymentId, userId),
+    ).rejects.toThrow(NotFoundException);
+
+    expect(
+      mockBookingProvider.getBookingForUser,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('rejects an invalid payment ID', async () => {
+    await expect(
+      service.getPaymentForUser('invalid-payment-id', userId),
+    ).rejects.toThrow(NotFoundException);
+
+    expect(mockPaymentModel.findById).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the booking provider is unavailable', async () => {
+    mockBookingProvider.getBookingForUser.mockRejectedValue(
+      new ServiceUnavailableException(
+        'Booking payment integration is not configured',
+      ),
+    );
+
+    await expect(
+      service.getPaymentForUser(paymentId, userId),
+    ).rejects.toThrow(ServiceUnavailableException);
+  });
+});
+
 
   describe('validateBookingForPayment', () => {
     const booking = {

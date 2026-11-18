@@ -4,6 +4,16 @@ import { PayableBooking } from './payment-eligibility';
 
 @Injectable()
 export class BookingPaymentAdapter implements BookingPaymentProvider {
+  getBookingForUser(): Promise<{
+  bookingId: string;
+  userId: string;
+} | null> {
+  return Promise.reject(
+    new ServiceUnavailableException(
+      'Booking payment integration is not configured',
+    ),
+  );
+}
   getPayableBooking(): Promise<PayableBooking | null> {
     return Promise.reject(
       new ServiceUnavailableException(

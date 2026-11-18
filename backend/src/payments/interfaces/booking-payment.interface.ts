@@ -17,6 +17,12 @@ export interface BookingPaymentProvider {
     bookingType: 'flight' | 'hotel',
     bookingId: string,
   ): Promise<void>;
+
+  getBookingForUser(
+  bookingType: 'flight' | 'hotel',
+  bookingId: string,
+  userId: string,
+  ): Promise<{ bookingId: string; userId: string } | null>;
 }
 
 export const BOOKING_PAYMENT_PROVIDER = Symbol('BOOKING_PAYMENT_PROVIDER');

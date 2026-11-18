@@ -65,7 +65,8 @@ export class PaymentsService {
       throw new NotFoundException('Payment not found');
     }
 
-    const booking = await this.bookingProvider.getPayableBooking(
+
+    const booking = await this.bookingProvider.getBookingForUser(
       payment.bookingType,
       payment.bookingId,
       userId,
@@ -74,6 +75,7 @@ export class PaymentsService {
     if (!booking || booking.userId !== userId) {
       throw new NotFoundException('Payment not found');
     }
+
 
     return {
       paymentId: payment.id,
@@ -106,6 +108,8 @@ export class PaymentsService {
     }
 
     // Verify ownership and booking eligibility using trusted data.
+
+    // Verify ownership and booking eligibility using trusted data.
     const booking = await this.bookingProvider.getPayableBooking(
       payment.bookingType,
       payment.bookingId,
@@ -117,6 +121,7 @@ export class PaymentsService {
     }
 
     assertPaymentEligible(booking, userId);
+
 
     // Do not retry when the amount or currency has changed.
     if (
