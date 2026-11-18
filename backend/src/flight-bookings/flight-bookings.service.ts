@@ -82,6 +82,17 @@ function occupyingSeats(now: Date) {
   };
 }
 
+/**
+ * FLT-27: Confirmed bookings whose pending flight change still holds seats
+ * on the new flight (until the fare difference is paid or the hold ends).
+ */
+function pendingChangeHolding(now: Date) {
+  return {
+    status: FlightBookingStatus.CONFIRMED,
+    'pendingChange.expiresAt': { $gt: now },
+  };
+}
+
 const TYPE_LABEL: Record<PassengerType, string> = {
   [PassengerType.ADULT]: 'adults',
   [PassengerType.CHILD]: 'children',
@@ -142,6 +153,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       status: FlightBookingStatus.PENDING_PAYMENT,
       holdExpiresAt: { $lte: new Date() },
     };
+    await this.dropExpiredChangeHolds();
     const expiring = await this.bookingModel
       .find(stale)
       .select('segments.flightId segments.cabinClass')
@@ -155,6 +167,34 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       await this.refreshSeatCounters(expiring.flatMap(cabinKeys));
     }
     return result.modifiedCount;
+  }
+
+  /**
+   * FLT-27: a flight change whose fare difference was not paid in time is
+   * dropped (the booking keeps its old flight) and the seats it held on the
+   * new flight go back to that flight's counters.
+   */
+  private async dropExpiredChangeHolds(): Promise<void> {
+    const stale = {
+      pendingChange: { $ne: null },
+      'pendingChange.expiresAt': { $lte: new Date() },
+    };
+    const expired = await this.bookingModel
+      .find(stale)
+      .select('pendingChange.segment.flightId pendingChange.segment.cabinClass')
+      .lean()
+      .exec();
+    if (expired.length === 0) return;
+    await this.bookingModel.updateMany(stale, {
+      $set: { pendingChange: null },
+    });
+    await this.refreshSeatCounters(
+      expired.flatMap((b) =>
+        b.pendingChange
+          ? cabinKeys({ segments: [b.pendingChange.segment] })
+          : [],
+      ),
+    );
   }
 
   /** Confirmed -> Completed once the last flight has landed. */
@@ -174,25 +214,47 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
   // ==========================================================================
 
   /**
-   * Seats taken in one cabin of one flight: Confirmed bookings plus
-   * unexpired holds (infants take no seat). Flight search (FLT-11) should
-   * show `capacity - seatsTaken` as the seats left.
+   * Seats taken in one cabin of one flight: Confirmed bookings, unexpired
+   * holds and unexpired flight-change holds (FLT-27); infants take no seat.
+   * Flight search (FLT-11) should show `capacity - seatsTaken` as the seats
+   * left. `excludeBookingId` leaves one booking out (a booking changing its
+   * own flight).
    */
   async seatsTaken(
     flightId: string,
     cabinClass: CabinClass,
     session?: ClientSession,
+    excludeBookingId?: Types.ObjectId,
   ): Promise<number> {
     const id = toObjectId(flightId, 'flight id');
-    const query = this.bookingModel
+    const now = new Date();
+    const notExcluded = excludeBookingId
+      ? { _id: { $ne: excludeBookingId } }
+      : {};
+    const booked = this.bookingModel
       .find({
         flightIds: id,
         segments: { $elemMatch: { flightId: id, cabinClass } },
-        ...occupyingSeats(new Date()),
+        ...occupyingSeats(now),
+        ...notExcluded,
       })
       .select('seats');
-    if (session) query.session(session);
-    const rows = await query.lean().exec();
+    const changing = this.bookingModel
+      .find({
+        ...pendingChangeHolding(now),
+        'pendingChange.segment.flightId': id,
+        'pendingChange.segment.cabinClass': cabinClass,
+        ...notExcluded,
+      })
+      .select('seats');
+    if (session) {
+      booked.session(session);
+      changing.session(session);
+    }
+    const rows = [
+      ...(await booked.lean().exec()),
+      ...(await changing.lean().exec()),
+    ];
     return rows.reduce((sum, row) => sum + row.seats, 0);
   }
 
@@ -211,15 +273,33 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       .lean()
       .exec();
 
+    const changing = await this.bookingModel
+      .find({
+        ...pendingChangeHolding(new Date()),
+        'pendingChange.segment.flightId': { $in: ids },
+      })
+      .select(
+        'seats pendingChange.segment.flightId pendingChange.segment.cabinClass',
+      )
+      .lean()
+      .exec();
+
     const result: Record<string, Partial<Record<CabinClass, number>>> = {};
     for (const id of wanted) result[id] = {};
+    const add = (
+      segment: { flightId: Types.ObjectId; cabinClass: CabinClass },
+      seats: number,
+    ) => {
+      const id = segment.flightId.toString();
+      if (!wanted.has(id)) return;
+      result[id][segment.cabinClass] =
+        (result[id][segment.cabinClass] ?? 0) + seats;
+    };
     for (const row of rows) {
-      for (const segment of row.segments) {
-        const id = segment.flightId.toString();
-        if (!wanted.has(id)) continue;
-        result[id][segment.cabinClass] =
-          (result[id][segment.cabinClass] ?? 0) + row.seats;
-      }
+      for (const segment of row.segments) add(segment, row.seats);
+    }
+    for (const row of changing) {
+      if (row.pendingChange) add(row.pendingChange.segment, row.seats);
     }
     return result;
   }
@@ -556,7 +636,8 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Seats one cabin really uses, counted from the bookings: booked =
-   * Confirmed or Completed, held = unexpired holds. Infants take no seat.
+   * Confirmed or Completed, held = unexpired holds and unexpired flight-change
+   * holds on this cabin (FLT-27). Infants take no seat.
    */
   async seatCounts(
     flightId: string,
@@ -569,22 +650,29 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       segments: { $elemMatch: { flightId: id, cabinClass } },
     };
     const sum = async (filter: object) => {
-      const query = this.bookingModel
-        .find({ ...onCabin, ...filter })
-        .select('seats');
+      const query = this.bookingModel.find(filter).select('seats');
       if (session) query.session(session);
       const rows = await query.lean().exec();
       return rows.reduce((total, row) => total + row.seats, 0);
     };
+    const now = new Date();
     const bookedSeats = await sum({
+      ...onCabin,
       status: {
         $in: [FlightBookingStatus.CONFIRMED, FlightBookingStatus.COMPLETED],
       },
     });
-    const heldSeats = await sum({
-      status: FlightBookingStatus.PENDING_PAYMENT,
-      holdExpiresAt: { $gt: new Date() },
-    });
+    const heldSeats =
+      (await sum({
+        ...onCabin,
+        status: FlightBookingStatus.PENDING_PAYMENT,
+        holdExpiresAt: { $gt: now },
+      })) +
+      (await sum({
+        ...pendingChangeHolding(now),
+        'pendingChange.segment.flightId': id,
+        'pendingChange.segment.cabinClass': cabinClass,
+      }));
     return { bookedSeats, heldSeats };
   }
 
@@ -638,7 +726,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
   /**
    * Runs `work` in a transaction that first locks the given flight cabins
    * ("<flightId>:<cabinClass>", locked in sorted order), exactly like a
-   * FLT-22 hold.
+   * FLT-22 hold. Used by flight changes (FLT-27).
    */
   async withCabinLocks<T>(
     keys: string[],
@@ -658,7 +746,8 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  private requireCatalog(): FlightCatalogPort {
+  /** 503 until the flights module provides the catalog. */
+  requireCatalog(): FlightCatalogPort {
     if (!this.catalog) {
       throw new ServiceUnavailableException(
         'Flight data is not available yet (the flights module is not connected).',
@@ -681,7 +770,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Copies what the booking needs from the flight and checks the cabin. */
-  private snapshotSegment(
+  snapshotSegment(
     flight: FlightForBooking,
     cabinClass: CabinClass,
     now: Date,
@@ -730,7 +819,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** A round trip goes back the same way, after the outbound flight lands. */
-  private assertRoute(segments: BookedSegment[]) {
+  assertRoute(segments: BookedSegment[]) {
     if (segments.length < 2) return;
     const [outbound, inbound] = segments;
     if (

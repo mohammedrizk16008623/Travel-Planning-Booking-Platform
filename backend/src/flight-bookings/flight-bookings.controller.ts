@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   Param,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -27,12 +28,14 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { ParseObjectIdPipe } from '../itineraries/common/parse-object-id.pipe';
 import { UserRole } from '../users/schemas/user.schema';
+import { ChangeFlightDto } from './dto/change-flight.dto';
 import { CreateFlightHoldDto } from './dto/create-flight-hold.dto';
 import { ListFlightBookingsQueryDto } from './dto/list-flight-bookings-query.dto';
 import { SubmitFlightBookingDto } from './dto/submit-flight-booking.dto';
 import { CurrentUserId } from './current-user-id.decorator';
 import { HOLD_MINUTES } from './flight-bookings.constants';
 import { FlightBookingsService } from './flight-bookings.service';
+import { FlightChangeService } from './flight-change.service';
 import { MyFlightBookingsService } from './my-flight-bookings.service';
 
 /*
@@ -52,6 +55,7 @@ export class FlightBookingsController {
   constructor(
     private readonly bookings: FlightBookingsService,
     private readonly myBookings: MyFlightBookingsService,
+    private readonly flightChanges: FlightChangeService,
   ) {}
 
   @Post('hold')
@@ -172,5 +176,37 @@ export class FlightBookingsController {
     @Param('id', ParseObjectIdPipe) id: string,
   ) {
     return this.myBookings.cancel(userId, id);
+  }
+
+  @Patch(':id/change-flight')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Change a flight of a Confirmed booking (FLT-27)',
+    description: `Moves the outbound or return flight to another flight of the same airline between the same airports (any cabin; defaults to the current one), for the same passengers and extra bags. Price difference = new fares and bags minus what was paid for the old flight; there is no change fee. Cheaper or equal: applied at once and the difference is refunded (result "changed"). Dearer: the new seats are held for ${HOLD_MINUTES} minutes and the change is applied when the payments module confirms the difference (result "awaiting_payment"); the booking keeps its current flight until then. Booking reference and ticket numbers stay the same; the user is notified.`,
+  })
+  @ApiOkResponse({
+    description:
+      '{ result: "changed" | "awaiting_payment", amountDue, refundAmount, currency, expiresAt, booking }',
+  })
+  @ApiBadRequestResponse({
+    description:
+      'Not Confirmed, no such leg, departs too soon, different airline / airports / currency, same flight, or a passenger no longer fits (age type, passport, bag limit)',
+  })
+  @ApiNotFoundResponse({
+    description: 'No such booking of mine, or no such flight',
+  })
+  @ApiConflictResponse({
+    description:
+      'Not enough seats on the new flight, flight not bookable, or the booking changed meanwhile',
+  })
+  @ApiServiceUnavailableResponse({
+    description: 'The flights module is not connected yet',
+  })
+  changeFlight(
+    @CurrentUserId() userId: string,
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body() dto: ChangeFlightDto,
+  ) {
+    return this.flightChanges.changeFlight(userId, id, dto);
   }
 }

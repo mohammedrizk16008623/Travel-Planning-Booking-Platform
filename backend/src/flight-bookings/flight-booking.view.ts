@@ -5,6 +5,7 @@ import { localTime } from './flight-booking.rules';
 import type {
   BookedSegment,
   FlightBooking,
+  FlightChangeRecord,
   Passenger,
 } from './schemas/flight-booking.schema';
 
@@ -78,10 +79,60 @@ function passengerView(passenger: Passenger) {
 
 /** What the user still has to do with this booking. */
 function nextStep(booking: StoredBooking): string | null {
+  if (activeChange(booking)) {
+    return 'Pay the fare difference before the flight change expires';
+  }
   if (booking.status !== FlightBookingStatus.PENDING_PAYMENT) return null;
   return booking.detailsSubmittedAt
     ? 'Pay before the hold expires'
     : 'Submit passenger details with POST /api/flight-bookings';
+}
+
+/** FLT-27: a flight change still waiting for its fare difference. */
+function activeChange(booking: StoredBooking) {
+  const pending = booking.pendingChange;
+  return booking.status === FlightBookingStatus.CONFIRMED &&
+    pending &&
+    pending.expiresAt > new Date()
+    ? pending
+    : null;
+}
+
+function pendingChangeView(booking: StoredBooking) {
+  const pending = activeChange(booking);
+  if (!pending) return null;
+  return {
+    leg: pending.segmentIndex === 1 ? 'return' : 'outbound',
+    replaces: booking.segments[pending.segmentIndex].flightNumber,
+    newFlight: segmentView(pending.segment),
+    newPrice: {
+      fareTotal: pending.segment.fareTotal,
+      baggageTotal: pending.segment.baggageTotal,
+    },
+    amountDue: pending.amountDue,
+    currency: booking.currency,
+    expiresAt: pending.expiresAt,
+  };
+}
+
+/** FLT-27: the flight changes applied to the booking, oldest first. */
+function changeView(change: FlightChangeRecord) {
+  const flight = (info: FlightChangeRecord['from']) => ({
+    flightId: info.flightId.toString(),
+    flightNumber: info.flightNumber,
+    cabinClass: info.cabinClass,
+    departureTime: info.departureTime,
+    total: info.total,
+  });
+  return {
+    changedAt: change.changedAt,
+    leg: change.segmentIndex === 1 ? 'return' : 'outbound',
+    from: flight(change.from),
+    to: flight(change.to),
+    priceDifference: change.priceDifference,
+    refundAmount: change.refundAmount,
+    refundStatus: change.refundStatus,
+  };
 }
 
 /** One row of "my bookings" (FLT-25). */
@@ -131,6 +182,8 @@ export function detailView(booking: StoredBooking) {
     detailsSubmittedAt: booking.detailsSubmittedAt,
     policiesAcceptedAt: booking.policiesAcceptedAt,
     nextStep: nextStep(booking),
+    pendingChange: pendingChangeView(booking),
+    changes: (booking.changes ?? []).map(changeView),
     confirmedAt: booking.confirmedAt ?? null,
     cancellation:
       booking.status === FlightBookingStatus.CANCELLED

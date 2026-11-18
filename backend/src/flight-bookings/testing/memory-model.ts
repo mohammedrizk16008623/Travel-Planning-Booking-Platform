@@ -144,7 +144,15 @@ interface QueryOptions {
 function applySet(doc: Doc, update: Record<string, unknown>) {
   const set = (update.$set ?? update) as Record<string, unknown>;
   for (const [key, value] of Object.entries(set)) {
-    doc[key] = clone(value);
+    // Dotted paths ("changes.0.refundStatus") set inside nested values.
+    const path = key.split('.');
+    const last = path.pop()!;
+    let target: Record<string, unknown> = doc;
+    for (const part of path) {
+      if (!target[part] || typeof target[part] !== 'object') target[part] = {};
+      target = target[part] as Record<string, unknown>;
+    }
+    target[last] = clone(value);
   }
 }
 
