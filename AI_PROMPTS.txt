@@ -769,4 +769,24 @@ and the dates (defaults: start date and last day's date; one-way sends no
 return date), then calls the port once and passes its result through, or
 answers 503 if no flight search is provided yet. Added HTTP tests for both
 cases and confirmed the key checks fail when removed.
+
+================================================
+Date: 2026-11-18
+Student: Sam
+Tool: ChatGPT
+Related Requirement: Shared Authentication and Authorization Guards
+
+Prompt:
+Help implement reusable NestJS authentication and
+role-based authorization guards for the backend,
+using existing JWT cookie authentication.
+
+How the output was used:
+- Created JwtAuthGuard to validate access tokens.
+- Created RolesGuard for role-based authorization.
+- Created the @Roles() decorator.
+- Registered guards in AuthModule.
+- Applied guards to AdminController.
+- Added unit tests for authentication and authorization.
+- Fixed TypeScript and ESLint issues.
 ================================================

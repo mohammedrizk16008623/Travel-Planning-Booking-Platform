@@ -1,4 +1,3 @@
-
 import {
   Controller,
   Get,
@@ -9,12 +8,19 @@ import {
   Post,
   Query,
   Req,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { AdminService } from './admin.service';
 import { UserRole, UserStatus } from '../users/schemas/user.schema';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
 
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN)
+@Controller('api/admin')
 @Controller('api/admin')
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
@@ -78,10 +84,7 @@ export class AdminController {
   @ApiOperation({
     summary: 'Suspend a registered account (ACC-15)',
   })
-  async suspendAccount(
-    @Param('id') userId: string,
-    @Req() request: Request,
-  ) {
+  async suspendAccount(@Param('id') userId: string, @Req() request: Request) {
     const cookies = request.cookies as Record<string, string> | undefined;
 
     return this.adminService.suspendAccount(
