@@ -24,6 +24,7 @@ import {
 } from './schemas/itinerary.schema';
 import { ReferenceDataService } from './reference-data.service';
 import {
+  ITINERARY_AIRPORT_MODEL,
   ITINERARY_CITY_MODEL,
   ITINERARY_COUNTRY_MODEL,
 } from './schemas/reference-data.schema';
@@ -133,6 +134,7 @@ describe('ActivitiesService', () => {
         // Real currency checks; only the database underneath is mocked.
         ReferenceDataService,
         { provide: `${ITINERARY_COUNTRY_MODEL}Model`, useValue: countryModel },
+        { provide: `${ITINERARY_AIRPORT_MODEL}Model`, useValue: {} },
         { provide: `${ITINERARY_CITY_MODEL}Model`, useValue: {} },
         { provide: getConnectionToken(), useValue: connection },
         { provide: ItinerariesService, useValue: itinerariesService },
