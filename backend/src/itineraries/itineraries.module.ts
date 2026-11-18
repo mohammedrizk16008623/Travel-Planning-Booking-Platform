@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
 
+import { HotelsModule } from '../hotels/hotels.module';
 import { UsersModule } from '../users/users.module';
 import { ActivitiesController } from './activities.controller';
 import { ActivitiesService } from './activities.service';
@@ -26,6 +27,10 @@ import { ItinerariesService } from './itineraries.service';
 import { ItineraryCascadeService } from './itinerary-cascade.service';
 import { ItineraryDaysController } from './itinerary-days.controller';
 import { ItineraryDaysService } from './itinerary-days.service';
+
+// ITN-25: Itinerary hotel search
+import { ItineraryHotelsController } from './itinerary-hotels.controller';
+import { ItineraryHotelsService } from './itinerary-hotels.service';
 
 // ITN-26: Itinerary flight integration
 import { ItineraryFlightsController } from './itinerary-flights.controller';
@@ -59,11 +64,13 @@ import { TransportCostsService } from './transport-costs.service';
 
 @Module({
   imports: [
-    // Read-only access to the User model (account status, author name,
-    // preferred currency).
+    // Read-only access to the User model.
     UsersModule,
 
-    // Same secret as the login endpoint, so its tokens can be verified here.
+    // ITN-25: Reuse existing hotel search from HotelsModule.
+    HotelsModule,
+
+    // Verify tokens using the same secret as the login endpoint.
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => {
@@ -88,7 +95,7 @@ import { TransportCostsService } from './transport-costs.service';
   ],
 
   controllers: [
-    // First, so 'public/...' paths are matched before the ':id' routes.
+    // Match public routes before parameterized itinerary routes.
     PublicItinerariesController,
     ItinerariesController,
     ItineraryDaysController,
@@ -98,9 +105,12 @@ import { TransportCostsService } from './transport-costs.service';
     TransportCostsController,
     BudgetSummaryController,
 
+    // ITN-25: Hotel search
+    ItineraryHotelsController,
+
     // ITN-26: Flight integration
     // FLIGHT_SEARCH_PORT is provided by the flight search module.
-    // Until then, the flight route answers 503.
+    // Until then, the route answers 503.
     ItineraryFlightsController,
 
     // ITN-28: PDF export
@@ -116,6 +126,9 @@ import { TransportCostsService } from './transport-costs.service';
     TransportCostsService,
     ReferenceDataService,
 
+    // ITN-25
+    ItineraryHotelsService,
+
     // ITN-26
     ItineraryFlightsService,
 
@@ -127,7 +140,7 @@ import { TransportCostsService } from './transport-costs.service';
     ExchangeRatesService,
     FxRatesClient,
 
-    // The real network call; tests provide a fake instead.
+    // Real network call; tests provide a fake instead.
     { provide: FETCH_FN, useValue: fetch },
 
     ItineraryCascadeService,

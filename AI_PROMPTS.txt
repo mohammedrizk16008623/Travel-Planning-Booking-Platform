@@ -696,6 +696,21 @@ Verified the full Jest suite, NestJS build, and ESLint.
 Date: 2026-11-17
 Student: Yassin Amr
 Tool: Claude (Claude Code)
+Related Requirement: ITN-25
+
+Prompt:
+Implement ITN-25 (hotels for a city group of my itinerary) now that the hotel
+search is in develop, reusing it instead of re-implementing hotel search.
+
+How the output was used:
+Added GET /api/itineraries/:id/hotels?dayId=&guests=&rooms=: it finds the city
+group containing the given day and calls the Hotels module's searchHotels with
+the group's city, check-in (first day) and check-out (day after the last day),
+plus the guests and rooms entered. Added HTTP tests, including that a later
+visit to the same city is searched with its own dates.
+Date: 2026-11-17
+Student: Yassin Amr
+Tool: Claude (Claude Code)
 Related Requirement: ITN-28
 
 Prompt:
