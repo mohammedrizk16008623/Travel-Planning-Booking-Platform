@@ -11,6 +11,7 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 
 export const ITINERARY_COUNTRY_MODEL = 'ItineraryRefCountry';
 export const ITINERARY_CITY_MODEL = 'ItineraryRefCity';
+export const ITINERARY_AIRPORT_MODEL = 'ItineraryRefAirport';
 
 @Schema({ collection: 'countries', versionKey: false })
 export class RefCountry {
@@ -29,3 +30,15 @@ export class RefCity {
 }
 
 export const RefCitySchema = SchemaFactory.createForClass(RefCity);
+
+/** ITN-26: seeded airports (Airports.csv), read-only. */
+@Schema({ collection: 'airports', versionKey: false })
+export class RefAirport {
+  @Prop() iata_code!: string;
+  @Prop() name!: string;
+  @Prop() city_id!: string;
+  @Prop() country_code!: string;
+  @Prop() time_zone!: string;
+}
+
+export const RefAirportSchema = SchemaFactory.createForClass(RefAirport);

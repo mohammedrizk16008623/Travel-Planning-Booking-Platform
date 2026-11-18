@@ -31,6 +31,7 @@ import {
   ItinerarySchema,
 } from './schemas/itinerary.schema';
 import {
+  ITINERARY_AIRPORT_MODEL,
   ITINERARY_CITY_MODEL,
   ITINERARY_COUNTRY_MODEL,
 } from './schemas/reference-data.schema';
@@ -133,6 +134,7 @@ describe('Activities (HTTP, real uploads)', () => {
         { provide: `${Activity.name}Model`, useValue: activityModel },
         { provide: `${Itinerary.name}Model`, useValue: itineraryModel },
         { provide: `${ITINERARY_COUNTRY_MODEL}Model`, useValue: countryModel },
+        { provide: `${ITINERARY_AIRPORT_MODEL}Model`, useValue: {} },
         { provide: `${ITINERARY_CITY_MODEL}Model`, useValue: {} },
         {
           provide: `${BudgetEntry.name}Model`,

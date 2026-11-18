@@ -506,5 +506,195 @@ describe('HotelsService', () => {
       expect(result.meta.totalItems).toBe(1);
       expect(result.meta.pageSize).toBe(10);
     });
+
+    describe('guest capacity uses only the requested number of rooms (HTL-11)', () => {
+      beforeEach(() => {
+        mockHotelFind.mockReturnValue({
+          lean: jest.fn().mockResolvedValue([
+            {
+              _id: new Types.ObjectId(mockHotelId),
+              name: 'Two Doubles Hotel',
+              isActive: true,
+            },
+          ]),
+        });
+        mockHotelFindById.mockReturnValue({
+          lean: jest.fn().mockResolvedValue({
+            _id: new Types.ObjectId(mockHotelId),
+            isActive: true,
+          }),
+        });
+        // Two free rooms that each hold 2 guests.
+        mockRoomFind.mockReturnValue({
+          sort: jest.fn().mockReturnValue({
+            lean: jest.fn().mockResolvedValue(
+              ['101', '102'].map((roomNumber) => ({
+                _id: new Types.ObjectId(),
+                roomNumber,
+                type: RoomType.DOUBLE,
+                beds: 1,
+                maxOccupancy: 2,
+                pricePerNight: 100,
+                isActive: true,
+              })),
+            ),
+          }),
+        });
+        // Every room has a covering BOOKABLE window and no BLOCKED range.
+        mockAvailabilityExists.mockImplementation(
+          (filter: { type: AvailabilityRangeType }) =>
+            Promise.resolve(
+              filter.type === AvailabilityRangeType.BOOKABLE
+                ? { _id: new Types.ObjectId() }
+                : null,
+            ),
+        );
+      });
+
+      it('should not match 1 room for 4 guests when no single room holds 4', async () => {
+        const result = await service.searchHotels({
+          cityId: 'cairo',
+          checkIn: '2027-08-01',
+          checkOut: '2027-08-05',
+          guests: 4,
+          rooms: 1,
+        });
+        expect(result.items).toHaveLength(0);
+      });
+
+      it('should match 2 rooms for 4 guests when the two rooms together hold 4', async () => {
+        const result = await service.searchHotels({
+          cityId: 'cairo',
+          checkIn: '2027-08-01',
+          checkOut: '2027-08-05',
+          guests: 4,
+          rooms: 2,
+        });
+        expect(result.items).toHaveLength(1);
+        expect(result.items[0].availableRoomCount).toBe(2);
+      });
+    });
+  });
+
+  describe('malformed ids are rejected with 400 instead of 500', () => {
+    beforeEach(() => {
+      mockHotelFindById.mockResolvedValue({
+        _id: new Types.ObjectId(mockHotelId),
+        moderatorId: new Types.ObjectId(mockModeratorId),
+      });
+    });
+
+    it('should reject a malformed roomId in updateRoom', async () => {
+      await expect(
+        service.updateRoom(mockHotelId, 'abc', { beds: 2 }, mockModeratorId),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockRoomFindOne).not.toHaveBeenCalled();
+    });
+
+    it('should reject a malformed roomId in deleteRoom', async () => {
+      await expect(
+        service.deleteRoom(mockHotelId, 'not-an-id', mockModeratorId),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should reject a malformed roomId in updateRoomAvailability', async () => {
+      await expect(
+        service.updateRoomAvailability(
+          mockHotelId,
+          '123',
+          {
+            type: AvailabilityRangeType.BLOCKED,
+            startDate: '2027-06-05',
+            endDate: '2027-06-10',
+          },
+          mockModeratorId,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should reject a malformed hotelId in getAvailableRoomsForHotel', async () => {
+      await expect(
+        service.getAvailableRoomsForHotel('abc', '2027-08-01', '2027-08-05'),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockHotelFindById).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("updating a BOOKABLE range keeps the room's other ranges (HTL-05)", () => {
+    const replacedRangeId = new Types.ObjectId();
+
+    beforeEach(() => {
+      mockHotelFindById.mockResolvedValue({
+        _id: new Types.ObjectId(mockHotelId),
+        moderatorId: new Types.ObjectId(mockModeratorId),
+      });
+      mockRoomFindOne.mockResolvedValue({
+        _id: new Types.ObjectId(mockRoomId),
+        hotelId: new Types.ObjectId(mockHotelId),
+        isActive: true,
+      });
+      // Only the June range overlaps the new dates; other ranges are not returned.
+      mockAvailabilityFind.mockReturnValue({
+        lean: jest.fn().mockResolvedValue([
+          {
+            _id: replacedRangeId,
+            type: AvailabilityRangeType.BOOKABLE,
+            startDate: new Date('2027-06-01T00:00:00.000Z'),
+            endDate: new Date('2027-06-30T00:00:00.000Z'),
+          },
+        ]),
+      });
+      mockAvailabilityCreate.mockImplementation((doc: unknown) =>
+        Promise.resolve(doc),
+      );
+    });
+
+    it('should delete only the overlapping range and create the new one', async () => {
+      await service.updateRoomAvailability(
+        mockHotelId,
+        mockRoomId,
+        {
+          type: AvailabilityRangeType.BOOKABLE,
+          startDate: '2027-06-01',
+          endDate: '2027-07-15',
+        },
+        mockModeratorId,
+      );
+
+      expect(mockAvailabilityDeleteMany).toHaveBeenCalledWith({
+        _id: { $in: [replacedRangeId] },
+      });
+      expect(mockAvailabilityCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: AvailabilityRangeType.BOOKABLE,
+          startDate: new Date('2027-06-01T00:00:00.000Z'),
+          endDate: new Date('2027-07-15T00:00:00.000Z'),
+        }),
+      );
+    });
+
+    it('should reject shrinking a range so a Confirmed reservation falls outside it', async () => {
+      mockBookingsCursor.toArray.mockResolvedValue([
+        {
+          status: 'Confirmed',
+          checkInDate: new Date('2027-06-20T00:00:00.000Z'),
+          checkOutDate: new Date('2027-06-25T00:00:00.000Z'),
+        },
+      ]);
+
+      await expect(
+        service.updateRoomAvailability(
+          mockHotelId,
+          mockRoomId,
+          {
+            type: AvailabilityRangeType.BOOKABLE,
+            startDate: '2027-06-01',
+            endDate: '2027-06-15',
+          },
+          mockModeratorId,
+        ),
+      ).rejects.toThrow(ConflictException);
+      expect(mockAvailabilityDeleteMany).not.toHaveBeenCalled();
+    });
   });
 });

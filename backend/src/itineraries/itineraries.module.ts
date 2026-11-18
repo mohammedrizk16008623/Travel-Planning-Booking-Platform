@@ -1,3 +1,4 @@
+
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
@@ -25,8 +26,15 @@ import { ItinerariesService } from './itineraries.service';
 import { ItineraryCascadeService } from './itinerary-cascade.service';
 import { ItineraryDaysController } from './itinerary-days.controller';
 import { ItineraryDaysService } from './itinerary-days.service';
+
+// ITN-26: Itinerary flight integration
+import { ItineraryFlightsController } from './itinerary-flights.controller';
+import { ItineraryFlightsService } from './itinerary-flights.service';
+
+// ITN-28: Export itinerary as PDF
 import { ItineraryPdfController } from './pdf/itinerary-pdf.controller';
 import { ItineraryPdfService } from './pdf/itinerary-pdf.service';
+
 import { PublicItinerariesController } from './public-itineraries.controller';
 import { PublicItinerariesService } from './public-itineraries.service';
 import { ReferenceDataService } from './reference-data.service';
@@ -34,8 +42,10 @@ import { Activity, ActivitySchema } from './schemas/activity.schema';
 import { BudgetEntry, BudgetEntrySchema } from './schemas/budget-entry.schema';
 import { Itinerary, ItinerarySchema } from './schemas/itinerary.schema';
 import {
+  ITINERARY_AIRPORT_MODEL,
   ITINERARY_CITY_MODEL,
   ITINERARY_COUNTRY_MODEL,
+  RefAirportSchema,
   RefCitySchema,
   RefCountrySchema,
 } from './schemas/reference-data.schema';
@@ -52,6 +62,7 @@ import { TransportCostsService } from './transport-costs.service';
     // Read-only access to the User model (account status, author name,
     // preferred currency).
     UsersModule,
+
     // Same secret as the login endpoint, so its tokens can be verified here.
     JwtModule.registerAsync({
       inject: [ConfigService],
@@ -63,6 +74,7 @@ import { TransportCostsService } from './transport-costs.service';
         return { secret };
       },
     }),
+
     MongooseModule.forFeature([
       { name: Itinerary.name, schema: ItinerarySchema },
       { name: Activity.name, schema: ActivitySchema },
@@ -71,8 +83,10 @@ import { TransportCostsService } from './transport-costs.service';
       { name: ExchangeRate.name, schema: ExchangeRateSchema },
       { name: ITINERARY_COUNTRY_MODEL, schema: RefCountrySchema },
       { name: ITINERARY_CITY_MODEL, schema: RefCitySchema },
+      { name: ITINERARY_AIRPORT_MODEL, schema: RefAirportSchema },
     ]),
   ],
+
   controllers: [
     // First, so 'public/...' paths are matched before the ':id' routes.
     PublicItinerariesController,
@@ -83,8 +97,16 @@ import { TransportCostsService } from './transport-costs.service';
     BudgetEntriesController,
     TransportCostsController,
     BudgetSummaryController,
+
+    // ITN-26: Flight integration
+    // FLIGHT_SEARCH_PORT is provided by the flight search module.
+    // Until then, the flight route answers 503.
+    ItineraryFlightsController,
+
+    // ITN-28: PDF export
     ItineraryPdfController,
   ],
+
   providers: [
     ItinerariesService,
     ItineraryDaysService,
@@ -93,13 +115,21 @@ import { TransportCostsService } from './transport-costs.service';
     BudgetEntriesService,
     TransportCostsService,
     ReferenceDataService,
+
+    // ITN-26
+    ItineraryFlightsService,
+
+    // ITN-28
     ItineraryPdfService,
+
     PublicItinerariesService,
     BudgetSummaryService,
     ExchangeRatesService,
     FxRatesClient,
+
     // The real network call; tests provide a fake instead.
     { provide: FETCH_FN, useValue: fetch },
+
     ItineraryCascadeService,
     ImageStorageService,
     ItineraryJwtAuthGuard,

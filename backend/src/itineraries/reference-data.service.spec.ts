@@ -5,6 +5,7 @@ import {
   ReferenceDataService,
 } from './reference-data.service';
 import {
+  ITINERARY_AIRPORT_MODEL,
   ITINERARY_CITY_MODEL,
   ITINERARY_COUNTRY_MODEL,
 } from './schemas/reference-data.schema';
@@ -42,6 +43,7 @@ describe('ReferenceDataService.findLocationsMatching (ITN-21)', () => {
       providers: [
         ReferenceDataService,
         { provide: `${ITINERARY_COUNTRY_MODEL}Model`, useValue: countryModel },
+        { provide: `${ITINERARY_AIRPORT_MODEL}Model`, useValue: {} },
         { provide: `${ITINERARY_CITY_MODEL}Model`, useValue: cityModel },
       ],
     }).compile();
@@ -59,5 +61,61 @@ describe('ReferenceDataService.findLocationsMatching (ITN-21)', () => {
     ];
     expect(countryFilter.$or[0].name.test('France')).toBe(true);
     expect(countryFilter.$or[1]).toEqual({ code: 'FR' });
+  });
+});
+
+describe('ReferenceDataService airport lookups (ITN-26)', () => {
+  let service: ReferenceDataService;
+  const airportModel = {
+    find: jest.fn(() =>
+      mockQuery([
+        {
+          iata_code: 'CAI',
+          name: 'Cairo International Airport',
+          city_id: 'cairo',
+        },
+      ]),
+    ),
+    findOne: jest.fn(() =>
+      mockQuery({
+        iata_code: 'LHR',
+        name: 'Heathrow Airport',
+        city_id: 'london',
+      }),
+    ),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        ReferenceDataService,
+        { provide: `${ITINERARY_COUNTRY_MODEL}Model`, useValue: {} },
+        { provide: `${ITINERARY_CITY_MODEL}Model`, useValue: {} },
+        { provide: `${ITINERARY_AIRPORT_MODEL}Model`, useValue: airportModel },
+      ],
+    }).compile();
+    service = moduleRef.get(ReferenceDataService);
+  });
+
+  it('airportsInCity returns the airports of that city', async () => {
+    await expect(service.airportsInCity('cairo')).resolves.toEqual([
+      { iata: 'CAI', name: 'Cairo International Airport', cityId: 'cairo' },
+    ]);
+    expect(airportModel.find).toHaveBeenCalledWith({ city_id: 'cairo' });
+  });
+
+  it('findAirport compares in upper case', async () => {
+    await expect(service.findAirport(' lhr ')).resolves.toEqual({
+      iata: 'LHR',
+      name: 'Heathrow Airport',
+      cityId: 'london',
+    });
+    expect(airportModel.findOne).toHaveBeenCalledWith({ iata_code: 'LHR' });
+  });
+
+  it('findAirport returns null for an unknown code', async () => {
+    airportModel.findOne.mockReturnValueOnce(mockQuery(null) as never);
+    await expect(service.findAirport('XYZ')).resolves.toBeNull();
   });
 });

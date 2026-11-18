@@ -19,7 +19,10 @@ import {
   ItinerarySchema,
   MAX_ITINERARY_DAYS,
 } from './schemas/itinerary.schema';
-import { ITINERARY_CITY_MODEL } from './schemas/reference-data.schema';
+import {
+  ITINERARY_AIRPORT_MODEL,
+  ITINERARY_CITY_MODEL,
+} from './schemas/reference-data.schema';
 import { FAKE_SESSION, fakeConnection } from './testing/fake-transaction';
 import { mockQuery } from './testing/mock-query';
 
@@ -95,6 +98,7 @@ describe('ItineraryDaysService', () => {
       providers: [
         ItineraryDaysService,
         { provide: ItinerariesService, useValue: itinerariesService },
+        { provide: `${ITINERARY_AIRPORT_MODEL}Model`, useValue: {} },
         { provide: `${ITINERARY_CITY_MODEL}Model`, useValue: cityModel },
         { provide: getConnectionToken(), useValue: connection },
         { provide: ItineraryCascadeService, useValue: cascade },
