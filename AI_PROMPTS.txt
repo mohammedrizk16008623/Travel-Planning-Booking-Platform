@@ -692,8 +692,29 @@ validation, pagination, and safe account fields.
 Fixed an existing syntax error in auth.service.spec.ts.
 Verified the full Jest suite, NestJS build, and ESLint.
 ================================================
+Date: 2026-11-18
+Student: Ziad Khaled Saber
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-05, HTL-11
 
-================================================
+Prompt:
+Review the Hotels & Rooms module against the requirements
+sheet and the assigned endpoints, explain how it works,
+then fix the gaps found: malformed room/hotel ids return
+500, the HTL-11 search guest-capacity check sums every free
+room, and editing a bookable range deletes all the room's
+other ranges.
+
+How the output was used:
+Added a toObjectId helper in HotelsService so malformed
+ids return 400. Changed searchHotels to count only the
+largest free rooms up to the number of rooms requested.
+Changed the BOOKABLE update to replace only the ranges it
+overlaps, keeping the HTL-05 check for Confirmed bookings.
+Added 10 Jest unit tests for the three cases. Reviewed the
+changes and verified the hotels tests (25/25), tsc, ESLint
+and nest build. PR #28.
+
 Date: 2026-11-18
 Student: Yassin Amr
 Tool: Claude (Claude Code)
