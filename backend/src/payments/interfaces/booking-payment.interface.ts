@@ -1,0 +1,22 @@
+import { PayableBooking } from '../payment-eligibility';
+
+export interface BookingPaymentProvider {
+  getPayableBooking(
+    bookingType: 'flight' | 'hotel',
+    bookingId: string,
+    userId: string,
+  ): Promise<PayableBooking | null>;
+
+  confirmPaidBooking(
+    bookingType: 'flight' | 'hotel',
+    bookingId: string,
+    paymentReference: string,
+  ): Promise<void>;
+
+  expireBookingHold(
+    bookingType: 'flight' | 'hotel',
+    bookingId: string,
+  ): Promise<void>;
+}
+
+export const BOOKING_PAYMENT_PROVIDER = Symbol('BOOKING_PAYMENT_PROVIDER');
