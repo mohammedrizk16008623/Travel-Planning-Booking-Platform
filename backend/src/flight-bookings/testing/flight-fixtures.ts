@@ -35,6 +35,8 @@ export const DXB: AirportInfo = {
 };
 
 export const AIRLINE_ID = new Types.ObjectId().toString();
+/** The airline moderator assigned to AIRLINE_ID. */
+export const AIRLINE_MODERATOR_ID = new Types.ObjectId().toString();
 
 const HOUR = 60 * 60 * 1000;
 
@@ -45,7 +47,12 @@ export function flight(
   const departureTime = new Date(Date.now() + departsInHours * HOUR);
   return {
     id: new Types.ObjectId().toString(),
-    airline: { id: AIRLINE_ID, name: 'Nile Air', code: 'NP' },
+    airline: {
+      id: AIRLINE_ID,
+      name: 'Nile Air',
+      code: 'NP',
+      moderatorId: AIRLINE_MODERATOR_ID,
+    },
     flightNumber: 'NP101',
     origin: CAI,
     destination: DXB,
@@ -89,13 +96,20 @@ export function flight(
 /** An in-memory catalog the tests fill with flights. */
 export function fakeCatalog() {
   const flights = new Map<string, FlightForBooking>();
+  const markFlightCancelled = jest.fn((id: string) => {
+    const f = flights.get(id);
+    if (f) flights.set(id, { ...f, status: 'Cancelled', bookable: false });
+    return Promise.resolve();
+  });
   const port: FlightCatalogPort = {
     findFlightForBooking: jest.fn((id: string) =>
       Promise.resolve(flights.get(id) ?? null),
     ),
+    markFlightCancelled,
   };
   return {
     port,
+    markFlightCancelled,
     add(f: FlightForBooking) {
       flights.set(f.id, f);
       return f;

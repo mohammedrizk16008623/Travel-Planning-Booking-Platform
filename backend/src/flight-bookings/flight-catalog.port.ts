@@ -60,7 +60,16 @@ export interface CancellationTier {
 
 export interface FlightForBooking {
   id: string;
-  airline: { id: string; name: string; code?: string };
+  airline: {
+    id: string;
+    name: string;
+    code?: string;
+    /**
+     * ACC-13 / 6.1: the airline moderator assigned to this airline, or null.
+     * Only that moderator may cancel the flight or see its bookings.
+     */
+    moderatorId?: string | null;
+  };
   flightNumber: string;
   origin: AirportInfo;
   destination: AirportInfo;
@@ -95,4 +104,11 @@ export interface FlightCatalogPort {
     counts: { bookedSeats: number; heldSeats: number },
     session?: ClientSession,
   ): Promise<void>;
+
+  /**
+   * FLT-06: set the flight's status to 'Cancelled' so it is no longer
+   * bookable or shown in search. Must be idempotent. Flight bookings then
+   * cancel and refund the bookings themselves.
+   */
+  markFlightCancelled(flightId: string): Promise<void>;
 }

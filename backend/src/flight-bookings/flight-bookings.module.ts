@@ -14,6 +14,8 @@ import {
 } from '../itineraries/schemas/reference-data.schema';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { FlightBookingPayments } from './flight-booking-payments';
+import { AirlineFlightBookingsService } from './airline-flight-bookings.service';
+import { AirlineFlightsController } from './airline-flights.controller';
 import { FlightBookingsController } from './flight-bookings.controller';
 import { FlightBookingsService } from './flight-bookings.service';
 import { FLIGHT_CATALOG_PORT } from './flight-catalog.port';
@@ -30,7 +32,8 @@ import {
 } from './team-ports';
 
 /**
- * Flight bookings (FLT-19 .. FLT-26).
+ * Flight bookings: travellers (FLT-19 .. FLT-26) and airline moderators
+ * (FLT-06 cancel a flight, FLT-29 a flight's bookings and passenger list).
  *
  * Wired to the team's modules:
  * - flights, airlines, airports: FlightsCatalogAdapter reads them under
@@ -57,11 +60,12 @@ import {
       { name: ITINERARY_CITY_MODEL, schema: RefCitySchema },
     ]),
   ],
-  controllers: [FlightBookingsController],
+  controllers: [FlightBookingsController, AirlineFlightsController],
   providers: [
     FlightBookingsService,
     FlightNotifier,
     MyFlightBookingsService,
+    AirlineFlightBookingsService,
     FlightsCatalogAdapter,
     { provide: FLIGHT_CATALOG_PORT, useExisting: FlightsCatalogAdapter },
     FlightBookingPayments,
