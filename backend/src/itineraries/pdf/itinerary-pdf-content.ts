@@ -45,9 +45,18 @@ export function formatDay(isoDate: string): string {
   return dateFormat.format(new Date(`${isoDate}T00:00:00.000Z`));
 }
 
-/** 250 'EGP' -> '250.00 EGP'; 1500 'JPY' -> '1500 JPY' */
+/**
+ * Shows an amount exactly as it was entered (at most 2 decimals), padded to
+ * the currency's usual decimals: 250 EGP -> "250.00 EGP", 1500 JPY ->
+ * "1500 JPY", 12.5 JPY -> "12.5 JPY" (not rounded to 13: these are the
+ * original amounts, not converted totals).
+ */
 export function formatMoney(amount: number, currency: string): string {
-  return `${amount.toFixed(currencyDecimals(currency))} ${currency}`;
+  const hundredths = Math.round(amount * 100);
+  const enteredDecimals =
+    hundredths % 100 === 0 ? 0 : hundredths % 10 === 0 ? 1 : 2;
+  const decimals = Math.max(currencyDecimals(currency), enteredDecimals);
+  return `${amount.toFixed(decimals)} ${currency}`;
 }
 
 function capitalise(text: string): string {

@@ -20,7 +20,11 @@ import { BudgetCategory } from '../schemas/budget-entry.schema';
 import { ItineraryVisibility } from '../schemas/itinerary.schema';
 import { TransportMode } from '../schemas/transport-cost.schema';
 import { mockQuery } from '../testing/mock-query';
-import { buildPdfContent, PlaceNames } from './itinerary-pdf-content';
+import {
+  buildPdfContent,
+  formatMoney,
+  PlaceNames,
+} from './itinerary-pdf-content';
 import { ItineraryPdfController } from './itinerary-pdf.controller';
 import { ItineraryPdfService, pdfFileName } from './itinerary-pdf.service';
 import { renderPdf, toDrawableText } from './render-pdf';
@@ -151,6 +155,19 @@ describe('ITN-28 PDF content', () => {
 });
 
 describe('ITN-28 PDF safety helpers', () => {
+  it.each([
+    [12.5, 'JPY', '12.5 JPY'], // Codex: stored precision must be kept
+    [12.25, 'JPY', '12.25 JPY'],
+    [1500, 'JPY', '1500 JPY'],
+    [250, 'EGP', '250.00 EGP'],
+    [0.5, 'EUR', '0.50 EUR'],
+  ])(
+    'formatMoney(%p, %s) shows the stored amount: %s',
+    (amount, currency, text) => {
+      expect(formatMoney(amount, currency)).toBe(text);
+    },
+  );
+
   it('keeps English and Western European text, replaces what cannot be drawn', () => {
     expect(toDrawableText('Café “Nile” – 250 € • ok')).toBe(
       'Café “Nile” – 250 € • ok',
