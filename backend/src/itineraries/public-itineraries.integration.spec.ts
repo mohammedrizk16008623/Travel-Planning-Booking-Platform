@@ -20,6 +20,7 @@ import { Activity } from './schemas/activity.schema';
 import { BudgetEntry } from './schemas/budget-entry.schema';
 import { Itinerary } from './schemas/itinerary.schema';
 import {
+  ITINERARY_AIRPORT_MODEL,
   ITINERARY_CITY_MODEL,
   ITINERARY_COUNTRY_MODEL,
 } from './schemas/reference-data.schema';
@@ -86,6 +87,7 @@ describe('Public itineraries (HTTP)', () => {
           provide: `${ITINERARY_COUNTRY_MODEL}Model`,
           useValue: { find: jest.fn(() => mockQuery([])) },
         },
+        { provide: `${ITINERARY_AIRPORT_MODEL}Model`, useValue: {} },
         {
           provide: `${ITINERARY_CITY_MODEL}Model`,
           useValue: { find: jest.fn(() => mockQuery([])) },

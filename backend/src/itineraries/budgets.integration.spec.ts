@@ -23,6 +23,7 @@ import {
   ItinerarySchema,
 } from './schemas/itinerary.schema';
 import {
+  ITINERARY_AIRPORT_MODEL,
   ITINERARY_CITY_MODEL,
   ITINERARY_COUNTRY_MODEL,
 } from './schemas/reference-data.schema';
@@ -105,6 +106,7 @@ describe('Budgets and transport costs (HTTP, real services)', () => {
         { provide: `${TransportCost.name}Model`, useValue: transportModel },
         { provide: `${Activity.name}Model`, useValue: {} },
         { provide: `${ITINERARY_COUNTRY_MODEL}Model`, useValue: countryModel },
+        { provide: `${ITINERARY_AIRPORT_MODEL}Model`, useValue: {} },
         { provide: `${ITINERARY_CITY_MODEL}Model`, useValue: cityModel },
         { provide: getConnectionToken(), useValue: fakeConnection() },
       ],

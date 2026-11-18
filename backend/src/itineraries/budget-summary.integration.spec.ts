@@ -23,6 +23,7 @@ import { Activity } from './schemas/activity.schema';
 import { BudgetEntry } from './schemas/budget-entry.schema';
 import { Itinerary, ItinerarySchema } from './schemas/itinerary.schema';
 import {
+  ITINERARY_AIRPORT_MODEL,
   ITINERARY_CITY_MODEL,
   ITINERARY_COUNTRY_MODEL,
 } from './schemas/reference-data.schema';
@@ -129,6 +130,7 @@ describe('GET /api/itineraries/:id/budget-summary (HTTP, full chain)', () => {
             distinct: jest.fn(() => mockQuery(['EGP', 'EUR', 'USD'])),
           },
         },
+        { provide: `${ITINERARY_AIRPORT_MODEL}Model`, useValue: {} },
         { provide: `${ITINERARY_CITY_MODEL}Model`, useValue: {} },
       ],
     }).compile();
