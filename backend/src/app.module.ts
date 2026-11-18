@@ -1,14 +1,17 @@
+﻿
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
 import { ItinerariesModule } from './itineraries/itineraries.module';
 import { BlogModule } from './blog/blog.module';
 import { AdminModule } from './admin/admin.module';
 import { HotelsModule } from './hotels/hotels.module';
+import { PaymentsModule } from './payments/payments.module';
 
 @Module({
   imports: [
@@ -28,12 +31,14 @@ import { HotelsModule } from './hotels/hotels.module';
         return { uri };
       },
     }),
+
     UsersModule,
     AuthModule,
     ItinerariesModule,
     BlogModule,
     AdminModule,
     HotelsModule,
+    PaymentsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

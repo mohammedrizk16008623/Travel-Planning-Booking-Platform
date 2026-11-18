@@ -1,0 +1,199 @@
+
+# Booking–Payment Integration Contract
+
+Related requirements: PAY-01, PAY-02, FLT-21, FLT-22,
+HTL-16, HTL-18
+
+Status: Proposed — pending integration validation.
+
+## 1. Purpose
+
+Define a consistent integration interface between flight
+bookings, hotel reservations, and payment processing.
+
+The contract ensures reliable payment initiation,
+booking confirmation, hold expiration, and recovery
+from failed or delayed payment operations.
+
+## 2. Module Responsibilities
+
+### Flight Bookings
+- Manage flight reservations and seat inventory.
+- Maintain booking status and hold expiration.
+- Validate whether a flight booking can be confirmed.
+- Confirm or expire bookings atomically.
+
+### Hotel Bookings
+- Manage hotel reservations and room availability.
+- Maintain reservation status and hold expiration.
+- Validate whether a hotel reservation can be confirmed.
+- Confirm or expire reservations atomically.
+
+### Payments
+- Manage Stripe PaymentIntents in test mode.
+- Validate payment eligibility.
+- Maintain payment records and statuses.
+- Verify and process Stripe webhook events.
+- Coordinate payment outcomes with booking services.
+- Handle retries, expiration, and reconciliation.
+
+### Authentication
+- Provide a verified authenticated user identity.
+- Enforce protected access to payment endpoints.
+
+## 3. Payment Creation
+
+POST /api/payments
+
+Authenticated request:
+
+{
+  "bookingType": "flight",
+  "bookingId": "<booking-id>"
+}
+
+Supported booking types:
+- flight
+- hotel
+
+The backend must not trust client-supplied payment amounts,
+currencies, booking ownership, or expiration timestamps.
+
+## 4. Booking Payment Snapshot
+
+Internal operation:
+
+getPayableBooking(bookingType, bookingId, userId)
+
+Example response:
+
+{
+  "bookingType": "flight",
+  "bookingId": "<booking-id>",
+  "userId": "<owner-id>",
+  "status": "Pending Payment",
+  "amountMinor": 15000,
+  "currency": "USD",
+  "holdExpiresAt": "<ISO-8601 datetime>",
+  "policiesAcceptedAt": "<ISO-8601 datetime>"
+}
+
+All values must originate from authoritative booking records.
+
+Amounts use the currency's smallest unit according to
+Stripe's currency rules.
+
+## 5. Payment Eligibility
+
+Payment initiation requires:
+
+- An authenticated user.
+- A booking belonging to that user.
+- A booking currently awaiting payment.
+- A valid, unexpired booking hold.
+- Accepted provider policies.
+- A valid positive amount and supported currency.
+
+Payable booking details must remain consistent while
+an active payment attempt is being processed.
+
+## 6. Payment Response
+
+Example response:
+
+{
+  "paymentId": "<internal-payment-id>",
+  "status": "<payment-status>",
+  "clientSecret": "<Stripe-PaymentIntent-client-secret>"
+}
+
+The clientSecret is used by Stripe.js to complete payment.
+
+It must not be unnecessarily persisted or written to logs.
+
+## 7. Successful Payment Processing
+
+1. Stripe sends a payment webhook.
+2. The backend verifies the webhook signature.
+3. Payment identity, amount, currency, and booking
+   association are validated.
+4. Payment state is updated idempotently.
+5. The relevant booking service attempts confirmation.
+6. Booking confirmation occurs only when all booking
+   and inventory conditions remain valid.
+
+Frontend-reported payment success is not sufficient
+to confirm a booking.
+
+## 8. Booking Integration Interface
+
+Required conceptual operations:
+
+getPayableBooking(type, id, userId)
+
+confirmPaidBooking(type, id, paymentReference)
+
+expireBookingHold(type, id)
+
+These are internal service operations, not additional
+public REST endpoints.
+
+Booking confirmation and expiration operations must
+prevent duplicate transitions and inconsistent inventory.
+
+## 9. Failure, Retry, and Expiration
+
+- Failed payments may be retried while the booking
+  hold remains valid.
+- Active or successful payments must not be duplicated.
+- Expired holds must block new payment attempts.
+- Outstanding PaymentIntents must be cancelled when
+  their associated booking holds expire.
+- Late successful payments must not automatically
+  confirm expired bookings.
+- Invalid late successes must be reconciled safely,
+  including refunds when appropriate.
+- Duplicate and out-of-order webhook events must not
+  cause inconsistent payment or booking states.
+
+## 10. Security Requirements
+
+- Use Stripe in test mode.
+- Never transmit card details through the backend.
+- Keep Stripe secret credentials server-side.
+- Verify webhook signatures using the raw request body.
+- Validate booking ownership on the backend.
+- Never trust prices provided directly by clients.
+- Prevent duplicate payment creation and processing.
+- Never expose secrets in logs or API responses.
+
+## 11. Required Integration Tests
+
+1. Valid flight booking initiates payment.
+2. Valid hotel reservation initiates payment.
+3. Unauthorized booking access is rejected.
+4. Expired booking holds are rejected.
+5. Payment without accepted policies is rejected.
+6. Failed payment can be retried within its hold.
+7. Repeated initiation does not duplicate charges.
+8. Invalid webhook signatures are rejected.
+9. Verified payment confirms an eligible booking.
+10. Duplicate webhooks do not repeat confirmation.
+11. Late payment cannot confirm an expired booking.
+12. Failed confirmation triggers safe reconciliation.
+
+## 12. Integration Decisions
+
+The following details must be finalized during
+implementation and verified through integration tests:
+
+- Shared booking status conventions.
+- Booking identification and reference format.
+- Internal service method signatures.
+- Hold expiration scheduling and recovery.
+- Payment cancellation and refund coordination.
+- Failure reconciliation and retry mechanisms.
+- Database consistency and concurrency handling.
+
+All finalized behavior must remain consistent with
+the official project requirements.
