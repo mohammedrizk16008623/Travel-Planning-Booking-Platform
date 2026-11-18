@@ -7,6 +7,7 @@ import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model, Types } from 'mongoose';
 
 import { BlogUser } from './auth/blog-auth.guard';
+import { BlogNotificationsService } from './blog-notifications.service';
 import { isDuplicateKeyError } from './common/validation';
 import { PostAccessService } from './post-access.service';
 import { PostLike } from './schemas/post-like.schema';
@@ -26,10 +27,12 @@ export class LikesService {
     @InjectModel(Post.name) private readonly postModel: Model<Post>,
     @InjectConnection() private readonly connection: Connection,
     private readonly access: PostAccessService,
+    private readonly blogNotifications: BlogNotificationsService,
   ) {}
 
+  /** Likes a published post; its author is notified. */
   async like(user: BlogUser, postId: string): Promise<LikeResult> {
-    await this.access.getInteractableOrThrow(postId, user);
+    const { post } = await this.access.getInteractableOrThrow(postId, user);
 
     let likeCount = 0;
     try {
@@ -69,6 +72,7 @@ export class LikesService {
       throw error;
     }
 
+    await this.blogNotifications.postLiked(post, user);
     return { postId, liked: true, likeCount };
   }
 
