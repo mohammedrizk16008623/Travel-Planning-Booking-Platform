@@ -693,7 +693,6 @@ Fixed an existing syntax error in auth.service.spec.ts.
 Verified the full Jest suite, NestJS build, and ESLint.
 ================================================
 
-================================================
 Date: 2026-11-17
 Student: Yassin Amr
 Tool: Claude (Claude Code)
@@ -709,4 +708,65 @@ group containing the given day and calls the Hotels module's searchHotels with
 the group's city, check-in (first day) and check-out (day after the last day),
 plus the guests and rooms entered. Added HTTP tests, including that a later
 visit to the same city is searched with its own dates.
+Date: 2026-11-17
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-28
+
+Prompt:
+Implement ITN-28 (export an itinerary as PDF) using the pdfkit library,
+owner only, with standard fonts.
+
+How the output was used:
+Added GET /api/itineraries/:id/pdf. The content (title, countries, dates, each
+day with its city, notes, activities, budget entries and transport costs) is
+built as a plain list of lines and then drawn with pdfkit; amounts stay in the
+currency they were entered in. Characters the standard fonts cannot draw are
+replaced with "?", and the download file name is cleaned before it goes into
+the HTTP header. Added tests for the content, a 60-day multi-page PDF, file
+name safety and the HTTP route.
+Date: 2026-11-18
+Student: Ziad Khaled Saber
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-05, HTL-11
+
+Prompt:
+Review the Hotels & Rooms module against the requirements
+sheet and the assigned endpoints, explain how it works,
+then fix the gaps found: malformed room/hotel ids return
+500, the HTL-11 search guest-capacity check sums every free
+room, and editing a bookable range deletes all the room's
+other ranges.
+
+How the output was used:
+Added a toObjectId helper in HotelsService so malformed
+ids return 400. Changed searchHotels to count only the
+largest free rooms up to the number of rooms requested.
+Changed the BOOKABLE update to replace only the ranges it
+overlaps, keeping the HTL-05 check for Confirmed bookings.
+Added 10 Jest unit tests for the three cases. Reviewed the
+changes and verified the hotels tests (25/25), tsc, ESLint
+and nest build. PR #28.
+
+Date: 2026-11-18
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-26
+
+Prompt:
+Implement ITN-26 (flights from a chosen origin airport to the city of the
+itinerary's first day) in the itineraries module only, mirroring ITN-25. The
+flight search (FLT-11/FLT-12) does not exist yet, so do not implement or stub
+it: declare what itineraries needs through a port (interface plus injection
+token), validate everything on the itinerary side, and answer 503 until the
+flight search module provides the port.
+
+How the output was used:
+Added the FLIGHT_SEARCH_PORT interface, a read-only airports view with
+airportsInCity/findAirport, the query DTO and GET /api/itineraries/:id/flights.
+The service checks ownership, days, destination airports, the origin airport
+and the dates (defaults: start date and last day's date; one-way sends no
+return date), then calls the port once and passes its result through, or
+answers 503 if no flight search is provided yet. Added HTTP tests for both
+cases and confirmed the key checks fail when removed.
 ================================================

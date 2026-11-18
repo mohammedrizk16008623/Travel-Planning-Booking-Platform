@@ -3,11 +3,20 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 
 import {
+  ITINERARY_AIRPORT_MODEL,
   ITINERARY_CITY_MODEL,
   ITINERARY_COUNTRY_MODEL,
+  RefAirport,
   RefCity,
   RefCountry,
 } from './schemas/reference-data.schema';
+
+/** An airport as itineraries use it (ITN-26). */
+export interface AirportInfo {
+  iata: string;
+  name: string;
+  cityId: string;
+}
 
 /**
  * Read-only checks against the seeded reference data (GEN-12), shared by the
@@ -20,6 +29,8 @@ export class ReferenceDataService {
     private readonly countryModel: Model<RefCountry>,
     @InjectModel(ITINERARY_CITY_MODEL)
     private readonly cityModel: Model<RefCity>,
+    @InjectModel(ITINERARY_AIRPORT_MODEL)
+    private readonly airportModel: Model<RefAirport>,
   ) {}
 
   /** The supported currencies are the currency codes in Countries.csv. */
@@ -52,6 +63,29 @@ export class ReferenceDataService {
     }
   }
 
+  /** Display names for city ids and country codes (e.g. for the PDF). */
+  async namesFor(
+    cityIds: string[],
+    countryCodes: string[],
+  ): Promise<{ cities: Map<string, string>; countries: Map<string, string> }> {
+    const [cities, countries] = await Promise.all([
+      this.cityModel
+        .find({ city_id: { $in: [...new Set(cityIds)] } })
+        .select('city_id name')
+        .lean()
+        .exec(),
+      this.countryModel
+        .find({ code: { $in: [...new Set(countryCodes)] } })
+        .select('code name')
+        .lean()
+        .exec(),
+    ]);
+    return {
+      cities: new Map(cities.map((city) => [city.city_id, city.name])),
+      countries: new Map(countries.map((c) => [c.code, c.name])),
+    };
+  }
+
   /**
    * ITN-21 keyword search: itineraries store country CODES and city IDS, so
    * a keyword like "par" is first turned into the countries and cities whose
@@ -77,6 +111,39 @@ export class ReferenceDataService {
       cityIds: cities.map((city) => city.city_id),
     };
   }
+
+  /** ITN-26: every seeded airport in a city (read-only). */
+  async airportsInCity(cityId: string): Promise<AirportInfo[]> {
+    const airports = await this.airportModel
+      .find({ city_id: cityId })
+      .select('iata_code name city_id')
+      .sort({ iata_code: 1 })
+      .lean()
+      .exec();
+    return airports.map(toAirportInfo);
+  }
+
+  /** ITN-26: one seeded airport by IATA code (case-insensitive), or null. */
+  async findAirport(iata: string): Promise<AirportInfo | null> {
+    const airport = await this.airportModel
+      .findOne({ iata_code: iata.trim().toUpperCase() })
+      .select('iata_code name city_id')
+      .lean()
+      .exec();
+    return airport ? toAirportInfo(airport) : null;
+  }
+}
+
+function toAirportInfo(airport: {
+  iata_code: string;
+  name: string;
+  city_id: string;
+}): AirportInfo {
+  return {
+    iata: airport.iata_code,
+    name: airport.name,
+    cityId: airport.city_id,
+  };
 }
 
 /**
