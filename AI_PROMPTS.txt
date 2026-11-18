@@ -790,3 +790,46 @@ How the output was used:
 - Added unit tests for authentication and authorization.
 - Fixed TypeScript and ESLint issues.
 ================================================
+================================================
+Date: 2026-11-18
+Student: Tarek
+Tool: Claude (Claude Code)
+Related Requirement: Section 6.7 (in-app notifications), BLG-05, BLG-06, GEN-10
+
+Prompt:
+In-app notifications are mandatory (section 6.7) and nobody had built them.
+After checking that no branch or teammate was working on notifications, the
+team leader agreed I build them. Add a small shared notifications module
+other modules can reuse (the hotel bookings branch already expects a
+notify(userId, { type, title, message, data }) port), and send blog
+notifications for every blog event, on a new branch from the latest
+develop, without changing teammates' code.
+
+How the output was used:
+- On branch feature/BLG-05-BLG-06-in-app-notifications (from develop):
+  new module backend/src/notifications with a Notification schema,
+  NotificationsService.notify() (same shape as the hotel bookings'
+  NotificationsPort, optional dedupeKey backed by a unique index) and
+  routes GET /api/notifications (10 per page, ?unread=true, unreadCount),
+  GET /api/notifications/unread-count, PATCH /api/notifications/:id/read,
+  PATCH /api/notifications/read-all and DELETE /api/notifications/:id.
+  Login uses the team's shared JwtAuthGuard (not changed); every query is
+  filtered by the logged-in user, so others' notifications give 404.
+- Blog events: a comment notifies the post's author (BLG-05); a like
+  notifies the post's author once per person and post, even after
+  unlike/like again (BLG-06); hiding or unhiding a comment notifies its
+  author (GEN-10 hook). Nobody is notified about their own actions, and a
+  notification failure is logged without failing the action.
+- Registered NotificationsModule in app.module.ts (2 lines).
+
+Verification:
+- Blog tests 96/96 (87 existing + 9 new); notifications tests 19/19
+  against an in-memory MongoDB (parallel dedupe, ownership, paging,
+  validation). Full suite 744/744; nest build and ESLint pass on the
+  changed files.
+- Live check against the team's Atlas database: 22/22 notification checks
+  and 50/50 blog checks pass; all test data was removed afterwards.
+- npx tsc --noEmit still reports existing errors only in teammates' spec
+  files (payments.service.spec.ts); not changed here.
+- I reviewed the changes before committing.
+================================================
