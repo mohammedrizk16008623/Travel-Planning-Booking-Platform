@@ -10,6 +10,7 @@ import { AuthModule } from './auth/auth.module';
 import { ItinerariesModule } from './itineraries/itineraries.module';
 import { BlogModule } from './blog/blog.module';
 import { AdminModule } from './admin/admin.module';
+import { FlightsModule } from './flights/flights.module';
 import { HotelsModule } from './hotels/hotels.module';
 import { PaymentsModule } from './payments/payments.module';
 import { NotificationsModule } from './notifications/notifications.module';
@@ -38,6 +39,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     ItinerariesModule,
     BlogModule,
     AdminModule,
+    FlightsModule,
     HotelsModule,
     PaymentsModule,
     NotificationsModule,
