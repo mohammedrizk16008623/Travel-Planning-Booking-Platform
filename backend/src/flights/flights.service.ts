@@ -14,6 +14,7 @@ import type { RefAirport } from '../itineraries/schemas/reference-data.schema';
 import { airportLocalTimeToUtc } from './airport-local-time';
 import type { CreateCabinDto } from './dto/create-cabin.dto';
 import type { CreateFlightDto } from './dto/create-flight.dto';
+import type { UpdateCabinDto } from './dto/update-cabin.dto';
 import type { CabinInventory } from './schemas/cabin-inventory.schema';
 import { Flight, FlightStatus } from './schemas/flight.schema';
 
@@ -106,6 +107,8 @@ export class FlightsService implements OnModuleInit {
       price: dto.price,
       freeBaggageAllowance: dto.freeBaggageAllowance,
       maxWeightPerBagKg: dto.maxWeightPerBagKg,
+      bookedSeats: 0,
+      heldSeats: 0,
     };
     const now = new Date(Date.now());
 
@@ -150,8 +153,93 @@ export class FlightsService implements OnModuleInit {
       );
     }
 
-    const { _id, ...details } = cabin;
-    return { id: _id.toString(), ...details };
+    return this.cabinView(cabin);
+  }
+
+  async updateCabin(
+    moderatorId: string,
+    flightId: string,
+    cabinId: string,
+    dto: UpdateCabinDto,
+  ) {
+    const { price, totalSeats } = dto;
+    if (price === undefined && totalSeats === undefined) {
+      throw new BadRequestException('Provide a price or seat count to update');
+    }
+
+    const airlineId = await this.assignedAirlineId(moderatorId);
+    const flight = await this.flights.findById(flightId).lean().exec();
+    if (!flight) throw new NotFoundException('Flight not found');
+    if (!flight.airlineId.equals(airlineId)) {
+      throw new ForbiddenException(
+        'You can only edit cabins for your assigned airline',
+      );
+    }
+    const now = new Date(Date.now());
+    if (
+      flight.status !== FlightStatus.SCHEDULED ||
+      flight.departureTimeUtc <= now
+    ) {
+      throw new ConflictException(
+        'Cabins can only be edited on a scheduled flight before departure',
+      );
+    }
+    const cabin = flight.cabins?.find(({ _id }) => _id.equals(cabinId));
+    if (!cabin) throw new NotFoundException('Cabin not found');
+
+    const bookedSeats = cabin.bookedSeats ?? 0;
+    const heldSeats = cabin.heldSeats ?? 0;
+    if (totalSeats !== undefined && totalSeats < bookedSeats + heldSeats) {
+      throw new ConflictException(
+        'Seat count cannot be below the seats booked or held',
+      );
+    }
+
+    const changes: Record<string, number> = {};
+    if (price !== undefined) changes['cabins.$.price'] = price;
+    if (totalSeats !== undefined) changes['cabins.$.totalSeats'] = totalSeats;
+
+    // Match the same inventory snapshot at write time. Missing legacy
+    // counters are equivalent to zero until the first booking updates them.
+    const updated = await this.flights
+      .findOneAndUpdate(
+        {
+          _id: flightId,
+          airlineId,
+          status: FlightStatus.SCHEDULED,
+          departureTimeUtc: { $gt: new Date(Date.now()) },
+          cabins: {
+            $elemMatch: {
+              _id: cabin._id,
+              ...(totalSeats !== undefined && {
+                bookedSeats:
+                  bookedSeats === 0 ? { $in: [0, null] } : bookedSeats,
+                heldSeats: heldSeats === 0 ? { $in: [0, null] } : heldSeats,
+              }),
+            },
+          },
+        },
+        { $set: changes },
+        { returnDocument: 'after', runValidators: true },
+      )
+      .lean()
+      .exec();
+    const saved = updated?.cabins.find(({ _id }) => _id.equals(cabinId));
+    if (!saved) {
+      throw new ConflictException('Flight or cabin inventory changed. Retry.');
+    }
+    return this.cabinView(saved);
+  }
+
+  private cabinView(cabin: CabinInventory) {
+    return {
+      id: cabin._id.toString(),
+      cabinClass: cabin.cabinClass,
+      totalSeats: cabin.totalSeats,
+      price: cabin.price,
+      freeBaggageAllowance: cabin.freeBaggageAllowance,
+      maxWeightPerBagKg: cabin.maxWeightPerBagKg,
+    };
   }
 
   private async assignedAirlineId(

@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Param,
+  Patch,
   Post,
   Req,
   UnauthorizedException,
@@ -14,6 +15,7 @@ import {
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiTags,
   ApiUnauthorizedResponse,
@@ -26,6 +28,7 @@ import { ParseObjectIdPipe } from '../itineraries/common/parse-object-id.pipe';
 import { UserRole } from '../users/schemas/user.schema';
 import { CreateCabinDto } from './dto/create-cabin.dto';
 import { CreateFlightDto } from './dto/create-flight.dto';
+import { UpdateCabinDto } from './dto/update-cabin.dto';
 import { FlightsService } from './flights.service';
 
 @ApiTags('Flights')
@@ -80,5 +83,38 @@ export class FlightsController {
       throw new UnauthorizedException('Authentication required');
     }
     return this.flights.addCabin(request.user.userId, flightId, dto);
+  }
+
+  @Patch(':id/cabins/:cabinId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({
+    summary: 'Update cabin price or seat capacity (FLT-04, FLT-05)',
+  })
+  @ApiOkResponse({ description: 'The updated cabin inventory' })
+  @ApiBadRequestResponse({ description: 'Invalid ID or cabin fields' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  @ApiForbiddenResponse({ description: 'Assigned airline moderator required' })
+  @ApiNotFoundResponse({ description: 'Flight or cabin not found' })
+  @ApiConflictResponse({
+    description:
+      'Flight is not scheduled or requested seat count is unavailable',
+  })
+  updateCabin(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', ParseObjectIdPipe) flightId: string,
+    @Param('cabinId', ParseObjectIdPipe) cabinId: string,
+    @Body() dto: UpdateCabinDto,
+  ) {
+    if (!request.user) {
+      throw new UnauthorizedException('Authentication required');
+    }
+    return this.flights.updateCabin(
+      request.user.userId,
+      flightId,
+      cabinId,
+      dto,
+    );
   }
 }

@@ -23,6 +23,14 @@ export class CabinInventory {
 
   @Prop({ required: true, validate: positiveNumber })
   maxWeightPerBagKg!: number;
+
+  // Booking writes must update these on the same cabin document so capacity
+  // edits can compare against both values atomically.
+  @Prop({ required: true, default: 0, min: 0, validate: Number.isSafeInteger })
+  bookedSeats!: number;
+
+  @Prop({ required: true, default: 0, min: 0, validate: Number.isSafeInteger })
+  heldSeats!: number;
 }
 
 export const CabinInventorySchema =

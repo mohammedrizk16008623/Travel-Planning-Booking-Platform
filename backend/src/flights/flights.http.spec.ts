@@ -21,6 +21,21 @@ describe('POST /api/flights', () => {
   const stored = new Map<string, HydratedDocument<Flight>>();
   const findFlight = (id: string) =>
     [...stored.values()].find((flight) => flight._id.equals(id));
+  const lookupFlight = (id: string) => ({
+    lean: () => ({ exec: () => Promise.resolve(findFlight(id) ?? null) }),
+  });
+  const beforeCabinUpdate = jest.fn();
+
+  type CounterFilter = number | { $in: (number | null)[] };
+  function matchesCounter(
+    filter: CounterFilter | undefined,
+    value: number | null | undefined,
+  ) {
+    if (filter === undefined) return true;
+    return typeof filter === 'number'
+      ? filter === value
+      : filter.$in.includes(value ?? null);
+  }
   const moderator = new Types.ObjectId();
   const otherModerator = new Types.ObjectId();
   const unassignedModerator = new Types.ObjectId();
@@ -39,8 +54,52 @@ describe('POST /api/flights', () => {
   const flightModel = {
     init: jest.fn(),
     findById: (id: string) => ({
-      select: () => ({
-        lean: () => ({ exec: () => Promise.resolve(findFlight(id) ?? null) }),
+      ...lookupFlight(id),
+      select: () => lookupFlight(id),
+    }),
+    findOneAndUpdate: (
+      filter: {
+        _id: string;
+        airlineId: Types.ObjectId;
+        status: FlightStatus;
+        departureTimeUtc: { $gt: Date };
+        cabins: {
+          $elemMatch: {
+            _id: Types.ObjectId;
+            bookedSeats?: CounterFilter;
+            heldSeats?: CounterFilter;
+          };
+        };
+      },
+      update: { $set: Record<string, number | undefined> },
+    ) => ({
+      lean: () => ({
+        exec: () => {
+          beforeCabinUpdate();
+          const flight = findFlight(filter._id);
+          if (
+            !flight ||
+            !flight.airlineId.equals(filter.airlineId) ||
+            flight.status !== filter.status ||
+            flight.departureTimeUtc <= filter.departureTimeUtc.$gt
+          ) {
+            return Promise.resolve(null);
+          }
+          const match = filter.cabins.$elemMatch;
+          const cabin = flight.cabins.find(({ _id }) => _id.equals(match._id));
+          if (
+            !cabin ||
+            !matchesCounter(match.bookedSeats, cabin.bookedSeats) ||
+            !matchesCounter(match.heldSeats, cabin.heldSeats)
+          ) {
+            return Promise.resolve(null);
+          }
+          const price = update.$set['cabins.$.price'];
+          const totalSeats = update.$set['cabins.$.totalSeats'];
+          if (price !== undefined) cabin.price = price;
+          if (totalSeats !== undefined) cabin.totalSeats = totalSeats;
+          return Promise.resolve(flight);
+        },
       }),
     }),
     updateOne: (
@@ -425,6 +484,92 @@ describe('POST /api/flights', () => {
       expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
       expect(findFlight(flightId)?.cabins).toHaveLength(1);
       await add().send(cabin).expect(409);
+    });
+  });
+
+  describe('PATCH /api/flights/:id/cabins/:cabinId', () => {
+    let flightId: string;
+    let cabinId: string;
+    const patch = (actor = moderator.toString(), id = cabinId) =>
+      http()
+        .patch(`/api/flights/${flightId}/cabins/${id}`)
+        .set('Cookie', `access_token=${actor}`);
+
+    beforeEach(async () => {
+      const flight = await create().send(input).expect(201);
+      flightId = (flight.body as { id: string }).id;
+      const cabin = await http()
+        .post(`/api/flights/${flightId}/cabins`)
+        .set('Cookie', `access_token=${moderator.toString()}`)
+        .send({
+          cabinClass: 'Economy',
+          totalSeats: 120,
+          price: 4500,
+          freeBaggageAllowance: 1,
+          maxWeightPerBagKg: 23,
+        })
+        .expect(201);
+      cabinId = (cabin.body as { id: string }).id;
+    });
+
+    it('changes only the selected price and keeps the cabin ID', async () => {
+      await patch().send({ price: 5000 }).expect(200).expect({
+        id: cabinId,
+        cabinClass: 'Economy',
+        totalSeats: 120,
+        price: 5000,
+        freeBaggageAllowance: 1,
+        maxWeightPerBagKg: 23,
+      });
+    });
+
+    it('allows capacity equal to booked plus held seats and rejects anything lower', async () => {
+      const cabin = findFlight(flightId)!.cabins[0];
+      cabin.bookedSeats = 12;
+      cabin.heldSeats = 4;
+      await patch().send({ totalSeats: 15, price: 5000 }).expect(409);
+      expect(cabin.price).toBe(4500);
+      const accepted = await patch().send({ totalSeats: 16 }).expect(200);
+      expect(accepted.body).toMatchObject({ totalSeats: 16 });
+      expect(cabin.bookedSeats).toBe(12);
+      expect(cabin.heldSeats).toBe(4);
+    });
+
+    it('refuses the write when holds change after the capacity check', async () => {
+      const cabin = findFlight(flightId)!.cabins[0];
+      beforeCabinUpdate.mockImplementationOnce(() => {
+        cabin.heldSeats = 30;
+      });
+      await patch().send({ totalSeats: 20, price: 5000 }).expect(409);
+      expect(cabin.totalSeats).toBe(120);
+      expect(cabin.price).toBe(4500);
+    });
+
+    it('treats missing counters on an older cabin as zero', async () => {
+      const cabin = findFlight(flightId)!.cabins[0];
+      Object.assign(cabin, { bookedSeats: undefined, heldSeats: undefined });
+      const updated = await patch().send({ totalSeats: 1 }).expect(200);
+      expect(updated.body).toMatchObject({ totalSeats: 1 });
+    });
+
+    it('checks ownership, schedule status, and the cabin ID', async () => {
+      await patch(otherModerator.toString()).send({ price: 5000 }).expect(403);
+      await patch(moderator.toString(), 'not-an-id')
+        .send({ price: 5000 })
+        .expect(400);
+      await patch(moderator.toString(), new Types.ObjectId().toString())
+        .send({ price: 5000 })
+        .expect(404);
+      findFlight(flightId)!.status = FlightStatus.CANCELLED;
+      await patch().send({ price: 5000 }).expect(409);
+    });
+
+    it('rejects empty updates, nulls, and client-supplied counters', async () => {
+      await patch().send({}).expect(400);
+      await patch().send({ totalSeats: null }).expect(400);
+      await patch().send({ totalSeats: 1.5 }).expect(400);
+      await patch().send({ price: 0 }).expect(400);
+      await patch().send({ bookedSeats: 0, heldSeats: 0 }).expect(400);
     });
   });
 });

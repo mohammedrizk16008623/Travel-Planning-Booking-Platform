@@ -53,6 +53,26 @@ simulated database reads and writes.
 
 ================================================
 ================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-04, FLT-05
+
+Prompt:
+Continue on the same feature branch and start FLT-05 with the cabin
+update route. Let the assigned airline moderator change the price or
+capacity of a scheduled flight's cabin. Reject a capacity below the
+number of booked and held seats, and tell me about booking dependencies.
+
+How the output was used:
+Codex added the cabin PATCH route and database-owned seat counters. A
+capacity update checks both counters again in the write to catch changes
+after the initial read. Build, flight-module lint, and 78 focused tests
+passed with simulated database operations. The booking workflow still
+needs to maintain these counters when seats are held or booked.
+
+================================================
+================================================
 Date: 2026-11-01
 Student: Sam Shady Bostawros
 Tool: ChatGPT
