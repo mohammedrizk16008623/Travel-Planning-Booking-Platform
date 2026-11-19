@@ -24,6 +24,7 @@ import {
   ItinerarySchema,
 } from './schemas/itinerary.schema';
 import {
+  ITINERARY_AIRPORT_MODEL,
   ITINERARY_CITY_MODEL,
   ITINERARY_COUNTRY_MODEL,
 } from './schemas/reference-data.schema';
@@ -94,6 +95,7 @@ describe('Itinerary days (HTTP, real services)', () => {
         { provide: `${User.name}Model`, useValue: userModel },
         { provide: `${Itinerary.name}Model`, useValue: itineraryModel },
         { provide: `${ITINERARY_COUNTRY_MODEL}Model`, useValue: {} },
+        { provide: `${ITINERARY_AIRPORT_MODEL}Model`, useValue: {} },
         { provide: `${ITINERARY_CITY_MODEL}Model`, useValue: cityModel },
         {
           provide: `${Activity.name}Model`,

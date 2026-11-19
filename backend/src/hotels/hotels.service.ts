@@ -112,6 +112,18 @@ export class HotelsService {
   }
 
   /**
+   * Converts a path id to an ObjectId, rejecting malformed ids with 400.
+   * `new Types.ObjectId('abc')` throws a BSONError, which Nest would
+   * otherwise turn into a 500 Internal Server Error.
+   */
+  private toObjectId(id: string, label: 'hotel' | 'room'): Types.ObjectId {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException(`Invalid ${label} ID format.`);
+    }
+    return new Types.ObjectId(id);
+  }
+
+  /**
    * Ensures a Hotel exists and verifies that the logged-in moderator is
    * assigned to this exact hotel (Section 4 & 6.1 Ownership Rule).
    */
@@ -322,7 +334,7 @@ export class HotelsService {
     await this.getHotelAndVerifyModerator(hotelId, moderatorId);
 
     const room = await this.roomModel.findOne({
-      _id: new Types.ObjectId(roomId),
+      _id: this.toObjectId(roomId, 'room'),
       hotelId: new Types.ObjectId(hotelId),
     });
     if (!room) {
@@ -357,7 +369,7 @@ export class HotelsService {
     await this.getHotelAndVerifyModerator(hotelId, moderatorId);
 
     const room = await this.roomModel.findOne({
-      _id: new Types.ObjectId(roomId),
+      _id: this.toObjectId(roomId, 'room'),
       hotelId: new Types.ObjectId(hotelId),
     });
     if (!room) {
@@ -397,7 +409,7 @@ export class HotelsService {
     await this.getHotelAndVerifyModerator(hotelId, moderatorId);
 
     const room = await this.roomModel.findOne({
-      _id: new Types.ObjectId(roomId),
+      _id: this.toObjectId(roomId, 'room'),
       hotelId: new Types.ObjectId(hotelId),
     });
     if (!room) {
@@ -445,7 +457,7 @@ export class HotelsService {
     await this.getHotelAndVerifyModerator(hotelId, moderatorId);
 
     const room = await this.roomModel.findOne({
-      _id: new Types.ObjectId(roomId),
+      _id: this.toObjectId(roomId, 'room'),
       hotelId: new Types.ObjectId(hotelId),
     });
     if (!room) {
@@ -482,28 +494,43 @@ export class HotelsService {
       });
     }
 
-    // HTL-05: Updating BOOKABLE availability cannot remove availability for dates with Confirmed reservations
-    const confirmedBookings = await this.findOverlappingReservations(
-      room._id,
-      new Date('1970-01-01'),
-      new Date('2099-12-31'),
-      false, // only Confirmed
-    );
+    // HTL-05: the new range replaces only the BOOKABLE ranges it overlaps;
+    // the room's other ranges (HTL-04 allows several) are kept as they are.
+    const replacedRanges = await this.availabilityModel
+      .find({
+        roomId: room._id,
+        type: AvailabilityRangeType.BOOKABLE,
+        startDate: { $lt: endDate },
+        endDate: { $gt: startDate },
+      })
+      .lean();
 
-    for (const booking of confirmedBookings) {
-      const bStart = new Date(booking.checkInDate);
-      const bEnd = new Date(booking.checkOutDate);
-      if (bStart < startDate || bEnd > endDate) {
-        throw new ConflictException(
-          'Cannot update availability because existing Confirmed reservations fall outside the new bookable window (HTL-05).',
-        );
+    // HTL-05: availability cannot be removed for dates with Confirmed
+    // reservations, so every Confirmed booking inside a replaced range must
+    // still fall entirely within the new range.
+    for (const range of replacedRanges) {
+      const confirmedBookings = await this.findOverlappingReservations(
+        room._id,
+        range.startDate,
+        range.endDate,
+        false, // only Confirmed
+      );
+      for (const booking of confirmedBookings) {
+        const bStart = new Date(booking.checkInDate);
+        const bEnd = new Date(booking.checkOutDate);
+        if (bStart < startDate || bEnd > endDate) {
+          throw new ConflictException(
+            'Cannot update availability because existing Confirmed reservations fall outside the new bookable window (HTL-05).',
+          );
+        }
       }
     }
 
-    await this.availabilityModel.deleteMany({
-      roomId: room._id,
-      type: AvailabilityRangeType.BOOKABLE,
-    });
+    if (replacedRanges.length > 0) {
+      await this.availabilityModel.deleteMany({
+        _id: { $in: replacedRanges.map((range) => range._id) },
+      });
+    }
 
     return this.availabilityModel.create({
       hotelId: new Types.ObjectId(hotelId),
@@ -656,7 +683,9 @@ export class HotelsService {
       true,
     );
 
-    const hotel = await this.hotelModel.findById(hotelId).lean();
+    const hotel = await this.hotelModel
+      .findById(this.toObjectId(hotelId, 'hotel'))
+      .lean();
     if (!hotel || !hotel.isActive) {
       throw new NotFoundException('Active hotel not found.');
     }
@@ -757,12 +786,16 @@ export class HotelsService {
       // HTL-11: Must have at least `roomsRequested` free rooms
       if (freeRooms.length < roomsRequested) continue;
 
-      // HTL-11: Combined maxOccupancy of the free rooms must cover `guestsRequested`
-      const totalAvailableOccupancy = freeRooms.reduce(
-        (sum, r) => sum + r.maxOccupancy,
-        0,
-      );
-      if (totalAvailableOccupancy < guestsRequested) continue;
+      // HTL-11: `roomsRequested` of the free rooms must together hold
+      // `guestsRequested`. Only that many rooms will be booked, so take the
+      // largest ones; summing every free room would let e.g. two 2-person
+      // rooms match a search for 1 room and 4 guests.
+      const bestOccupancy = freeRooms
+        .map((r) => r.maxOccupancy)
+        .sort((a, b) => b - a)
+        .slice(0, roomsRequested)
+        .reduce((sum, occupancy) => sum + occupancy, 0);
+      if (bestOccupancy < guestsRequested) continue;
 
       // HTL-12: Price of the cheapest qualifying room per night
       const cheapestRoomPricePerNight = freeRooms[0].pricePerNight; // freeRooms is already sorted ascending by pricePerNight

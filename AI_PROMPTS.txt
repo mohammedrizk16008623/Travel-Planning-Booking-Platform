@@ -634,9 +634,47 @@ Verification:
 - Live server checks (25/25 passed): POST /api/hotels returns 401 without login, 403 for users and moderators, 201 for admin; 400 for starClass 9, 6 photos, a .gif photo, an unknown city or a city/country mismatch; GET /api/hotels/:id returns 200 for guests; PATCH /api/hotels/:id returns 403 for admin, unassigned or other moderators and 200 for the assigned moderator.
 
 ================================================
+Date: 2026-11-17
+Student: Sam
+Tool: ChatGPT
+Related Requirement: ACC-16
+Prompt:
+Help implement PATCH /api/admin/accounts/:id/reactivate
+in NestJS with administrator-only authorization,
+MongoDB ObjectId validation, account status checks,
+atomic updates, and safe response fields.
+Write Jest unit tests covering authentication,
+authorization, invalid IDs, nonexistent accounts,
+already-active accounts, administrator protection,
+and successful account reactivation.
+
+How the output was used:
+Implemented the reactivation endpoint in AdminController
+and AdminService. Added seven Jest unit tests covering
+the main success and failure scenarios. The endpoint
+reactivates suspended accounts and clears login lockout
+information. Used ChatGPT guidance for testing and
+code formatting.
 Date: 2026-11-16
 Student: Sam
 Tool: ChatGPT
+Related Requirement: ACC-15, ACC-16
+Prompt:
+Help implement PATCH /api/admin/accounts/:id/suspend
+in NestJS, including administrator authorization,
+account validation, prevention of self-suspension,
+session invalidation, and appropriate HTTP errors.
+Help write Jest tests and resolve ESLint formatting
+issues.
+
+How the output was used:
+Implemented the suspend-account endpoint in
+AdminController and AdminService. Added seven Jest
+unit tests covering authentication, authorization,
+invalid IDs, self-suspension, missing accounts,
+already-suspended accounts, and successful suspension.
+Applied ESLint/Prettier formatting fixes.
+Verified all 548 tests, NestJS build, and ESLint.
 Related Requirement: ACC-14
 Prompt:
 Help implement GET /api/admin/accounts in NestJS with
@@ -653,4 +691,145 @@ ACC-14 Jest tests covering authentication, authorization,
 validation, pagination, and safe account fields.
 Fixed an existing syntax error in auth.service.spec.ts.
 Verified the full Jest suite, NestJS build, and ESLint.
+================================================
+
+Date: 2026-11-17
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-25
+
+Prompt:
+Implement ITN-25 (hotels for a city group of my itinerary) now that the hotel
+search is in develop, reusing it instead of re-implementing hotel search.
+
+How the output was used:
+Added GET /api/itineraries/:id/hotels?dayId=&guests=&rooms=: it finds the city
+group containing the given day and calls the Hotels module's searchHotels with
+the group's city, check-in (first day) and check-out (day after the last day),
+plus the guests and rooms entered. Added HTTP tests, including that a later
+visit to the same city is searched with its own dates.
+Date: 2026-11-17
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-28
+
+Prompt:
+Implement ITN-28 (export an itinerary as PDF) using the pdfkit library,
+owner only, with standard fonts.
+
+How the output was used:
+Added GET /api/itineraries/:id/pdf. The content (title, countries, dates, each
+day with its city, notes, activities, budget entries and transport costs) is
+built as a plain list of lines and then drawn with pdfkit; amounts stay in the
+currency they were entered in. Characters the standard fonts cannot draw are
+replaced with "?", and the download file name is cleaned before it goes into
+the HTTP header. Added tests for the content, a 60-day multi-page PDF, file
+name safety and the HTTP route.
+Date: 2026-11-18
+Student: Ziad Khaled Saber
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-05, HTL-11
+
+Prompt:
+Review the Hotels & Rooms module against the requirements
+sheet and the assigned endpoints, explain how it works,
+then fix the gaps found: malformed room/hotel ids return
+500, the HTL-11 search guest-capacity check sums every free
+room, and editing a bookable range deletes all the room's
+other ranges.
+
+How the output was used:
+Added a toObjectId helper in HotelsService so malformed
+ids return 400. Changed searchHotels to count only the
+largest free rooms up to the number of rooms requested.
+Changed the BOOKABLE update to replace only the ranges it
+overlaps, keeping the HTL-05 check for Confirmed bookings.
+Added 10 Jest unit tests for the three cases. Reviewed the
+changes and verified the hotels tests (25/25), tsc, ESLint
+and nest build. PR #28.
+
+Date: 2026-11-18
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-26
+
+Prompt:
+Implement ITN-26 (flights from a chosen origin airport to the city of the
+itinerary's first day) in the itineraries module only, mirroring ITN-25. The
+flight search (FLT-11/FLT-12) does not exist yet, so do not implement or stub
+it: declare what itineraries needs through a port (interface plus injection
+token), validate everything on the itinerary side, and answer 503 until the
+flight search module provides the port.
+
+How the output was used:
+Added the FLIGHT_SEARCH_PORT interface, a read-only airports view with
+airportsInCity/findAirport, the query DTO and GET /api/itineraries/:id/flights.
+The service checks ownership, days, destination airports, the origin airport
+and the dates (defaults: start date and last day's date; one-way sends no
+return date), then calls the port once and passes its result through, or
+answers 503 if no flight search is provided yet. Added HTTP tests for both
+cases and confirmed the key checks fail when removed.
+
+================================================
+Date: 2026-11-18
+Student: Sam
+Tool: ChatGPT
+Related Requirement: Shared Authentication and Authorization Guards
+
+Prompt:
+Help implement reusable NestJS authentication and
+role-based authorization guards for the backend,
+using existing JWT cookie authentication.
+
+How the output was used:
+- Created JwtAuthGuard to validate access tokens.
+- Created RolesGuard for role-based authorization.
+- Created the @Roles() decorator.
+- Registered guards in AuthModule.
+- Applied guards to AdminController.
+- Added unit tests for authentication and authorization.
+- Fixed TypeScript and ESLint issues.
+================================================
+================================================
+Date: 2026-11-18
+Student: Tarek
+Tool: Claude (Claude Code)
+Related Requirement: Section 6.7 (in-app notifications), BLG-05, BLG-06, GEN-10
+
+Prompt:
+In-app notifications are mandatory (section 6.7) and nobody had built them.
+After checking that no branch or teammate was working on notifications, the
+team leader agreed I build them. Add a small shared notifications module
+other modules can reuse (the hotel bookings branch already expects a
+notify(userId, { type, title, message, data }) port), and send blog
+notifications for every blog event, on a new branch from the latest
+develop, without changing teammates' code.
+
+How the output was used:
+- On branch feature/BLG-05-BLG-06-in-app-notifications (from develop):
+  new module backend/src/notifications with a Notification schema,
+  NotificationsService.notify() (same shape as the hotel bookings'
+  NotificationsPort, optional dedupeKey backed by a unique index) and
+  routes GET /api/notifications (10 per page, ?unread=true, unreadCount),
+  GET /api/notifications/unread-count, PATCH /api/notifications/:id/read,
+  PATCH /api/notifications/read-all and DELETE /api/notifications/:id.
+  Login uses the team's shared JwtAuthGuard (not changed); every query is
+  filtered by the logged-in user, so others' notifications give 404.
+- Blog events: a comment notifies the post's author (BLG-05); a like
+  notifies the post's author once per person and post, even after
+  unlike/like again (BLG-06); hiding or unhiding a comment notifies its
+  author (GEN-10 hook). Nobody is notified about their own actions, and a
+  notification failure is logged without failing the action.
+- Registered NotificationsModule in app.module.ts (2 lines).
+
+Verification:
+- Blog tests 96/96 (87 existing + 9 new); notifications tests 19/19
+  against an in-memory MongoDB (parallel dedupe, ownership, paging,
+  validation). Full suite 744/744; nest build and ESLint pass on the
+  changed files.
+- Live check against the team's Atlas database: 22/22 notification checks
+  and 50/50 blog checks pass; all test data was removed afterwards.
+- npx tsc --noEmit still reports existing errors only in teammates' spec
+  files (payments.service.spec.ts); not changed here.
+- I reviewed the changes before committing.
 ================================================

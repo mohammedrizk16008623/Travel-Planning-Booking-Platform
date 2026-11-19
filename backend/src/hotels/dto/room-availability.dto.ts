@@ -23,7 +23,7 @@ export class UpdateRoomAvailabilityDto {
     enum: AvailabilityRangeType,
     example: AvailabilityRangeType.BLOCKED,
     description:
-      'BOOKABLE to update bookable range (HTL-05) or BLOCKED to block dates (HTL-06)',
+      "BOOKABLE replaces the bookable ranges that overlap the given dates with this one, keeping the room's other ranges (HTL-05). BLOCKED blocks the given dates (HTL-06).",
   })
   @IsEnum(AvailabilityRangeType)
   type: AvailabilityRangeType;
