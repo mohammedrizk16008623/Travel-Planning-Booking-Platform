@@ -13,10 +13,13 @@ import { HotelBookingsService } from './hotel-bookings.service';
 import { HotelModeratorReservationsController } from './hotel-moderator-reservations.controller';
 import { HotelModeratorReservationsService } from './hotel-moderator-reservations.service';
 import { HotelReservationsService } from './hotel-reservations.service';
+import { ReviewsController } from './reviews.controller';
+import { ReviewsService } from './reviews.service';
 import {
   HotelBooking,
   HotelBookingSchema,
 } from './schemas/hotel-booking.schema';
+import { Review, ReviewSchema } from './schemas/review.schema';
 
 @Module({
   imports: [
@@ -36,16 +39,19 @@ import {
     HotelsModule,
     MongooseModule.forFeature([
       { name: HotelBooking.name, schema: HotelBookingSchema },
+      { name: Review.name, schema: ReviewSchema },
     ]),
   ],
   controllers: [
     HotelBookingsController,
     HotelModeratorReservationsController,
+    ReviewsController,
   ],
   providers: [
     HotelBookingsService,
     HotelReservationsService,
     HotelModeratorReservationsService,
+    ReviewsService,
     HotelsAuthGuard,
     HotelRolesGuard,
   ],
@@ -54,6 +60,7 @@ import {
     HotelBookingsService,
     HotelReservationsService,
     HotelModeratorReservationsService,
+    ReviewsService,
     MongooseModule,
   ],
 })
