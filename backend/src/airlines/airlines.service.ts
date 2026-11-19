@@ -1,7 +1,9 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
+  NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -9,9 +11,12 @@ import { Model, mongo } from 'mongoose';
 import { detectImageType } from '../itineraries/storage/image-signature';
 import type { UploadedImageFile } from '../itineraries/storage/uploaded-image-file';
 import { CreateAirlineDto } from './dto/create-airline.dto';
+import { UpdateAirlineDto } from './dto/update-airline.dto';
 import { Airline } from './schemas/airline.schema';
 import type { AirlineDocument } from './schemas/airline.schema';
 import { AirlineLogoStorageService } from './storage/airline-logo-storage.service';
+
+const LOGO_URL_PREFIX = '/api/airlines/logos/';
 
 @Injectable()
 export class AirlinesService implements OnModuleInit {
@@ -32,16 +37,96 @@ export class AirlinesService implements OnModuleInit {
       airline = await this.airlines.create({
         name: dto.name,
         code: dto.code,
-        logoUrl: fileName ? `/api/airlines/logos/${fileName}` : null,
+        logoUrl: fileName ? `${LOGO_URL_PREFIX}${fileName}` : null,
       });
     } catch (error) {
       if (fileName) await this.logos.remove(fileName);
-      if (error instanceof mongo.MongoServerError && error.code === 11000) {
-        throw new ConflictException('An airline with this code already exists');
-      }
-      throw error;
+      throw this.toWriteError(error);
     }
 
+    return this.toProfile(airline);
+  }
+
+  async getById(id: string) {
+    return this.toProfile(await this.requireAirline(id));
+  }
+
+  async update(
+    id: string,
+    moderatorId: string,
+    dto: UpdateAirlineDto,
+    logo?: UploadedImageFile,
+  ) {
+    const airline = await this.requireAirline(id);
+    this.requireAssignedModerator(airline, moderatorId);
+
+    const changes: Partial<Airline> = {};
+    if (dto.name !== undefined) changes.name = dto.name;
+    if (dto.code !== undefined) changes.code = dto.code;
+    if (!logo && Object.keys(changes).length === 0) {
+      throw new BadRequestException('Provide a name, code, or logo to update');
+    }
+
+    const fileName = logo ? await this.saveLogo(logo) : undefined;
+    const previousLogoUrl = airline.logoUrl ?? null;
+    if (fileName) changes.logoUrl = `${LOGO_URL_PREFIX}${fileName}`;
+
+    let updated: AirlineDocument | null;
+    try {
+      // Match assignment at write time and only replace the logo we read.
+      updated = await this.airlines
+        .findOneAndUpdate(
+          {
+            _id: id,
+            moderatorId,
+            ...(fileName && { logoUrl: previousLogoUrl }),
+          },
+          { $set: changes },
+          { returnDocument: 'after', runValidators: true },
+        )
+        .exec();
+    } catch (error) {
+      if (fileName) await this.logos.remove(fileName);
+      throw this.toWriteError(error);
+    }
+
+    if (!updated) {
+      if (fileName) await this.logos.remove(fileName);
+      this.requireAssignedModerator(await this.requireAirline(id), moderatorId);
+      throw new ConflictException('Airline changed during the update. Retry.');
+    }
+
+    if (fileName && previousLogoUrl?.startsWith(LOGO_URL_PREFIX)) {
+      await this.logos.remove(previousLogoUrl.slice(LOGO_URL_PREFIX.length));
+    }
+    return this.toProfile(updated);
+  }
+
+  private async requireAirline(id: string): Promise<AirlineDocument> {
+    const airline = await this.airlines.findById(id).exec();
+    if (!airline) {
+      throw new NotFoundException('Airline not found');
+    }
+    return airline;
+  }
+
+  private requireAssignedModerator(
+    airline: AirlineDocument,
+    moderatorId: string,
+  ): void {
+    if (!airline.moderatorId?.equals(moderatorId)) {
+      throw new ForbiddenException('You can only edit your assigned airline');
+    }
+  }
+
+  private toWriteError(error: unknown): unknown {
+    if (error instanceof mongo.MongoServerError && error.code === 11000) {
+      return new ConflictException('An airline with this code already exists');
+    }
+    return error;
+  }
+
+  private toProfile(airline: AirlineDocument) {
     return {
       id: airline._id.toString(),
       name: airline.name,

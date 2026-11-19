@@ -4,7 +4,10 @@ import {
   Get,
   Header,
   Param,
+  Patch,
   Post,
+  Req,
+  UnauthorizedException,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -19,6 +22,7 @@ import {
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiPayloadTooLargeResponse,
   ApiProduces,
@@ -27,14 +31,19 @@ import {
 } from '@nestjs/swagger';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import type { AuthenticatedRequest } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { ParseObjectIdPipe } from '../itineraries/common/parse-object-id.pipe';
 import type { UploadedImageFile } from '../itineraries/storage/uploaded-image-file';
 import { UserRole } from '../users/schemas/user.schema';
 import { AirlinesService } from './airlines.service';
 import { CreateAirlineDto } from './dto/create-airline.dto';
+import { UpdateAirlineDto } from './dto/update-airline.dto';
 import { AirlineLogoStorageService } from './storage/airline-logo-storage.service';
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
+const logoUpload = () =>
+  FileInterceptor('logo', { limits: { fileSize: MAX_LOGO_BYTES, files: 1 } });
 
 @ApiTags('Airlines')
 @Controller('api/airlines')
@@ -47,11 +56,7 @@ export class AirlinesController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
-  @UseInterceptors(
-    FileInterceptor('logo', {
-      limits: { fileSize: MAX_LOGO_BYTES, files: 1 },
-    }),
-  )
+  @UseInterceptors(logoUpload())
   @ApiCookieAuth('access_token')
   @ApiOperation({
     summary: 'Create an airline profile (Admin, FLT-01)',
@@ -90,5 +95,56 @@ export class AirlinesController {
   @ApiNotFoundResponse({ description: 'Airline logo not found' })
   getLogo(@Param('fileName') fileName: string) {
     return this.logos.get(fileName);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Get an airline profile by ID (FLT-01)' })
+  @ApiOkResponse({ description: 'The airline profile' })
+  @ApiBadRequestResponse({ description: 'Invalid airline ID' })
+  @ApiNotFoundResponse({ description: 'Airline not found' })
+  getById(@Param('id', ParseObjectIdPipe) id: string) {
+    return this.airlines.getById(id);
+  }
+
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  @UseInterceptors(logoUpload())
+  @ApiCookieAuth('access_token')
+  @ApiOperation({
+    summary: 'Update an assigned airline profile (Airline moderator, FLT-01)',
+    description:
+      'Send at least one field. Use multipart form data to replace the logo with a JPG or PNG up to 5 MB. JSON is accepted for name and code changes.',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', example: 'EgyptAir' },
+        code: { type: 'string', example: 'MS' },
+        logo: { type: 'string', format: 'binary' },
+      },
+    },
+  })
+  @ApiOkResponse({ description: 'The updated airline profile' })
+  @ApiBadRequestResponse({ description: 'Invalid ID, profile fields, or logo' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  @ApiForbiddenResponse({ description: 'Assigned airline moderator required' })
+  @ApiNotFoundResponse({ description: 'Airline not found' })
+  @ApiConflictResponse({
+    description: 'Duplicate code or concurrent logo update',
+  })
+  @ApiPayloadTooLargeResponse({ description: 'Logo is larger than 5 MB' })
+  update(
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body() dto: UpdateAirlineDto,
+    @Req() request: AuthenticatedRequest,
+    @UploadedFile() logo: UploadedImageFile | undefined,
+  ) {
+    if (!request.user) {
+      throw new UnauthorizedException('Authentication required');
+    }
+    return this.airlines.update(id, request.user.userId, dto, logo);
   }
 }

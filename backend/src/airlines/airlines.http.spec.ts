@@ -3,8 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
-import { mongo, Mongoose } from 'mongoose';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mongo, Mongoose, Types } from 'mongoose';
+import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import request from 'supertest';
@@ -22,22 +22,58 @@ const PNG = Buffer.from(
   'base64',
 );
 
-describe('POST /api/airlines', () => {
+describe('Airline profiles (HTTP)', () => {
   let app: INestApplication<App>;
   let uploads: string;
   const AirlineModel = new Mongoose().model(Airline.name, AirlineSchema);
   const storedAirlines = new Map<string, AirlineDocument>();
+  const assignedModerator = new Types.ObjectId();
+  const otherModerator = new Types.ObjectId();
+  const findById = (id: string) =>
+    [...storedAirlines.values()].find((airline) => airline._id.equals(id));
+
+  function requireUniqueCode(airline: AirlineDocument) {
+    const existing = storedAirlines.get(airline.code);
+    if (existing && !existing._id.equals(airline._id)) {
+      throw new mongo.MongoServerError({
+        code: 11000,
+        errmsg: 'Duplicate airline code',
+      });
+    }
+  }
+
   const airlineModel = {
     init: jest.fn(),
+    findById: jest.fn((id: string) => ({
+      exec: () => Promise.resolve(findById(id) ?? null),
+    })),
+    findOneAndUpdate: jest.fn(
+      (
+        filter: { _id: string; moderatorId: string; logoUrl?: string | null },
+        update: { $set: Partial<Airline> },
+      ) => ({
+        exec: async () => {
+          const current = findById(filter._id);
+          if (!current?.moderatorId?.equals(filter.moderatorId)) return null;
+          if ('logoUrl' in filter && filter.logoUrl !== current.logoUrl) {
+            return null;
+          }
+          const updated = new AirlineModel({
+            ...current.toObject(),
+            ...update.$set,
+          });
+          await updated.validate();
+          requireUniqueCode(updated);
+          storedAirlines.delete(current.code);
+          storedAirlines.set(updated.code, updated);
+          return updated;
+        },
+      }),
+    ),
     create: async (profile: Partial<Airline>) => {
       const airline = new AirlineModel(profile);
       await airline.validate();
-      if (storedAirlines.has(airline.code)) {
-        throw new mongo.MongoServerError({
-          code: 11000,
-          errmsg: 'Duplicate airline code',
-        });
-      }
+      requireUniqueCode(airline);
       storedAirlines.set(airline.code, airline);
       return airline;
     },
@@ -45,6 +81,7 @@ describe('POST /api/airlines', () => {
 
   beforeAll(async () => {
     uploads = await mkdtemp(join(tmpdir(), 'travel-airline-logos-'));
+    await mkdir(join(uploads, 'airlines'));
     const module = await Test.createTestingModule({
       controllers: [AirlinesController],
       providers: [
@@ -59,7 +96,13 @@ describe('POST /api/airlines', () => {
               userId: token,
               sessionId: 'test-session',
             }),
-            getAuthenticatedUser: (userId: string) => ({ role: userId }),
+            getAuthenticatedUser: (userId: string) => ({
+              role:
+                assignedModerator.equals(userId) ||
+                otherModerator.equals(userId)
+                  ? UserRole.AIRLINE_MODERATOR
+                  : userId,
+            }),
           },
         },
       ],
@@ -171,5 +214,191 @@ describe('POST /api/airlines', () => {
       .field('code', 'BA')
       .attach('logo', logo, 'image.png')
       .expect(201);
+  });
+
+  describe('GET /api/airlines/:id', () => {
+    it('lets a guest read the profile created by an admin', async () => {
+      const created = await create()
+        .field('name', 'Lufthansa')
+        .field('code', 'LH')
+        .attach('logo', PNG, 'image.png')
+        .expect(201);
+      const profile = created.body as { id: string };
+
+      await http()
+        .get(`/api/airlines/${profile.id}`)
+        .expect(200)
+        .expect(profile);
+    });
+
+    it('returns the status of an inactive airline and keeps its moderator private', async () => {
+      const airline = await airlineModel.create({
+        name: 'Air France',
+        code: 'AF',
+        moderatorId: new Types.ObjectId(),
+        isActive: false,
+      });
+      const id = airline._id.toString();
+
+      await http().get(`/api/airlines/${id}`).expect(200).expect({
+        id,
+        name: 'Air France',
+        code: 'AF',
+        logoUrl: null,
+        isActive: false,
+      });
+    });
+
+    it('returns 400 for an invalid ID before querying the database', async () => {
+      await http().get('/api/airlines/not-an-id').expect(400);
+      expect(airlineModel.findById).not.toHaveBeenCalledWith('not-an-id');
+    });
+
+    it('returns 404 when the ID is valid and the airline does not exist', async () => {
+      const id = new Types.ObjectId().toString();
+      await http().get(`/api/airlines/${id}`).expect(404);
+    });
+  });
+
+  describe('PATCH /api/airlines/:id', () => {
+    let airlineId: string;
+    let codeNumber = 0;
+    const update = (id: string, moderatorId = assignedModerator.toString()) =>
+      http()
+        .patch(`/api/airlines/${id}`)
+        .set('Cookie', `access_token=${moderatorId}`);
+
+    beforeEach(async () => {
+      const airline = await airlineModel.create({
+        name: 'Test Airline',
+        code: `TEST${++codeNumber}`,
+        moderatorId: assignedModerator,
+      });
+      airlineId = airline._id.toString();
+    });
+
+    it('updates an assigned profile with trimmed fields and uppercase code', async () => {
+      const profile = {
+        id: airlineId,
+        name: 'New Airline',
+        code: 'NA',
+        logoUrl: null,
+        isActive: true,
+      };
+      await update(airlineId)
+        .send({ name: '  New Airline ', code: ' na ' })
+        .expect(200)
+        .expect(profile);
+      await http()
+        .get(`/api/airlines/${airlineId}`)
+        .expect(200)
+        .expect(profile);
+    });
+
+    it('rejects guests, administrators, and moderators assigned elsewhere', async () => {
+      const payload = { name: 'Other airline' };
+      await http()
+        .patch(`/api/airlines/${airlineId}`)
+        .send(payload)
+        .expect(401);
+      await update(airlineId, UserRole.ADMIN).send(payload).expect(403);
+      await update(airlineId, otherModerator.toString())
+        .send(payload)
+        .expect(403);
+    });
+
+    it('rejects invalid, missing, and unassigned airline IDs', async () => {
+      await update('not-an-id').send({ name: 'New Airline' }).expect(400);
+      await update(new Types.ObjectId().toString())
+        .send({ name: 'New Airline' })
+        .expect(404);
+      const unassigned = await airlineModel.create({
+        name: 'Unassigned Airline',
+        code: 'UA',
+      });
+      await update(unassigned._id.toString())
+        .send({ name: 'New Airline' })
+        .expect(403);
+    });
+
+    it('rejects empty updates, nulls, and server-managed fields', async () => {
+      await update(airlineId).send({}).expect(400);
+      await update(airlineId).send({ name: null }).expect(400);
+      await update(airlineId).send({ code: '  ' }).expect(400);
+      await update(airlineId).send({ isActive: false }).expect(400);
+      await update(airlineId).send({ moderatorId: null }).expect(400);
+    });
+
+    it('replaces a logo, cleans up the old file, and preserves other fields', async () => {
+      const first = await update(airlineId)
+        .attach('logo', PNG, 'first.png')
+        .expect(200);
+      const { logoUrl: firstUrl, code } = first.body as {
+        logoUrl: string;
+        code: string;
+      };
+      const second = await update(airlineId)
+        .attach('logo', PNG, 'second.png')
+        .expect(200);
+      const { logoUrl: secondUrl } = second.body as { logoUrl: string };
+
+      expect(secondUrl).not.toBe(firstUrl);
+      await http().get(firstUrl).expect(404);
+      await http()
+        .get(secondUrl)
+        .expect('Content-Type', 'image/png')
+        .expect(200);
+      await update(airlineId)
+        .send({ name: 'Renamed Airline' })
+        .expect(200)
+        .expect({
+          id: airlineId,
+          name: 'Renamed Airline',
+          code,
+          logoUrl: secondUrl,
+          isActive: true,
+        });
+    });
+
+    it('rejects a duplicate code and cleans up the submitted logo', async () => {
+      const existing = await airlineModel.create({
+        name: 'Existing Airline',
+        code: 'DUPE',
+      });
+      const files = await readdir(join(uploads, 'airlines'));
+      await update(airlineId)
+        .field('code', existing.code.toLowerCase())
+        .attach('logo', PNG, 'duplicate.png')
+        .expect(409);
+      expect(await readdir(join(uploads, 'airlines'))).toEqual(files);
+      expect(findById(airlineId)?.logoUrl).toBeNull();
+    });
+
+    it('returns 403 if the moderator assignment changes before the write', async () => {
+      airlineModel.findOneAndUpdate.mockImplementationOnce(() => ({
+        exec: () => {
+          const airline = findById(airlineId);
+          if (airline) airline.moderatorId = otherModerator;
+          return Promise.resolve(null);
+        },
+      }));
+      await update(airlineId).send({ name: 'Unauthorized rename' }).expect(403);
+      expect(findById(airlineId)?.name).toBe('Test Airline');
+    });
+
+    it('preserves the current logo when a concurrent replacement wins', async () => {
+      const current = await update(airlineId)
+        .attach('logo', PNG, 'current.png')
+        .expect(200);
+      const { logoUrl } = current.body as { logoUrl: string };
+      const files = await readdir(join(uploads, 'airlines'));
+      airlineModel.findOneAndUpdate.mockReturnValueOnce({
+        exec: () => Promise.resolve(null),
+      });
+
+      await update(airlineId).attach('logo', PNG, 'new.png').expect(409);
+      expect(await readdir(join(uploads, 'airlines'))).toEqual(files);
+      await http().get(logoUrl).expect(200);
+    });
   });
 });
