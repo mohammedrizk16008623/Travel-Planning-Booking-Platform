@@ -7,6 +7,7 @@ import { AppService } from './app.service';
 
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
+import { AirportsModule } from './airports/airports.module';
 import { ItinerariesModule } from './itineraries/itineraries.module';
 import { BlogModule } from './blog/blog.module';
 import { AdminModule } from './admin/admin.module';
@@ -35,6 +36,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 
     UsersModule,
     AuthModule,
+    AirportsModule,
     ItinerariesModule,
     BlogModule,
     AdminModule,
