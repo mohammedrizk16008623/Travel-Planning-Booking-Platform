@@ -833,3 +833,30 @@ Verification:
   files (payments.service.spec.ts); not changed here.
 - I reviewed the changes before committing.
 ================================================
+
+================================================
+Date: 2026-11-19
+Student: Sam
+Tool: ChatGPT
+Related Requirement: GEN-07 - Admin Audit Logs
+
+Prompt:
+Help implement the GET /api/admin/audit-logs
+endpoint for the NestJS backend, including
+MongoDB audit-log storage, admin-only access,
+pagination, filtering, and recording existing
+administrative actions.
+
+How the output was used:
+- Created the AuditLog Mongoose schema.
+- Registered the schema in AdminModule.
+- Created AuditLogsService and AuditLogsController.
+- Implemented GET /api/admin/audit-logs.
+- Protected the endpoint using JWT and role guards.
+- Added pagination and filtering by action and date.
+- Added a reusable method to record admin actions.
+- Integrated audit recording into account suspension,
+  reactivation, and administrative password resets.
+- Fixed a missing Stripe dependency affecting the build.
+- Verified the build, unit tests, and ESLint.
+================================================
