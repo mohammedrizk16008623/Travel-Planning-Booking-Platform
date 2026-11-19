@@ -890,3 +890,22 @@ added logo replacement and cleanup, handled duplicate codes and stale
 logo updates, and tested those paths with simulated database writes.
 The backend build, lint, and all 25 focused tests passed.
 ================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-04, FLT-08
+
+Prompt:
+Create a separate FLT-08 branch and implement
+PUT /api/airlines/:id/baggage-policy. Let the assigned airline moderator
+set the price per extra bag and the maximum extra bags per passenger.
+Keep the per-bag weight limit on the cabin so the policy cannot
+override it.
+
+How the output was used:
+Codex added the baggage policy to the existing airline schema and
+implemented a guarded PUT route. It added tests for policy replacement,
+a zero bag allowance, invalid inputs, and moderator ownership. The
+backend build, airline-module lint, and 37 focused tests passed with
+simulated database operations.
+================================================

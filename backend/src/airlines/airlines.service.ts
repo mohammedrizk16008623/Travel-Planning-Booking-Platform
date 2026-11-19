@@ -12,6 +12,7 @@ import { detectImageType } from '../itineraries/storage/image-signature';
 import type { UploadedImageFile } from '../itineraries/storage/uploaded-image-file';
 import { CreateAirlineDto } from './dto/create-airline.dto';
 import { UpdateAirlineDto } from './dto/update-airline.dto';
+import type { UpdateBaggagePolicyDto } from './dto/update-baggage-policy.dto';
 import { Airline } from './schemas/airline.schema';
 import type { AirlineDocument } from './schemas/airline.schema';
 import { AirlineLogoStorageService } from './storage/airline-logo-storage.service';
@@ -100,6 +101,30 @@ export class AirlinesService implements OnModuleInit {
       await this.logos.remove(previousLogoUrl.slice(LOGO_URL_PREFIX.length));
     }
     return this.toProfile(updated);
+  }
+
+  async updateBaggagePolicy(
+    id: string,
+    moderatorId: string,
+    dto: UpdateBaggagePolicyDto,
+  ): Promise<UpdateBaggagePolicyDto> {
+    const policy = {
+      extraBagPrice: dto.extraBagPrice,
+      maxExtraBagsPerPassenger: dto.maxExtraBagsPerPassenger,
+    };
+    const updated = await this.airlines
+      .findOneAndUpdate(
+        { _id: id, moderatorId },
+        { $set: { baggagePolicy: policy } },
+        { returnDocument: 'after', runValidators: true },
+      )
+      .exec();
+
+    if (!updated) {
+      this.requireAssignedModerator(await this.requireAirline(id), moderatorId);
+      throw new ConflictException('Airline changed during the update. Retry.');
+    }
+    return policy;
   }
 
   private async requireAirline(id: string): Promise<AirlineDocument> {

@@ -401,4 +401,80 @@ describe('Airline profiles (HTTP)', () => {
       await http().get(logoUrl).expect(200);
     });
   });
+
+  describe('PUT /api/airlines/:id/baggage-policy', () => {
+    let airlineId: string;
+    let fixture = 0;
+    const policy = { extraBagPrice: 450, maxExtraBagsPerPassenger: 2 };
+    const path = (id = airlineId) => `/api/airlines/${id}/baggage-policy`;
+    const put = (actor = assignedModerator.toString(), id = airlineId) =>
+      http().put(path(id)).set('Cookie', `access_token=${actor}`);
+
+    beforeEach(async () => {
+      const airline = await airlineModel.create({
+        name: 'Baggage Policy Airline',
+        code: `BP${++fixture}`,
+        moderatorId: assignedModerator,
+      });
+      airlineId = airline._id.toString();
+    });
+
+    it('sets and replaces one policy, including a zero extra-bag limit', async () => {
+      expect(findById(airlineId)?.baggagePolicy).toBeNull();
+      await put().send(policy).expect(200).expect(policy);
+
+      const replacement = { extraBagPrice: 575.5, maxExtraBagsPerPassenger: 0 };
+      await put().send(replacement).expect(200).expect(replacement);
+      await put().send(replacement).expect(200).expect(replacement);
+
+      expect(findById(airlineId)?.toObject()).toMatchObject({
+        name: 'Baggage Policy Airline',
+        moderatorId: assignedModerator,
+        baggagePolicy: replacement,
+      });
+      expect(findById(airlineId)?.toObject().baggagePolicy).toEqual(
+        replacement,
+      );
+    });
+
+    it('checks role, assignment, and airline ID before changing the policy', async () => {
+      await http().put(path()).send(policy).expect(401);
+      await put(UserRole.ADMIN).send(policy).expect(403);
+      await put(otherModerator.toString()).send(policy).expect(403);
+      await put(assignedModerator.toString(), 'not-an-id')
+        .send(policy)
+        .expect(400);
+      await put(assignedModerator.toString(), new Types.ObjectId().toString())
+        .send(policy)
+        .expect(404);
+      expect(findById(airlineId)?.baggagePolicy).toBeNull();
+    });
+
+    it.each([
+      ['a missing price', { maxExtraBagsPerPassenger: 2 }],
+      ['a missing bag count', { extraBagPrice: 450 }],
+      ['a zero price', { ...policy, extraBagPrice: 0 }],
+      ['a negative price', { ...policy, extraBagPrice: -1 }],
+      ['a string price', { ...policy, extraBagPrice: '450' }],
+      ['a negative bag count', { ...policy, maxExtraBagsPerPassenger: -1 }],
+      ['a fractional bag count', { ...policy, maxExtraBagsPerPassenger: 1.5 }],
+      ['a null bag count', { ...policy, maxExtraBagsPerPassenger: null }],
+      ['an airline-wide weight override', { ...policy, maxWeightPerBagKg: 32 }],
+    ])('rejects %s', async (_label, payload) => {
+      await put().send(payload).expect(400);
+      expect(findById(airlineId)?.baggagePolicy).toBeNull();
+    });
+
+    it('rejects a write if the airline has been reassigned', async () => {
+      airlineModel.findOneAndUpdate.mockImplementationOnce(() => ({
+        exec: () => {
+          const airline = findById(airlineId);
+          if (airline) airline.moderatorId = otherModerator;
+          return Promise.resolve(null);
+        },
+      }));
+      await put().send(policy).expect(403);
+      expect(findById(airlineId)?.baggagePolicy).toBeNull();
+    });
+  });
 });
