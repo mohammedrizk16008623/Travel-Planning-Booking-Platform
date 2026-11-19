@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   InternalServerErrorException,
+  NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
@@ -11,8 +12,10 @@ import { Connection, Model, Types, mongo } from 'mongoose';
 import { ITINERARY_AIRPORT_MODEL } from '../itineraries/schemas/reference-data.schema';
 import type { RefAirport } from '../itineraries/schemas/reference-data.schema';
 import { airportLocalTimeToUtc } from './airport-local-time';
+import type { CreateCabinDto } from './dto/create-cabin.dto';
 import type { CreateFlightDto } from './dto/create-flight.dto';
-import { Flight } from './schemas/flight.schema';
+import type { CabinInventory } from './schemas/cabin-inventory.schema';
+import { Flight, FlightStatus } from './schemas/flight.schema';
 
 interface AirlineAssignment {
   _id: Types.ObjectId;
@@ -92,6 +95,63 @@ export class FlightsService implements OnModuleInit {
       }
       throw error;
     }
+  }
+
+  async addCabin(moderatorId: string, flightId: string, dto: CreateCabinDto) {
+    const airlineId = await this.assignedAirlineId(moderatorId);
+    const cabin: CabinInventory = {
+      _id: new Types.ObjectId(),
+      cabinClass: dto.cabinClass,
+      totalSeats: dto.totalSeats,
+      price: dto.price,
+      freeBaggageAllowance: dto.freeBaggageAllowance,
+      maxWeightPerBagKg: dto.maxWeightPerBagKg,
+    };
+    const now = new Date(Date.now());
+
+    // Check the class in the same write that adds it. A separate existence
+    // check would let concurrent requests both add the same class.
+    const result = await this.flights
+      .updateOne(
+        {
+          _id: flightId,
+          airlineId,
+          status: FlightStatus.SCHEDULED,
+          departureTimeUtc: { $gt: now },
+          'cabins.cabinClass': { $ne: cabin.cabinClass },
+        },
+        { $push: { cabins: cabin } },
+        { runValidators: true },
+      )
+      .exec();
+
+    if (result.matchedCount === 0) {
+      const flight = await this.flights
+        .findById(flightId)
+        .select('airlineId status departureTimeUtc')
+        .lean()
+        .exec();
+      if (!flight) throw new NotFoundException('Flight not found');
+      if (!flight.airlineId.equals(airlineId)) {
+        throw new ForbiddenException(
+          'You can only add cabins to flights for your assigned airline',
+        );
+      }
+      if (
+        flight.status !== FlightStatus.SCHEDULED ||
+        flight.departureTimeUtc <= now
+      ) {
+        throw new ConflictException(
+          'Cabins can only be added to a scheduled flight before departure',
+        );
+      }
+      throw new ConflictException(
+        'That cabin class already exists on the flight',
+      );
+    }
+
+    const { _id, ...details } = cabin;
+    return { id: _id.toString(), ...details };
   }
 
   private async assignedAirlineId(

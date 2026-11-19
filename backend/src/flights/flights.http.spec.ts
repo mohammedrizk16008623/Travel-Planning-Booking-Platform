@@ -4,6 +4,7 @@ import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import { mongo, Mongoose, Types } from 'mongoose';
+import type { HydratedDocument } from 'mongoose';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AuthService } from '../auth/auth.service';
@@ -11,12 +12,15 @@ import { ITINERARY_AIRPORT_MODEL } from '../itineraries/schemas/reference-data.s
 import { UserRole } from '../users/schemas/user.schema';
 import { FlightsController } from './flights.controller';
 import { FlightsService } from './flights.service';
-import { Flight, FlightSchema } from './schemas/flight.schema';
+import type { CabinInventory } from './schemas/cabin-inventory.schema';
+import { Flight, FlightSchema, FlightStatus } from './schemas/flight.schema';
 
 describe('POST /api/flights', () => {
   let app: INestApplication<App>;
   const FlightModel = new Mongoose().model(Flight.name, FlightSchema);
-  const stored = new Map<string, Flight>();
+  const stored = new Map<string, HydratedDocument<Flight>>();
+  const findFlight = (id: string) =>
+    [...stored.values()].find((flight) => flight._id.equals(id));
   const moderator = new Types.ObjectId();
   const otherModerator = new Types.ObjectId();
   const unassignedModerator = new Types.ObjectId();
@@ -34,6 +38,38 @@ describe('POST /api/flights', () => {
   ];
   const flightModel = {
     init: jest.fn(),
+    findById: (id: string) => ({
+      select: () => ({
+        lean: () => ({ exec: () => Promise.resolve(findFlight(id) ?? null) }),
+      }),
+    }),
+    updateOne: (
+      filter: {
+        _id: string;
+        airlineId: Types.ObjectId;
+        status: FlightStatus;
+        departureTimeUtc: { $gt: Date };
+        'cabins.cabinClass': { $ne: CabinInventory['cabinClass'] };
+      },
+      update: { $push: { cabins: CabinInventory } },
+    ) => ({
+      exec: () => {
+        const flight = findFlight(filter._id);
+        if (
+          !flight ||
+          !flight.airlineId.equals(filter.airlineId) ||
+          flight.status !== filter.status ||
+          flight.departureTimeUtc <= filter.departureTimeUtc.$gt ||
+          flight.cabins.some(
+            (cabin) => cabin.cabinClass === filter['cabins.cabinClass'].$ne,
+          )
+        ) {
+          return Promise.resolve({ matchedCount: 0 });
+        }
+        flight.cabins.push(update.$push.cabins);
+        return Promise.resolve({ matchedCount: 1 });
+      },
+    }),
     create: async (input: Partial<Flight>) => {
       const flight = new FlightModel(input);
       await flight.validate();
@@ -299,5 +335,96 @@ describe('POST /api/flights', () => {
       201, 409,
     ]);
     expect(stored.size).toBe(1);
+  });
+
+  describe('POST /api/flights/:id/cabins', () => {
+    let flightId: string;
+    const cabin = {
+      cabinClass: 'Economy',
+      totalSeats: 120,
+      price: 4500.5,
+      freeBaggageAllowance: 0,
+      maxWeightPerBagKg: 23,
+    };
+    const add = (actor = moderator.toString(), id = flightId) =>
+      http()
+        .post(`/api/flights/${id}/cabins`)
+        .set('Cookie', `access_token=${actor}`);
+
+    beforeEach(async () => {
+      const response = await create().send(input).expect(201);
+      flightId = (response.body as { id: string }).id;
+    });
+
+    it('adds the four supported classes with stable cabin IDs', async () => {
+      const classes = ['Economy', 'Premium Economy', 'Business', 'First'];
+      const ids = new Set<string>();
+      for (const cabinClass of classes) {
+        const details = { ...cabin, cabinClass };
+        const response = await add().send(details).expect(201);
+        const { id, ...actual } = response.body as { id: string };
+        expect(id).toMatch(/^[0-9a-f]{24}$/);
+        expect(actual).toEqual(details);
+        ids.add(id);
+      }
+      const flight = findFlight(flightId);
+      expect(flight?.cabins.map(({ cabinClass }) => cabinClass)).toEqual(
+        classes,
+      );
+      expect(ids.size).toBe(4);
+      expect(flight?.cabins.map(({ _id }) => _id.toString())).toEqual([...ids]);
+    });
+
+    it('enforces authentication, ownership, and valid flight IDs', async () => {
+      await http()
+        .post(`/api/flights/${flightId}/cabins`)
+        .send(cabin)
+        .expect(401);
+      await add(UserRole.ADMIN).send(cabin).expect(403);
+      await add(otherModerator.toString()).send(cabin).expect(403);
+      await add(unassignedModerator.toString()).send(cabin).expect(403);
+      await add(moderator.toString(), 'not-an-id').send(cabin).expect(400);
+      await add(moderator.toString(), new Types.ObjectId().toString())
+        .send(cabin)
+        .expect(404);
+      expect(findFlight(flightId)?.cabins).toHaveLength(0);
+    });
+
+    it.each([
+      ['an unsupported cabin class', { cabinClass: 'Luxury' }],
+      ['zero seats', { totalSeats: 0 }],
+      ['fractional seats', { totalSeats: 2.5 }],
+      ['a string seat count', { totalSeats: '120' }],
+      ['a non-positive price', { price: 0 }],
+      ['a negative free baggage allowance', { freeBaggageAllowance: -1 }],
+      ['a fractional free baggage allowance', { freeBaggageAllowance: 0.5 }],
+      ['a non-positive baggage weight', { maxWeightPerBagKg: 0 }],
+      ['a null baggage weight', { maxWeightPerBagKg: null }],
+    ])('rejects %s', async (_label, fields) => {
+      await add()
+        .send({ ...cabin, ...fields })
+        .expect(400);
+      expect(findFlight(flightId)?.cabins).toHaveLength(0);
+    });
+
+    it('blocks changes once the flight is cancelled or has departed', async () => {
+      const flight = findFlight(flightId)!;
+      flight.status = FlightStatus.CANCELLED;
+      await add().send(cabin).expect(409);
+      flight.status = FlightStatus.SCHEDULED;
+      flight.departureTimeUtc = new Date(Date.now() - 1);
+      await add().send(cabin).expect(409);
+      expect(flight.cabins).toHaveLength(0);
+    });
+
+    it('never adds the same class twice, even on concurrent requests', async () => {
+      const responses = await Promise.all([
+        add().send(cabin),
+        add().send(cabin),
+      ]);
+      expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
+      expect(findFlight(flightId)?.cabins).toHaveLength(1);
+      await add().send(cabin).expect(409);
+    });
   });
 });

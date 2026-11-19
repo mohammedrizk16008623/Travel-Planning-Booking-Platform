@@ -33,6 +33,26 @@ tests passed. The HTTP tests used simulated database reads and writes.
 
 ================================================
 ================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-04
+
+Prompt:
+Start FLT-04 with POST /api/flights/:id/cabins. Use the flight schema
+from FLT-03. Let the assigned airline moderator add one cabin per class
+with its seat count, price, free bag count, and maximum weight per bag.
+Make sure two requests cannot add the same class to a flight.
+
+How the output was used:
+Codex added cabin inventory to the flight schema and implemented the
+moderator-only create route. It validated the cabin fields and used a
+conditional MongoDB update to prevent duplicate classes. The build,
+flight-module lint, and 72 focused tests passed. The HTTP tests used
+simulated database reads and writes.
+
+================================================
+================================================
 Date: 2026-11-01
 Student: Sam Shady Bostawros
 Tool: ChatGPT

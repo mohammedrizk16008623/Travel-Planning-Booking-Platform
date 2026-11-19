@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
+import { CabinInventory, CabinInventorySchema } from './cabin-inventory.schema';
 
 export enum FlightStatus {
   SCHEDULED = 'Scheduled',
@@ -32,6 +33,9 @@ export class Flight {
 
   @Prop({ enum: FlightStatus, default: FlightStatus.SCHEDULED, required: true })
   status!: FlightStatus;
+
+  @Prop({ type: [CabinInventorySchema], default: [] })
+  cabins!: CabinInventory[];
 }
 
 export const FlightSchema = SchemaFactory.createForClass(Flight);

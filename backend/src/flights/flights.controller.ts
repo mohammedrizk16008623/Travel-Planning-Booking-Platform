@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Param,
   Post,
   Req,
   UnauthorizedException,
@@ -12,6 +13,7 @@ import {
   ApiCookieAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNotFoundResponse,
   ApiOperation,
   ApiTags,
   ApiUnauthorizedResponse,
@@ -20,7 +22,9 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import type { AuthenticatedRequest } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { ParseObjectIdPipe } from '../itineraries/common/parse-object-id.pipe';
 import { UserRole } from '../users/schemas/user.schema';
+import { CreateCabinDto } from './dto/create-cabin.dto';
 import { CreateFlightDto } from './dto/create-flight.dto';
 import { FlightsService } from './flights.service';
 
@@ -50,5 +54,31 @@ export class FlightsController {
       throw new UnauthorizedException('Authentication required');
     }
     return this.flights.create(request.user.userId, dto);
+  }
+
+  @Post(':id/cabins')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({
+    summary: 'Add a cabin class to an assigned airline flight (FLT-04)',
+  })
+  @ApiCreatedResponse({ description: 'The created cabin inventory' })
+  @ApiBadRequestResponse({ description: 'Invalid flight ID or cabin details' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  @ApiForbiddenResponse({ description: 'Assigned airline moderator required' })
+  @ApiNotFoundResponse({ description: 'Flight not found' })
+  @ApiConflictResponse({
+    description: 'Cabin class already exists or the flight is not scheduled',
+  })
+  addCabin(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', ParseObjectIdPipe) flightId: string,
+    @Body() dto: CreateCabinDto,
+  ) {
+    if (!request.user) {
+      throw new UnauthorizedException('Authentication required');
+    }
+    return this.flights.addCabin(request.user.userId, flightId, dto);
   }
 }
