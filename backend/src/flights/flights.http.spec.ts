@@ -1,22 +1,64 @@
-import { ValidationPipe } from '@nestjs/common';
+import { ServiceUnavailableException, ValidationPipe } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import { mongo, Mongoose, Types } from 'mongoose';
+import type { HydratedDocument } from 'mongoose';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AuthService } from '../auth/auth.service';
 import { ITINERARY_AIRPORT_MODEL } from '../itineraries/schemas/reference-data.schema';
+import { Notification } from '../notifications/schemas/notification.schema';
 import { UserRole } from '../users/schemas/user.schema';
+import { FLIGHT_SCHEDULE_BOOKING_READER } from './flight-schedule-bookings.port';
 import { FlightsController } from './flights.controller';
 import { FlightsService } from './flights.service';
-import { Flight, FlightSchema } from './schemas/flight.schema';
+import type { CabinInventory } from './schemas/cabin-inventory.schema';
+import { Flight, FlightSchema, FlightStatus } from './schemas/flight.schema';
 
 describe('POST /api/flights', () => {
   let app: INestApplication<App>;
   const FlightModel = new Mongoose().model(Flight.name, FlightSchema);
-  const stored = new Map<string, Flight>();
+  const stored = new Map<string, HydratedDocument<Flight>>();
+  const findFlight = (id: string) =>
+    [...stored.values()].find((flight) => flight._id.equals(id));
+  const lookupFlight = (id: string) => ({
+    lean: () => ({ exec: () => Promise.resolve(findFlight(id) ?? null) }),
+  });
+  const beforeCabinUpdate = jest.fn();
+  const beforeScheduleUpdate = jest.fn();
+  const transactionSession = { flightScheduleTest: true };
+  const confirmedUserIds = jest.fn<
+    Promise<Types.ObjectId[]>,
+    [Types.ObjectId, object]
+  >();
+  const insertNotifications = jest.fn<
+    Promise<void>,
+    [Partial<Notification>[], object]
+  >();
+
+  type ScheduleFilter = {
+    _id: Types.ObjectId;
+    airlineId: Types.ObjectId;
+    status: FlightStatus;
+    departureAirport: string;
+    arrivalAirport: string;
+    departureTimeUtc: { $eq: Date; $gt: Date };
+    arrivalTimeUtc: Date;
+    hasBookings?: { $ne: true };
+  };
+
+  type CounterFilter = number | { $in: (number | null)[] };
+  function matchesCounter(
+    filter: CounterFilter | undefined,
+    value: number | null | undefined,
+  ) {
+    if (filter === undefined) return true;
+    return typeof filter === 'number'
+      ? filter === value
+      : filter.$in.includes(value ?? null);
+  }
   const moderator = new Types.ObjectId();
   const otherModerator = new Types.ObjectId();
   const unassignedModerator = new Types.ObjectId();
@@ -31,17 +73,141 @@ describe('POST /api/flights', () => {
   const airportRecords = [
     { iata_code: 'CAI', time_zone: 'Africa/Cairo' },
     { iata_code: 'LHR', time_zone: 'Europe/London' },
+    { iata_code: 'JFK', time_zone: 'America/New_York' },
   ];
+  function flightKey(flight: Flight) {
+    return [
+      flight.airlineId.toString(),
+      flight.flightNumber,
+      flight.departureLocalDate,
+    ].join('/');
+  }
   const flightModel = {
     init: jest.fn(),
+    findById: (id: string) => ({
+      ...lookupFlight(id),
+      select: () => lookupFlight(id),
+    }),
+    findOneAndUpdate: (
+      filter:
+        | ScheduleFilter
+        | {
+            _id: string;
+            airlineId: Types.ObjectId;
+            status: FlightStatus;
+            departureTimeUtc: { $gt: Date };
+            cabins: {
+              $elemMatch: {
+                _id: Types.ObjectId;
+                bookedSeats?: CounterFilter;
+                heldSeats?: CounterFilter;
+              };
+            };
+          },
+      update: { $set: Partial<Flight> | Record<string, number | undefined> },
+    ) => ({
+      lean: () => ({
+        exec: () => {
+          if ('departureAirport' in filter) {
+            beforeScheduleUpdate();
+            const flight = findFlight(filter._id.toString());
+            if (
+              !flight ||
+              !flight.airlineId.equals(filter.airlineId) ||
+              flight.status !== filter.status ||
+              flight.departureAirport !== filter.departureAirport ||
+              flight.arrivalAirport !== filter.arrivalAirport ||
+              flight.departureTimeUtc.getTime() !==
+                filter.departureTimeUtc.$eq.getTime() ||
+              flight.departureTimeUtc <= filter.departureTimeUtc.$gt ||
+              flight.arrivalTimeUtc.getTime() !==
+                filter.arrivalTimeUtc.getTime() ||
+              (filter.hasBookings !== undefined &&
+                (flight.hasBookings ||
+                  flight.cabins.some(
+                    (cabin) =>
+                      (cabin.bookedSeats ?? 0) > 0 ||
+                      (cabin.heldSeats ?? 0) > 0,
+                  )))
+            ) {
+              return Promise.resolve(null);
+            }
+            const saved = new FlightModel({
+              ...flight.toObject(),
+              ...update.$set,
+            });
+            const key = flightKey(saved);
+            if (key !== flightKey(flight) && stored.has(key)) {
+              return Promise.reject(
+                new mongo.MongoServerError({
+                  code: 11000,
+                  errmsg: 'Duplicate',
+                }),
+              );
+            }
+            stored.delete(flightKey(flight));
+            stored.set(key, saved);
+            return Promise.resolve(saved);
+          }
+          beforeCabinUpdate();
+          const flight = findFlight(filter._id);
+          if (
+            !flight ||
+            !flight.airlineId.equals(filter.airlineId) ||
+            flight.status !== filter.status ||
+            flight.departureTimeUtc <= filter.departureTimeUtc.$gt
+          ) {
+            return Promise.resolve(null);
+          }
+          const match = filter.cabins.$elemMatch;
+          const cabin = flight.cabins.find(({ _id }) => _id.equals(match._id));
+          if (
+            !cabin ||
+            !matchesCounter(match.bookedSeats, cabin.bookedSeats) ||
+            !matchesCounter(match.heldSeats, cabin.heldSeats)
+          ) {
+            return Promise.resolve(null);
+          }
+          const changes = update.$set as Record<string, number | undefined>;
+          const price = changes['cabins.$.price'];
+          const totalSeats = changes['cabins.$.totalSeats'];
+          if (price !== undefined) cabin.price = price;
+          if (totalSeats !== undefined) cabin.totalSeats = totalSeats;
+          return Promise.resolve(flight);
+        },
+      }),
+    }),
+    updateOne: (
+      filter: {
+        _id: string;
+        airlineId: Types.ObjectId;
+        status: FlightStatus;
+        departureTimeUtc: { $gt: Date };
+        'cabins.cabinClass': { $ne: CabinInventory['cabinClass'] };
+      },
+      update: { $push: { cabins: CabinInventory } },
+    ) => ({
+      exec: () => {
+        const flight = findFlight(filter._id);
+        if (
+          !flight ||
+          !flight.airlineId.equals(filter.airlineId) ||
+          flight.status !== filter.status ||
+          flight.departureTimeUtc <= filter.departureTimeUtc.$gt ||
+          flight.cabins.some(
+            (cabin) => cabin.cabinClass === filter['cabins.cabinClass'].$ne,
+          )
+        ) {
+          return Promise.resolve({ matchedCount: 0 });
+        }
+        flight.cabins.push(update.$push.cabins);
+        return Promise.resolve({ matchedCount: 1 });
+      },
+    }),
     create: async (input: Partial<Flight>) => {
       const flight = new FlightModel(input);
       await flight.validate();
-      const key = [
-        flight.airlineId.toString(),
-        flight.flightNumber,
-        flight.departureLocalDate,
-      ].join('/');
+      const key = flightKey(flight);
       if (stored.has(key)) {
         throw new mongo.MongoServerError({ code: 11000, errmsg: 'Duplicate' });
       }
@@ -64,6 +230,16 @@ describe('POST /api/flights', () => {
     }),
   };
   const connection = {
+    transaction: async (work: (session: object) => Promise<unknown>) => {
+      const snapshot = new Map(stored);
+      try {
+        return await work(transactionSession);
+      } catch (error) {
+        stored.clear();
+        for (const [key, flight] of snapshot) stored.set(key, flight);
+        throw error;
+      }
+    },
     collection: jest.fn((name: string) => {
       if (name !== 'airlines')
         throw new Error(`Unexpected collection: ${name}`);
@@ -102,6 +278,14 @@ describe('POST /api/flights', () => {
         { provide: getModelToken(Flight.name), useValue: flightModel },
         { provide: getModelToken(ITINERARY_AIRPORT_MODEL), useValue: airports },
         {
+          provide: getModelToken(Notification.name),
+          useValue: { insertMany: insertNotifications },
+        },
+        {
+          provide: FLIGHT_SCHEDULE_BOOKING_READER,
+          useValue: { confirmedUserIds },
+        },
+        {
           provide: AuthService,
           useValue: {
             verifyAccessToken: (token: string) => ({
@@ -132,6 +316,8 @@ describe('POST /api/flights', () => {
 
   beforeEach(() => {
     stored.clear();
+    confirmedUserIds.mockReset().mockResolvedValue([]);
+    insertNotifications.mockReset().mockResolvedValue(undefined);
     jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-20T00:00:00Z'));
   });
 
@@ -299,5 +485,315 @@ describe('POST /api/flights', () => {
       201, 409,
     ]);
     expect(stored.size).toBe(1);
+  });
+
+  describe('PATCH /api/flights/:id', () => {
+    let flightId: string;
+    const patch = (actor = moderator.toString(), id = flightId) =>
+      http().patch(`/api/flights/${id}`).set('Cookie', `access_token=${actor}`);
+    const revisedTimes = {
+      departureLocalDateTime: '2027-06-16T00:15',
+      arrivalLocalDateTime: '2027-06-16T04:00',
+    };
+
+    beforeEach(async () => {
+      const response = await create().send(input).expect(201);
+      flightId = (response.body as { id: string }).id;
+    });
+
+    it('converts revised local times to UTC and updates the search date', async () => {
+      const response = await patch().send(revisedTimes).expect(200);
+      expect(response.body).toMatchObject({
+        id: flightId,
+        flightNumber: input.flightNumber,
+        departureTimeUtc: '2027-06-15T21:15:00.000Z',
+        arrivalTimeUtc: '2027-06-16T03:00:00.000Z',
+        departureLocalDate: '2027-06-16',
+      });
+      expect(insertNotifications).not.toHaveBeenCalled();
+    });
+
+    it('allows an airport-only edit before bookings and preserves the UTC instant', async () => {
+      await patch()
+        .send({ departureLocalDateTime: '2027-06-15T00:40' })
+        .expect(200);
+      const response = await patch()
+        .send({ departureAirport: ' jfk ' })
+        .expect(200);
+      expect(response.body).toMatchObject({
+        departureAirport: 'JFK',
+        departureTimeUtc: '2027-06-14T21:40:00.000Z',
+        departureLocalDate: '2027-06-14',
+      });
+    });
+
+    it('checks the moderator, flight ID, and scheduled status', async () => {
+      await http()
+        .patch(`/api/flights/${flightId}`)
+        .send(revisedTimes)
+        .expect(401);
+      await patch(otherModerator.toString()).send(revisedTimes).expect(403);
+      await patch(moderator.toString(), 'not-an-id')
+        .send(revisedTimes)
+        .expect(400);
+      await patch(moderator.toString(), new Types.ObjectId().toString())
+        .send(revisedTimes)
+        .expect(404);
+      findFlight(flightId)!.status = FlightStatus.CANCELLED;
+      await patch().send(revisedTimes).expect(409);
+    });
+
+    it('rejects invalid fields and invalid local schedules', async () => {
+      for (const change of [
+        {},
+        { flightNumber: 'MS999' },
+        { departureAirport: null },
+        { departureAirport: 'AAA' },
+        { departureAirport: 'LHR' },
+        { departureLocalDateTime: '2026-11-19T23:00' },
+        { arrivalLocalDateTime: '2027-06-15T07:00' },
+      ]) {
+        await patch().send(change).expect(400);
+      }
+      expect(findFlight(flightId)?.departureAirport).toBe('CAI');
+    });
+
+    it('preserves the unique flight number and local date constraint', async () => {
+      await create()
+        .send({ ...input, ...revisedTimes })
+        .expect(201);
+      await patch().send(revisedTimes).expect(409);
+      expect(findFlight(flightId)?.departureLocalDate).toBe('2027-06-15');
+    });
+
+    it('blocks airport changes after any booking, including during a racing write', async () => {
+      beforeScheduleUpdate.mockImplementationOnce(() => {
+        findFlight(flightId)!.hasBookings = true;
+      });
+      await patch().send({ departureAirport: 'JFK' }).expect(409);
+      await patch().send({ departureAirport: 'JFK' }).expect(409);
+      expect(findFlight(flightId)?.departureAirport).toBe('CAI');
+      expect(confirmedUserIds).not.toHaveBeenCalled();
+    });
+
+    it('stores a single schedule notification per confirmed recipient in the transaction', async () => {
+      findFlight(flightId)!.hasBookings = true;
+      const first = new Types.ObjectId();
+      const second = new Types.ObjectId();
+      confirmedUserIds.mockResolvedValueOnce([first, second, first]);
+
+      await patch().send(revisedTimes).expect(200);
+      expect(confirmedUserIds).toHaveBeenCalledWith(
+        new Types.ObjectId(flightId),
+        transactionSession,
+      );
+      expect(insertNotifications).toHaveBeenCalledTimes(1);
+      const [docs, options] = insertNotifications.mock.calls[0];
+      expect(options).toEqual({ session: transactionSession });
+      expect(docs.map(({ userId }) => userId?.toString())).toEqual([
+        first.toString(),
+        second.toString(),
+      ]);
+      expect(docs[0]).toMatchObject({
+        type: 'flight_schedule_changed',
+        readAt: null,
+        data: {
+          flightId,
+          departureTimeUtc: '2027-06-15T21:15:00.000Z',
+          arrivalTimeUtc: '2027-06-16T03:00:00.000Z',
+        },
+      });
+
+      await patch().send(revisedTimes).expect(200);
+      expect(insertNotifications).toHaveBeenCalledTimes(1);
+    });
+
+    it('rolls back the schedule if its notification write fails', async () => {
+      findFlight(flightId)!.hasBookings = true;
+      confirmedUserIds.mockResolvedValueOnce([new Types.ObjectId()]);
+      insertNotifications.mockRejectedValueOnce(
+        new ServiceUnavailableException(),
+      );
+
+      await patch().send(revisedTimes).expect(503);
+      expect(findFlight(flightId)?.departureLocalDate).toBe('2027-06-15');
+    });
+  });
+
+  describe('POST /api/flights/:id/cabins', () => {
+    let flightId: string;
+    const cabin = {
+      cabinClass: 'Economy',
+      totalSeats: 120,
+      price: 4500.5,
+      freeBaggageAllowance: 0,
+      maxWeightPerBagKg: 23,
+    };
+    const add = (actor = moderator.toString(), id = flightId) =>
+      http()
+        .post(`/api/flights/${id}/cabins`)
+        .set('Cookie', `access_token=${actor}`);
+
+    beforeEach(async () => {
+      const response = await create().send(input).expect(201);
+      flightId = (response.body as { id: string }).id;
+    });
+
+    it('adds the four supported classes with stable cabin IDs', async () => {
+      const classes = ['Economy', 'Premium Economy', 'Business', 'First'];
+      const ids = new Set<string>();
+      for (const cabinClass of classes) {
+        const details = { ...cabin, cabinClass };
+        const response = await add().send(details).expect(201);
+        const { id, ...actual } = response.body as { id: string };
+        expect(id).toMatch(/^[0-9a-f]{24}$/);
+        expect(actual).toEqual(details);
+        ids.add(id);
+      }
+      const flight = findFlight(flightId);
+      expect(flight?.cabins.map(({ cabinClass }) => cabinClass)).toEqual(
+        classes,
+      );
+      expect(ids.size).toBe(4);
+      expect(flight?.cabins.map(({ _id }) => _id.toString())).toEqual([...ids]);
+    });
+
+    it('enforces authentication, ownership, and valid flight IDs', async () => {
+      await http()
+        .post(`/api/flights/${flightId}/cabins`)
+        .send(cabin)
+        .expect(401);
+      await add(UserRole.ADMIN).send(cabin).expect(403);
+      await add(otherModerator.toString()).send(cabin).expect(403);
+      await add(unassignedModerator.toString()).send(cabin).expect(403);
+      await add(moderator.toString(), 'not-an-id').send(cabin).expect(400);
+      await add(moderator.toString(), new Types.ObjectId().toString())
+        .send(cabin)
+        .expect(404);
+      expect(findFlight(flightId)?.cabins).toHaveLength(0);
+    });
+
+    it.each([
+      ['an unsupported cabin class', { cabinClass: 'Luxury' }],
+      ['zero seats', { totalSeats: 0 }],
+      ['fractional seats', { totalSeats: 2.5 }],
+      ['a string seat count', { totalSeats: '120' }],
+      ['a non-positive price', { price: 0 }],
+      ['a negative free baggage allowance', { freeBaggageAllowance: -1 }],
+      ['a fractional free baggage allowance', { freeBaggageAllowance: 0.5 }],
+      ['a non-positive baggage weight', { maxWeightPerBagKg: 0 }],
+      ['a null baggage weight', { maxWeightPerBagKg: null }],
+    ])('rejects %s', async (_label, fields) => {
+      await add()
+        .send({ ...cabin, ...fields })
+        .expect(400);
+      expect(findFlight(flightId)?.cabins).toHaveLength(0);
+    });
+
+    it('blocks changes once the flight is cancelled or has departed', async () => {
+      const flight = findFlight(flightId)!;
+      flight.status = FlightStatus.CANCELLED;
+      await add().send(cabin).expect(409);
+      flight.status = FlightStatus.SCHEDULED;
+      flight.departureTimeUtc = new Date(Date.now() - 1);
+      await add().send(cabin).expect(409);
+      expect(flight.cabins).toHaveLength(0);
+    });
+
+    it('never adds the same class twice, even on concurrent requests', async () => {
+      const responses = await Promise.all([
+        add().send(cabin),
+        add().send(cabin),
+      ]);
+      expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
+      expect(findFlight(flightId)?.cabins).toHaveLength(1);
+      await add().send(cabin).expect(409);
+    });
+  });
+
+  describe('PATCH /api/flights/:id/cabins/:cabinId', () => {
+    let flightId: string;
+    let cabinId: string;
+    const patch = (actor = moderator.toString(), id = cabinId) =>
+      http()
+        .patch(`/api/flights/${flightId}/cabins/${id}`)
+        .set('Cookie', `access_token=${actor}`);
+
+    beforeEach(async () => {
+      const flight = await create().send(input).expect(201);
+      flightId = (flight.body as { id: string }).id;
+      const cabin = await http()
+        .post(`/api/flights/${flightId}/cabins`)
+        .set('Cookie', `access_token=${moderator.toString()}`)
+        .send({
+          cabinClass: 'Economy',
+          totalSeats: 120,
+          price: 4500,
+          freeBaggageAllowance: 1,
+          maxWeightPerBagKg: 23,
+        })
+        .expect(201);
+      cabinId = (cabin.body as { id: string }).id;
+    });
+
+    it('changes only the selected price and keeps the cabin ID', async () => {
+      await patch().send({ price: 5000 }).expect(200).expect({
+        id: cabinId,
+        cabinClass: 'Economy',
+        totalSeats: 120,
+        price: 5000,
+        freeBaggageAllowance: 1,
+        maxWeightPerBagKg: 23,
+      });
+    });
+
+    it('allows capacity equal to booked plus held seats and rejects anything lower', async () => {
+      const cabin = findFlight(flightId)!.cabins[0];
+      cabin.bookedSeats = 12;
+      cabin.heldSeats = 4;
+      await patch().send({ totalSeats: 15, price: 5000 }).expect(409);
+      expect(cabin.price).toBe(4500);
+      const accepted = await patch().send({ totalSeats: 16 }).expect(200);
+      expect(accepted.body).toMatchObject({ totalSeats: 16 });
+      expect(cabin.bookedSeats).toBe(12);
+      expect(cabin.heldSeats).toBe(4);
+    });
+
+    it('refuses the write when holds change after the capacity check', async () => {
+      const cabin = findFlight(flightId)!.cabins[0];
+      beforeCabinUpdate.mockImplementationOnce(() => {
+        cabin.heldSeats = 30;
+      });
+      await patch().send({ totalSeats: 20, price: 5000 }).expect(409);
+      expect(cabin.totalSeats).toBe(120);
+      expect(cabin.price).toBe(4500);
+    });
+
+    it('treats missing counters on an older cabin as zero', async () => {
+      const cabin = findFlight(flightId)!.cabins[0];
+      Object.assign(cabin, { bookedSeats: undefined, heldSeats: undefined });
+      const updated = await patch().send({ totalSeats: 1 }).expect(200);
+      expect(updated.body).toMatchObject({ totalSeats: 1 });
+    });
+
+    it('checks ownership, schedule status, and the cabin ID', async () => {
+      await patch(otherModerator.toString()).send({ price: 5000 }).expect(403);
+      await patch(moderator.toString(), 'not-an-id')
+        .send({ price: 5000 })
+        .expect(400);
+      await patch(moderator.toString(), new Types.ObjectId().toString())
+        .send({ price: 5000 })
+        .expect(404);
+      findFlight(flightId)!.status = FlightStatus.CANCELLED;
+      await patch().send({ price: 5000 }).expect(409);
+    });
+
+    it('rejects empty updates, nulls, and client-supplied counters', async () => {
+      await patch().send({}).expect(400);
+      await patch().send({ totalSeats: null }).expect(400);
+      await patch().send({ totalSeats: 1.5 }).expect(400);
+      await patch().send({ price: 0 }).expect(400);
+      await patch().send({ bookedSeats: 0, heldSeats: 0 }).expect(400);
+    });
   });
 });

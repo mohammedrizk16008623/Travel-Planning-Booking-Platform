@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
+import { CabinInventory, CabinInventorySchema } from './cabin-inventory.schema';
 
 export enum FlightStatus {
   SCHEDULED = 'Scheduled',
@@ -32,6 +33,14 @@ export class Flight {
 
   @Prop({ enum: FlightStatus, default: FlightStatus.SCHEDULED, required: true })
   status!: FlightStatus;
+
+  // Set in the same transaction that creates a booking, including a
+  // pending booking. Keep as true even after cancellations and expiry.
+  @Prop({ default: false })
+  hasBookings!: boolean;
+
+  @Prop({ type: [CabinInventorySchema], default: [] })
+  cabins!: CabinInventory[];
 }
 
 export const FlightSchema = SchemaFactory.createForClass(Flight);

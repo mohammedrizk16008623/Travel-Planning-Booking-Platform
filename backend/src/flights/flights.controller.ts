@@ -1,6 +1,8 @@
 import {
   Body,
   Controller,
+  Param,
+  Patch,
   Post,
   Req,
   UnauthorizedException,
@@ -12,7 +14,10 @@ import {
   ApiCookieAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
   ApiOperation,
+  ApiServiceUnavailableResponse,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -20,8 +25,12 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import type { AuthenticatedRequest } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { ParseObjectIdPipe } from '../itineraries/common/parse-object-id.pipe';
 import { UserRole } from '../users/schemas/user.schema';
+import { CreateCabinDto } from './dto/create-cabin.dto';
 import { CreateFlightDto } from './dto/create-flight.dto';
+import { UpdateCabinDto } from './dto/update-cabin.dto';
+import { UpdateFlightScheduleDto } from './dto/update-flight-schedule.dto';
 import { FlightsService } from './flights.service';
 
 @ApiTags('Flights')
@@ -50,5 +59,96 @@ export class FlightsController {
       throw new UnauthorizedException('Authentication required');
     }
     return this.flights.create(request.user.userId, dto);
+  }
+
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({
+    summary: 'Edit the schedule of an assigned airline flight (FLT-05)',
+    description:
+      'Dates and times entered in this request are local to the selected airport. An airport-only change preserves the existing UTC instant. Airports cannot change once the flight has any booking.',
+  })
+  @ApiOkResponse({ description: 'The updated flight schedule' })
+  @ApiBadRequestResponse({ description: 'Invalid flight ID or schedule' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  @ApiForbiddenResponse({ description: 'Assigned airline moderator required' })
+  @ApiNotFoundResponse({ description: 'Flight not found' })
+  @ApiConflictResponse({
+    description:
+      'Flight, booking state, or duplicate local departure date prevents the edit',
+  })
+  @ApiServiceUnavailableResponse({
+    description: 'Confirmed-booking notification integration is unavailable',
+  })
+  updateSchedule(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', ParseObjectIdPipe) flightId: string,
+    @Body() dto: UpdateFlightScheduleDto,
+  ) {
+    if (!request.user) {
+      throw new UnauthorizedException('Authentication required');
+    }
+    return this.flights.updateSchedule(request.user.userId, flightId, dto);
+  }
+
+  @Post(':id/cabins')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({
+    summary: 'Add a cabin class to an assigned airline flight (FLT-04)',
+  })
+  @ApiCreatedResponse({ description: 'The created cabin inventory' })
+  @ApiBadRequestResponse({ description: 'Invalid flight ID or cabin details' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  @ApiForbiddenResponse({ description: 'Assigned airline moderator required' })
+  @ApiNotFoundResponse({ description: 'Flight not found' })
+  @ApiConflictResponse({
+    description: 'Cabin class already exists or the flight is not scheduled',
+  })
+  addCabin(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', ParseObjectIdPipe) flightId: string,
+    @Body() dto: CreateCabinDto,
+  ) {
+    if (!request.user) {
+      throw new UnauthorizedException('Authentication required');
+    }
+    return this.flights.addCabin(request.user.userId, flightId, dto);
+  }
+
+  @Patch(':id/cabins/:cabinId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({
+    summary: 'Update cabin price or seat capacity (FLT-04, FLT-05)',
+  })
+  @ApiOkResponse({ description: 'The updated cabin inventory' })
+  @ApiBadRequestResponse({ description: 'Invalid ID or cabin fields' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  @ApiForbiddenResponse({ description: 'Assigned airline moderator required' })
+  @ApiNotFoundResponse({ description: 'Flight or cabin not found' })
+  @ApiConflictResponse({
+    description:
+      'Flight is not scheduled or requested seat count is unavailable',
+  })
+  updateCabin(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', ParseObjectIdPipe) flightId: string,
+    @Param('cabinId', ParseObjectIdPipe) cabinId: string,
+    @Body() dto: UpdateCabinDto,
+  ) {
+    if (!request.user) {
+      throw new UnauthorizedException('Authentication required');
+    }
+    return this.flights.updateCabin(
+      request.user.userId,
+      flightId,
+      cabinId,
+      dto,
+    );
   }
 }
