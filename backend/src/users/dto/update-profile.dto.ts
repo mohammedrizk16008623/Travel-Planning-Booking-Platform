@@ -1,5 +1,5 @@
+import { Transform } from 'class-transformer';
 import {
-  IsOptional,
   IsString,
   IsNotEmpty,
   Length,
@@ -8,7 +8,10 @@ import {
 } from 'class-validator';
 
 export class UpdateProfileDto {
-  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @ValidateIf((_, value: unknown) => value !== undefined)
   @IsString()
   @IsNotEmpty()
   name?: string;
@@ -17,7 +20,7 @@ export class UpdateProfileDto {
   @IsString()
   phone?: string | null;
 
-  @IsOptional()
+  @ValidateIf((_, value: unknown) => value !== undefined)
   @IsString()
   @Length(3, 3)
   @Matches(/^[A-Z]{3}$/, {

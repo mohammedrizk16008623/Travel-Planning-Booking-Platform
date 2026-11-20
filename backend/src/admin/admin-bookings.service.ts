@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
+import { LIST_PAGE_SIZE, parseListPage } from '../common/list-pagination';
+import { localTime } from '../flight-bookings/flight-booking.rules';
 import { FlightBooking } from '../flight-bookings/schemas/flight-booking.schema';
 import { HotelBooking } from '../hotel-bookings/schemas/hotel-booking.schema';
 import { FlightBookingStatus } from '../flight-bookings/flight-bookings.constants';
@@ -26,6 +28,8 @@ export interface AdminBooking {
   providerName: string | null;
   startDate: Date;
   endDate: Date;
+  departureLocal?: ReturnType<typeof localTime> | null;
+  arrivalLocal?: ReturnType<typeof localTime> | null;
   amount: number;
   currency: string | null;
   status: string;
@@ -46,18 +50,8 @@ export class AdminBookingsService {
       throw new BadRequestException('Invalid booking type');
     }
 
-    const page = Number(query.page ?? '1');
-    const limit = Number(query.limit ?? '10');
-
-    if (
-      !Number.isSafeInteger(page) ||
-      page < 1 ||
-      !Number.isSafeInteger(limit) ||
-      limit < 1 ||
-      limit > 100
-    ) {
-      throw new BadRequestException('Invalid pagination');
-    }
+    const page = parseListPage(query.page, query.limit);
+    const limit = LIST_PAGE_SIZE;
 
     const parseDate = (value?: string): Date | undefined => {
       if (!value) return undefined;
@@ -128,20 +122,32 @@ export class AdminBookingsService {
       const flights = await this.flightModel.find(flightFilter).exec();
 
       bookings.push(
-        ...flights.map((booking) => ({
-          id: booking._id.toString(),
-          type: 'flight' as const,
-          reference: booking.bookingReference ?? null,
-          userId: booking.userId.toString(),
-          providerId: booking.segments[0]?.airlineId.toString() ?? null,
-          providerName: booking.segments[0]?.airlineName ?? null,
-          startDate: booking.departureTime,
-          endDate: booking.arrivalTime,
-          amount: booking.totalPrice,
-          currency: booking.currency,
-          status: booking.status,
-          createdAt: booking.createdAt,
-        })),
+        ...flights.map((booking): AdminBooking => {
+          const first = booking.segments[0];
+          const last = booking.segments.at(-1);
+          const departureZone = first?.origin?.timeZone;
+          const arrivalZone = last?.destination?.timeZone;
+          return {
+            id: booking._id.toString(),
+            type: 'flight',
+            reference: booking.bookingReference ?? null,
+            userId: booking.userId.toString(),
+            providerId: first?.airlineId.toString() ?? null,
+            providerName: first?.airlineName ?? null,
+            startDate: booking.departureTime,
+            endDate: booking.arrivalTime,
+            departureLocal: departureZone
+              ? localTime(booking.departureTime, departureZone)
+              : null,
+            arrivalLocal: arrivalZone
+              ? localTime(booking.arrivalTime, arrivalZone)
+              : null,
+            amount: booking.totalPrice,
+            currency: booking.currency,
+            status: booking.status,
+            createdAt: booking.createdAt,
+          };
+        }),
       );
     }
 

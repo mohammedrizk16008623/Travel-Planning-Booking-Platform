@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  Equals,
   IsDateString,
   IsEnum,
   IsInt,
@@ -8,6 +9,7 @@ import {
   Max,
   Min,
 } from 'class-validator';
+import { LIST_PAGE_SIZE } from '../../common/list-pagination';
 import { AccountActivityAction } from '../schemas/account-activity.schema';
 
 export class AccountActivityQueryDto {
@@ -19,12 +21,10 @@ export class AccountActivityQueryDto {
   @Max(1_000_000)
   page?: number;
 
-  @ApiPropertyOptional({ default: 10, minimum: 1, maximum: 100 })
+  @ApiPropertyOptional({ default: LIST_PAGE_SIZE, enum: [LIST_PAGE_SIZE] })
   @IsOptional()
   @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100)
+  @Equals(LIST_PAGE_SIZE)
   limit?: number;
 
   @ApiPropertyOptional({ enum: AccountActivityAction })

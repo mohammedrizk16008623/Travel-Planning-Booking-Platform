@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';
-import { UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { ReferenceDataService } from '../itineraries/reference-data.service';
 
 import { AccountActivityService } from '../account-activity/account-activity.service';
 import { UsersService } from './users.service';
@@ -13,6 +14,12 @@ describe('UsersService', () => {
     findById: jest.fn(),
     findOneAndUpdate: jest.fn(),
   };
+  const assertSupportedCurrency = jest.fn((currency: string) => {
+    if (!['EGP', 'USD'].includes(currency)) {
+      return Promise.reject(new BadRequestException('Unsupported currency'));
+    }
+    return Promise.resolve();
+  });
 
   const activeUser = {
     _id: 'user123',
@@ -32,6 +39,10 @@ describe('UsersService', () => {
         UsersService,
         { provide: AccountActivityService, useValue: { record: jest.fn() } },
         {
+          provide: ReferenceDataService,
+          useValue: { assertSupportedCurrency },
+        },
+        {
           provide: getModelToken(User.name),
           useValue: mockUserModel,
         },
@@ -46,6 +57,13 @@ describe('UsersService', () => {
   });
 
   // ACC-09: Update authenticated user profile
+
+  it('rejects an unsupported currency before saving the profile', async () => {
+    await expect(
+      service.updateMyProfile('user123', { preferredCurrency: 'ZZZ' }),
+    ).rejects.toThrow(BadRequestException);
+    expect(mockUserModel.findOneAndUpdate).not.toHaveBeenCalled();
+  });
 
   it('should update the authenticated user profile', async () => {
     mockUserModel.findOneAndUpdate.mockReturnValue({

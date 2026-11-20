@@ -1,6 +1,7 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
+import { ReferenceDataService } from '../itineraries/reference-data.service';
 
 import { AccountActivityService } from '../account-activity/account-activity.service';
 import { AccountActivityAction } from '../account-activity/schemas/account-activity.schema';
@@ -12,6 +13,7 @@ export class UsersService {
   constructor(
     @InjectModel(User.name)
     private readonly userModel: Model<User>,
+    private readonly referenceData: ReferenceDataService,
     private readonly activity: AccountActivityService,
   ) {}
 
@@ -51,6 +53,9 @@ export class UsersService {
     }
 
     if (updateProfileDto.preferredCurrency !== undefined) {
+      await this.referenceData.assertSupportedCurrency(
+        updateProfileDto.preferredCurrency,
+      );
       updates.preferredCurrency = updateProfileDto.preferredCurrency;
     }
 

@@ -11,11 +11,13 @@ import {
   HotelBookingSchema,
 } from '../hotel-bookings/schemas/hotel-booking.schema';
 import { AccountDeactivationService } from './account-deactivation.service';
+import { ReferenceDataModule } from '../itineraries/reference-data.module';
 import { User, UserSchema } from './schemas/user.schema';
 import { UsersService } from './users.service';
 
 @Module({
   imports: [
+    ReferenceDataModule,
     AccountActivityModule,
     MongooseModule.forFeature([
       { name: User.name, schema: UserSchema },

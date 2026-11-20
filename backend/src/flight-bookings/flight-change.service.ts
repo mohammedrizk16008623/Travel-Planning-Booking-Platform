@@ -527,7 +527,7 @@ export class FlightChangeService {
       });
       const updated = await this.bookingModel
         .findOneAndUpdate(
-          { _id: booking._id },
+          { _id: booking._id, [`changes.${at}.refundStatus`]: 'Pending' },
           {
             $set: {
               [`changes.${at}.refundStatus`]: result.status,
@@ -540,7 +540,10 @@ export class FlightChangeService {
         )
         .lean()
         .exec();
-      return (updated as StoredBooking | null) ?? booking;
+      const latest =
+        updated ??
+        (await this.bookingModel.findById(booking._id).lean().exec());
+      return (latest as StoredBooking | null) ?? booking;
     } catch (error) {
       // The change stands; the refund stays 'Pending' for a retry.
       this.logger.warn(

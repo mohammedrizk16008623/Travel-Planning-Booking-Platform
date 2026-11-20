@@ -3,6 +3,7 @@ import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model, Types } from 'mongoose';
 
 import { ItineraryCascadeService } from './itinerary-cascade.service';
+import { ItinerariesService } from './itineraries.service';
 import { Itinerary, ItineraryVisibility } from './schemas/itinerary.schema';
 
 /**
@@ -18,7 +19,19 @@ export class ItineraryModerationService {
     @InjectConnection()
     private readonly connection: Connection,
     private readonly cascade: ItineraryCascadeService,
+    private readonly itineraries: ItinerariesService,
   ) {}
+
+  async getForModeration(id: Types.ObjectId) {
+    const itinerary = await this.itineraryModel
+      .findOne({
+        _id: id,
+        $or: [{ isHidden: true }, { visibility: ItineraryVisibility.PUBLIC }],
+      })
+      .exec();
+    if (!itinerary) throw new NotFoundException('Itinerary not found');
+    return this.itineraries.buildDetail(itinerary, false);
+  }
 
   /** True if the itinerary exists and anyone may see it (for GEN-09 reports). */
   async isPubliclyVisible(id: Types.ObjectId): Promise<boolean> {

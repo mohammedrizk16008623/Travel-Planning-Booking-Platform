@@ -11,6 +11,7 @@ GIU Software Project I — Travel Planning and Booking Platform
 - A MongoDB Atlas database (the team connection string)
 - A Stripe account in test mode, plus the [Stripe CLI](https://docs.stripe.com/stripe-cli) for payment webhooks
 - Optional: an SMTP account for email verification (ACC-02) and password recovery (ACC-07)
+- Optional: an SMTP inbox for notification emails (GEN-01-B), e.g. a local Mailpit at `smtp://127.0.0.1:1025`; outside production every email goes to `SMTP_TEST_INBOX` (see `backend/README.md`)
 
 ## Backend setup
 

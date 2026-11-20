@@ -2,6 +2,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
@@ -10,6 +11,7 @@ import { Airline } from '../airlines/schemas/airline.schema';
 import { Hotel } from '../hotels/schemas/hotel.schema';
 import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
 import { AuditLogsService } from './audit-logs.service';
+import { NotificationEmailService } from '../notifications/notification-email.service';
 import { CreateModeratorDto } from './dto/create-moderator.dto';
 
 /** The provider a moderator role is linked to (ACC-13). */
@@ -30,6 +32,7 @@ export class ModeratorsService {
     @InjectConnection()
     private readonly connection: Connection,
     private readonly auditLogs: AuditLogsService,
+    @Optional() private readonly email?: NotificationEmailService,
   ) {}
 
   /**
@@ -115,6 +118,7 @@ export class ModeratorsService {
       moderatorId.toString(),
       { role: dto.role, providerType: label, providerId: dto.providerId },
     );
+    await this.email?.sendModeratorInvitation(email, name);
 
     return {
       message: `${label} moderator created successfully`,

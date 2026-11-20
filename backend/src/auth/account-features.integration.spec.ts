@@ -280,12 +280,12 @@ describe('Account verification (ACC-02) and activity history', () => {
       .expect(200);
     const filtered = await http()
       .get(travelerHistory)
-      .query({ action: 'PASSWORD_RESET', limit: 1 })
+      .query({ action: 'PASSWORD_RESET', limit: 10 })
       .set('Cookie', adminCookie)
       .expect(200);
     expect(filtered.body).toMatchObject({
       data: [{ action: 'PASSWORD_RESET', actorId: admin.id }],
-      pagination: { page: 1, limit: 1, total: 1 },
+      pagination: { page: 1, limit: 10, total: 1 },
     });
     expect(filtered.text).not.toContain('temporaryPassword');
     await http()

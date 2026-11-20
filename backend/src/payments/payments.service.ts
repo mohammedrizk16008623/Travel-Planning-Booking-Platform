@@ -2,7 +2,9 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -25,6 +27,8 @@ import {
   PaymentRefundStatus,
 } from './schemas/payment.schema';
 import { StripeClient } from './stripe.config';
+import { RefundReconciliationService } from './refunds/refund-reconciliation.service';
+import { RefundNotificationsService } from './refunds/refund-notifications.service';
 import {
   StripeWebhookEvent,
   WebhookEventStatus,
@@ -52,6 +56,8 @@ export type WebhookClaimResult =
   | { outcome: 'busy' };
 @Injectable()
 export class PaymentsService {
+  private readonly logger = new Logger(PaymentsService.name);
+
   constructor(
     @InjectModel(Payment.name)
     private readonly paymentModel: Model<Payment>,
@@ -63,6 +69,10 @@ export class PaymentsService {
     private readonly bookingProvider: BookingPaymentProvider,
 
     private readonly stripeClient: StripeClient,
+    @Optional()
+    private readonly refundReconciliation?: RefundReconciliationService,
+    @Optional()
+    private readonly refundNotifications?: RefundNotificationsService,
   ) {}
 
   async findById(id: string): Promise<PaymentDocument | null> {
@@ -1015,12 +1025,45 @@ if (decision === 'attempt_cancellation') {
     if (saved.matchedCount !== 1) {
       throw new ServiceUnavailableException('Refund persistence requires reconciliation');
     }
+    if (
+      status === PaymentRefundStatus.SUCCEEDED ||
+      status === PaymentRefundStatus.FAILED
+    ) {
+      try {
+        await this.refundNotifications?.publish({
+          bookingType: payment.bookingType,
+          bookingId: payment.bookingId,
+          amountMinor: payment.amountMinor,
+          currency: payment.currency,
+          status:
+            status === PaymentRefundStatus.SUCCEEDED ? 'Refunded' : 'Failed',
+          dedupeKey: payment.id,
+        });
+      } catch {
+        this.logger.warn(
+          `Could not publish refund outcome for payment ${payment.id}`,
+        );
+      }
+    }
     return status;
   }
 
   async processStripeWebhook(
     event: Stripe.Event,
   ): Promise<{ received: true; processed: boolean }> {
+    if (
+      event.type === 'refund.created' ||
+      event.type === 'refund.updated' ||
+      event.type === 'refund.failed'
+    ) {
+      return {
+        received: true,
+        processed:
+          (await this.refundReconciliation?.applyStripeEvent(
+            event.data.object,
+          )) ?? false,
+      };
+    }
     const supportedEvents = [
       'payment_intent.succeeded',
       'payment_intent.payment_failed',

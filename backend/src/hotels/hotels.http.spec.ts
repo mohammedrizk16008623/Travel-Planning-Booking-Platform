@@ -19,6 +19,16 @@ describe('Hotel routes validation (HTTP)', () => {
     updateHotel: jest.fn(() => Promise.resolve({})),
     searchHotels: jest.fn(() => Promise.resolve({ items: [] })),
     addRoomAvailability: jest.fn(() => Promise.resolve({})),
+    getAvailableRoomsForHotel: jest.fn(() =>
+      Promise.resolve(
+        Array.from({ length: 12 }, (_, index) => ({ id: index + 1 })),
+      ),
+    ),
+    getHotelAvailabilityCalendar: jest.fn(() =>
+      Promise.resolve(
+        Array.from({ length: 12 }, (_, index) => ({ id: index + 1 })),
+      ),
+    ),
   };
   const allow = {
     canActivate: (ctx: {
@@ -102,4 +112,25 @@ describe('Hotel routes validation (HTTP)', () => {
       .send({ startDate: '2027-01-01T00:00:00Z', endDate: '2027-01-05' })
       .expect(400);
   });
+
+  it.each([
+    'rooms/available?checkIn=2027-01-01&checkOut=2027-01-03',
+    'availability?startDate=2027-01-01&endDate=2027-01-03',
+  ])(
+    'paginates the %s list while keeping its array response',
+    async (route) => {
+      const url = `/api/hotels/507f1f77bcf86cd799439011/${route}`;
+      const first = await http()
+        .get(url)
+        .expect(200)
+        .expect('X-Page-Size', '10');
+      expect(first.body).toHaveLength(10);
+      await http()
+        .get(`${url}&page=2`)
+        .expect(200, [{ id: 11 }, { id: 12 }])
+        .expect('X-Total-Count', '12')
+        .expect('X-Total-Pages', '2');
+      await http().get(`${url}&page=0`).expect(400);
+    },
+  );
 });
