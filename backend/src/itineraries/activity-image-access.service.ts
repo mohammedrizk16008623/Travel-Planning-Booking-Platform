@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 
-import { UserRole } from '../users/schemas/user.schema';
+import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
 import { AuthenticatedUser } from './auth/authenticated-user';
 import { Activity } from './schemas/activity.schema';
 import { Itinerary, ItineraryVisibility } from './schemas/itinerary.schema';
@@ -16,7 +16,8 @@ import { Itinerary, ItineraryVisibility } from './schemas/itinerary.schema';
  * was public. A random file name alone is not enough: it only protects URLs
  * nobody has seen yet.
  *
- * - public and not hidden itinerary -> anyone, including guests
+ * - public and not hidden itinerary, owner not deactivated (ACC-12)
+ *   -> anyone, including guests
  * - otherwise -> only its owner, or an admin (GEN-10: hidden content stays
  *   visible to its author and admins)
  */
@@ -27,6 +28,8 @@ export class ActivityImageAccessService {
     private readonly activityModel: Model<Activity>,
     @InjectModel(Itinerary.name)
     private readonly itineraryModel: Model<Itinerary>,
+    @InjectModel(User.name)
+    private readonly userModel: Model<User>,
   ) {}
 
   /**
@@ -57,7 +60,8 @@ export class ActivityImageAccessService {
 
     if (
       itinerary.visibility === ItineraryVisibility.PUBLIC &&
-      !itinerary.isHidden
+      !itinerary.isHidden &&
+      !(await this.isOwnerDeactivated(itinerary.ownerId))
     ) {
       return true;
     }
@@ -68,5 +72,14 @@ export class ActivityImageAccessService {
       (viewer.userId === itinerary.ownerId.toString() ||
         viewer.role === UserRole.ADMIN)
     );
+  }
+
+  private async isOwnerDeactivated(ownerId: Types.ObjectId): Promise<boolean> {
+    const owner = await this.userModel
+      .findById(ownerId)
+      .select('status')
+      .lean()
+      .exec();
+    return owner?.status === UserStatus.DEACTIVATED;
   }
 }

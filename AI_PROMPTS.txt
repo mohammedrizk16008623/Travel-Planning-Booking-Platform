@@ -1428,6 +1428,21 @@ How the output was used:
 Date: 2026-11-20
 Student: Yassin Amr
 Tool: Claude (Claude Code)
+Related Requirement: ACC-12
+
+Prompt:
+(Same request as above: start with Sam's work and make the backend pristine.)
+Implement the missing ACC-12 account deactivation.
+
+How the output was used:
+Claude added POST /api/users/me/deactivate. The current password confirms it.
+It is blocked (409) while the user has an upcoming Confirmed flight or hotel
+booking, or a booking still awaiting payment (paying it later would confirm a
+booking for a gone account). The account is kept with status "deactivated"
+and its session ends. In my itineraries module, a deactivated user's public
+itineraries and their activity images are now hidden from search, the public
+view and cloning. Tests run against a real in-memory MongoDB, including a
+booking that appears in the middle of the deactivation.
 Related Requirement: ACC-13, ACC-15, GEN-07
 
 Prompt:
@@ -1494,5 +1509,28 @@ test that fails if any field with a `ref` is not a real ObjectId field, and
 added scripts/fix-string-object-ids.cjs (npm run fix:object-ids), which
 reports, and with --apply repairs, ids already saved as strings. All tests,
 the type check and the formatting of the changed lines pass.
+Related Requirement: GEN-07, GEN-09, GEN-10, ACC-12
+
+Prompt:
+Yes, you can edit the blog and Alaa's reviews files for the moderation work and
+"Deleted user". Yes, fix the id bug in all the schemas. Open the PRs anyway.
+
+How the output was used:
+- GEN-09: added POST /api/reports. A registered user reports a post, comment,
+  review or itinerary they can see, with a reason, at most once per item.
+- GEN-10: admins resolve reports (dismiss, hide, delete) and can hide or delete
+  any content directly (PATCH /api/admin/content/:type/:id/hide, DELETE
+  /api/admin/content/:type/:id). Posts, comments and reviews answered 501
+  before. Each module now has small moderation hooks that do their own
+  clean-up: comments and likes and image files for posts, comment counts for
+  comments, the hotel rating for reviews, and days, activities and image
+  files for itineraries (before, deleting an itinerary left all of that
+  behind). A report is claimed atomically, so two admins cannot resolve it in
+  two ways, and hiding or deleting content closes its other open reports.
+- GEN-07: every moderation action is audit-logged.
+- ACC-12: reviews by a deactivated account show "Deleted user".
+Tests run end to end over HTTP against an in-memory MongoDB with the real hooks
+of every module; each protection was also broken on purpose to check a test
+fails. The whole app was started once to check the module wiring.
 
 ================================================

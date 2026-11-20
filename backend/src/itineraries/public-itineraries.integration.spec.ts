@@ -70,6 +70,7 @@ describe('Public itineraries (HTTP)', () => {
     findById: jest.fn(() =>
       mockQuery({ name: 'Author Name', email: 'secret@example.com' }),
     ),
+    distinct: jest.fn(() => mockQuery([])),
   };
 
   beforeAll(async () => {

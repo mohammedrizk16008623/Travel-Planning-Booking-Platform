@@ -113,9 +113,43 @@ export class CommentsService {
 
   /** BLG-07: delete one of your own comments (hidden ones included). */
   async remove(user: BlogUser, commentId: string): Promise<void> {
+    await this.deleteComment(this.ownedFilter(user, commentId));
+  }
+
+  /**
+   * GEN-10 hook for the admin moderation flow: delete ANY comment, keeping
+   * the post's commentCount right, exactly like the author's own delete.
+   */
+  async adminRemove(commentId: Types.ObjectId): Promise<void> {
+    await this.deleteComment({ _id: commentId });
+  }
+
+  /**
+   * GEN-09: true if the comment exists, is not hidden, and sits on a post
+   * anyone may see.
+   */
+  async isPubliclyVisible(commentId: Types.ObjectId): Promise<boolean> {
+    const comment = await this.commentModel
+      .findOne({ _id: commentId, isHidden: false })
+      .select('postId')
+      .lean<{ postId: Types.ObjectId }>()
+      .exec();
+    if (!comment) return false;
+    return (
+      (await this.postModel
+        .exists({
+          _id: comment.postId,
+          status: PostStatus.PUBLISHED,
+          isHidden: false,
+        })
+        .exec()) !== null
+    );
+  }
+
+  private async deleteComment(filter: Record<string, unknown>): Promise<void> {
     await this.connection.transaction(async (session) => {
       const deleted = await this.commentModel
-        .findOneAndDelete(this.ownedFilter(user, commentId), { session })
+        .findOneAndDelete(filter, { session })
         .lean<CommentSource>()
         .exec();
       if (!deleted) {

@@ -117,6 +117,40 @@ export class PostsService {
 
   /** BLG-04: delete your own post with its comments, likes and images. */
   async remove(user: BlogUser, postId: string): Promise<void> {
+    await this.deletePost(this.access.ownedFilter(user, postId));
+  }
+
+  /**
+   * GEN-10 hook for the admin moderation flow: delete ANY post, with its
+   * comments, likes and images, exactly like the author's own delete.
+   */
+  async adminRemove(postId: Types.ObjectId): Promise<void> {
+    await this.deletePost({ _id: postId });
+  }
+
+  /**
+   * GEN-10 hook for the admin moderation flow: hide (or show again) any
+   * post. Hidden posts are visible only to their author and admins.
+   */
+  async setHidden(postId: Types.ObjectId, isHidden: boolean): Promise<void> {
+    const result = await this.postModel
+      .updateOne({ _id: postId }, { $set: { isHidden } })
+      .exec();
+    if (result.matchedCount === 0) {
+      throw new NotFoundException('Post not found');
+    }
+  }
+
+  /** GEN-09: true if the post exists and anyone may see it. */
+  async isPubliclyVisible(postId: Types.ObjectId): Promise<boolean> {
+    return (
+      (await this.postModel
+        .exists({ _id: postId, status: PostStatus.PUBLISHED, isHidden: false })
+        .exec()) !== null
+    );
+  }
+
+  private async deletePost(filter: Record<string, unknown>): Promise<void> {
     let fileNames: string[] = [];
 
     await this.connection.transaction(async (session) => {
@@ -124,7 +158,7 @@ export class PostsService {
       // uploaded just before the delete is still cleaned up (one uploaded
       // after it finds no post and removes its own file).
       const deleted = await this.postModel
-        .findOneAndDelete(this.access.ownedFilter(user, postId), { session })
+        .findOneAndDelete(filter, { session })
         .select('images.fileName')
         .lean<{ _id: Types.ObjectId; images: { fileName: string }[] }>()
         .exec();
