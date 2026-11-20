@@ -34,6 +34,7 @@ import { UserRole } from '../users/schemas/user.schema';
 import { ChangeFlightDto } from './dto/change-flight.dto';
 import { CreateFlightHoldDto } from './dto/create-flight-hold.dto';
 import { ListFlightBookingsQueryDto } from './dto/list-flight-bookings-query.dto';
+import { SeatMapQueryDto, SelectSeatsDto } from './dto/select-seats.dto';
 import { SubmitFlightBookingDto } from './dto/submit-flight-booking.dto';
 import { CurrentUserId } from './current-user-id.decorator';
 import { HOLD_MINUTES } from './flight-bookings.constants';
@@ -41,6 +42,7 @@ import { FlightBookingsService } from './flight-bookings.service';
 import { FlightChangeService } from './flight-change.service';
 import { MyFlightBookingsService } from './my-flight-bookings.service';
 import { renderFlightTicket } from './render-flight-ticket';
+import { SeatSelectionService } from './seat-selection.service';
 
 /*
  * Booking flights belongs to the "Registered User" actor; admins and
@@ -60,6 +62,7 @@ export class FlightBookingsController {
     private readonly bookings: FlightBookingsService,
     private readonly myBookings: MyFlightBookingsService,
     private readonly flightChanges: FlightChangeService,
+    private readonly seatSelection: SeatSelectionService,
   ) {}
 
   @Post('hold')
@@ -174,6 +177,62 @@ export class FlightBookingsController {
     @Param('id', ParseObjectIdPipe) id: string,
   ) {
     return this.myBookings.previewCancellation(userId, id);
+  }
+
+  @Get(':id/seats')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({
+    summary: 'Seat map of one flight of my booking (FLT-28)',
+    description:
+      'Every seat of the booked cabin, row by row, as free, taken (another booking) or mine (with the passenger index), plus the current seat of each passenger. canSelect says whether seats can be picked now.',
+  })
+  @ApiOkResponse({
+    description:
+      '{ leg, flightNumber, cabinClass, canSelect, reason, seatLetters, seatsFree, rows: [{ row, seats: [{ seat, status, passengerIndex }] }], passengers }',
+  })
+  @ApiBadRequestResponse({
+    description: 'Invalid id or leg, or a one-way booking asked for its return',
+  })
+  @ApiNotFoundResponse({ description: 'No such booking of mine' })
+  @ApiServiceUnavailableResponse({
+    description: 'The flights module is not connected yet',
+  })
+  seatMap(
+    @CurrentUserId() userId: string,
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Query() query: SeatMapQueryDto,
+  ) {
+    return this.seatSelection.seatMap(userId, id, query.leg);
+  }
+
+  @Patch(':id/seat')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Pick seats on one flight of my booking (FLT-28)',
+    description:
+      'Free of charge. Works on a Confirmed booking, or a held booking once the passenger details are in, until that flight departs. Each listed passenger gets the seat; passengers not listed keep theirs (list both to swap). Infants sit on a lap and get no seat. Two bookings can never get the same seat. Submitting new passenger details clears the seats; cancelling or changing the flight frees them.',
+  })
+  @ApiOkResponse({
+    description: '{ leg, flightNumber, cabinClass, seats, booking }',
+  })
+  @ApiBadRequestResponse({
+    description:
+      'Invalid body, unknown passenger or seat, an infant, a seat or passenger listed twice, details not submitted, or the flight has departed',
+  })
+  @ApiNotFoundResponse({ description: 'No such booking of mine' })
+  @ApiConflictResponse({
+    description:
+      'Seat already taken, booking not Confirmed or held, hold expired, or the booking changed meanwhile',
+  })
+  @ApiServiceUnavailableResponse({
+    description: 'The flights module is not connected yet',
+  })
+  selectSeats(
+    @CurrentUserId() userId: string,
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body() dto: SelectSeatsDto,
+  ) {
+    return this.seatSelection.selectSeats(userId, id, dto);
   }
 
   @Get(':id')

@@ -27,6 +27,7 @@ import { FlightsCatalogAdapter } from './flights-catalog.adapter';
 import { FLIGHT_REFUND_PORT } from './flight-bookings.constants';
 import { FlightChangeService } from './flight-change.service';
 import { MyFlightBookingsService } from './my-flight-bookings.service';
+import { SeatSelectionService } from './seat-selection.service';
 import {
   FlightBooking,
   FlightBookingSchema,
@@ -37,7 +38,7 @@ import {
 } from './team-ports';
 
 /**
- * Flight bookings: travellers (FLT-19 .. FLT-27) and airline moderators
+ * Flight bookings: travellers (FLT-19 .. FLT-28) and airline moderators
  * (FLT-06 cancel a flight, FLT-29 a flight's bookings and passenger list).
  *
  * Wired to the team's modules:
@@ -75,6 +76,7 @@ import {
     FlightNotifier,
     MyFlightBookingsService,
     FlightChangeService,
+    SeatSelectionService,
     AirlineFlightBookingsService,
     FlightsCatalogAdapter,
     { provide: FLIGHT_CATALOG_PORT, useExisting: FlightsCatalogAdapter },

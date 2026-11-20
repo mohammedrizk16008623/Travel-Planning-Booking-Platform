@@ -56,6 +56,15 @@ export function renderFlightTicket(ticket: FlightTicket): Promise<Buffer> {
       doc.text(
         `Included checked bags per seated passenger: ${includedBags} (max ${maxKgPerBag} kg each)`,
       );
+      // FLT-28: seats picked on this flight.
+      for (const { passengerIndex, seat } of flight.seats) {
+        const passenger = ticket.passengers[passengerIndex];
+        if (!passenger) continue;
+        doc.font(NAME_FONT).text(`Seat ${seat}: ${passenger.name}`, {
+          features: [],
+        });
+      }
+      doc.font('Helvetica');
     }
 
     doc.moveDown().font('Helvetica-Bold').fontSize(14).text('Passengers');

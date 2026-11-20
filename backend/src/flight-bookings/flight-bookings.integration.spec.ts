@@ -26,6 +26,7 @@ import { FlightBookingsService } from './flight-bookings.service';
 import { FlightChangeService } from './flight-change.service';
 import { FLIGHT_CATALOG_PORT } from './flight-catalog.port';
 import { MyFlightBookingsService } from './my-flight-bookings.service';
+import { SeatSelectionService } from './seat-selection.service';
 import { FlightBooking } from './schemas/flight-booking.schema';
 import { CAI, DXB, fakeCatalog, flight, HRG } from './testing/flight-fixtures';
 import { memoryConnection, memoryModel } from './testing/memory-model';
@@ -144,6 +145,7 @@ describe('Flight bookings over HTTP', () => {
         FlightBookingsService,
         MyFlightBookingsService,
         FlightChangeService,
+        SeatSelectionService,
         AuthService,
         { provide: AccountActivityService, useValue: { record: jest.fn() } },
         {

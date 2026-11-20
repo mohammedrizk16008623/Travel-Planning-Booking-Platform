@@ -31,6 +31,7 @@ import { ChangeLeg } from './dto/change-flight.dto';
 import { FlightNotifier } from './flight-notifier';
 import { FlightsCatalogAdapter } from './flights-catalog.adapter';
 import { MyFlightBookingsService } from './my-flight-bookings.service';
+import { SeatSelectionService } from './seat-selection.service';
 import {
   FlightBooking,
   FlightBookingSchema,
@@ -66,6 +67,7 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
   let flightId: string;
   let laterFlightId: string;
   let changes: FlightChangeService;
+  let seatPicker: SeatSelectionService;
   const departure = new Date(Date.now() + 10 * 24 * 3600 * 1000);
 
   const passport = { passportNumber: 'A1234567', passportExpiry: '2035-01-01' };
@@ -144,6 +146,7 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
         FlightScheduleBookingsReader,
         AirlineFlightBookingsService,
         FlightChangeService,
+        SeatSelectionService,
       ],
     }).compile();
     await moduleRef.init();
@@ -156,6 +159,7 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
     schedule = moduleRef.get(FlightScheduleBookingsReader);
     airlineBookings = moduleRef.get(AirlineFlightBookingsService);
     changes = moduleRef.get(FlightChangeService);
+    seatPicker = moduleRef.get(SeatSelectionService);
     flights = moduleRef.get(getModelToken(Flight.name));
     bookingModel = moduleRef.get(getModelToken(FlightBooking.name));
     await bookingModel.createCollection();
@@ -621,6 +625,62 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
     await changes.confirmChangePayment(paid.id, 'pi_change_1');
     expect(await cabin()).toMatchObject({ bookedSeats: 0, heldSeats: 0 });
     expect(await laterCabin()).toEqual({ bookedSeats: 2, heldSeats: 0 });
+  });
+
+  it('FLT-28: two bookings racing for one seat, only one gets it; a flight change frees it', async () => {
+    const book = async (who: Types.ObjectId, passenger: number) => {
+      const held = await bookings.createHold(who.toString(), {
+        segments: [{ flightId, cabinClass: CabinClass.ECONOMY }],
+        passengers: { adults: 1, children: 0, infants: 0 },
+      });
+      await bookings.submitDetails(who.toString(), {
+        bookingId: held.id,
+        passengers: [passengers[passenger]],
+        acceptPolicies: true,
+      });
+      await payments.confirmPaidBooking(held.id, `pi_seat_${held.id}`);
+      return held.id;
+    };
+    const mona = await book(user, 0);
+    const omar = await book(otherUser, 1);
+    const pick = (who: Types.ObjectId, id: string, seat: string) =>
+      seatPicker.selectSeats(who.toString(), id, {
+        leg: ChangeLeg.OUTBOUND,
+        seats: [{ passengerIndex: 0, seat }],
+      });
+
+    // Real transactions under the cabin lock: one wins, the other gets 409.
+    const results = await Promise.allSettled([
+      pick(user, mona, '1A'),
+      pick(otherUser, omar, '1A'),
+    ]);
+    const won = results.filter((r) => r.status === 'fulfilled');
+    const lost = results.filter((r) => r.status === 'rejected');
+    expect(won).toHaveLength(1);
+    expect(lost).toHaveLength(1);
+    expect(lost[0].reason).toBeInstanceOf(ConflictException);
+    const stored = await bookingModel.find({}).lean().exec();
+    expect(stored.flatMap((b) => b.segments[0].seatAssignments ?? [])).toEqual([
+      { passengerIndex: 0, seat: '1A' },
+    ]);
+
+    // The winner changes flight: the seat goes with the old flight.
+    const [winner, winnerId, loser, loserId] =
+      results[0].status === 'fulfilled'
+        ? [user, mona, otherUser, omar]
+        : [otherUser, omar, user, mona];
+    await changes.changeFlight(winner.toString(), winnerId, {
+      leg: ChangeLeg.OUTBOUND,
+      newFlightId: laterFlightId,
+      acceptPolicies: true,
+    });
+    await changes.confirmChangePayment(winnerId, 'pi_seat_change');
+    const moved = await bookingModel.findById(winnerId).lean().exec();
+    expect(moved!.segments[0].flightNumber).toBe('MS801');
+    expect(moved!.segments[0].seatAssignments ?? []).toEqual([]);
+    await expect(pick(loser, loserId, '1A')).resolves.toMatchObject({
+      seats: [{ passengerIndex: 0, seat: '1A' }],
+    });
   });
 
   it('a cancelled flight or a deactivated airline is not bookable', async () => {

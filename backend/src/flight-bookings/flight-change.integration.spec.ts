@@ -27,6 +27,7 @@ import { FlightChangeService } from './flight-change.service';
 import { FLIGHT_CATALOG_PORT } from './flight-catalog.port';
 import type { FlightForBooking } from './flight-catalog.port';
 import { MyFlightBookingsService } from './my-flight-bookings.service';
+import { SeatSelectionService } from './seat-selection.service';
 import { FlightBooking } from './schemas/flight-booking.schema';
 import type { BookedSegment } from './schemas/flight-booking.schema';
 import { CAI, DXB, fakeCatalog, flight, HRG } from './testing/flight-fixtures';
@@ -132,6 +133,7 @@ describe('Change a booked flight over HTTP (FLT-27)', () => {
         FlightBookingsService,
         MyFlightBookingsService,
         FlightChangeService,
+        SeatSelectionService,
         AuthService,
         { provide: AccountActivityService, useValue: { record: jest.fn() } },
         {
