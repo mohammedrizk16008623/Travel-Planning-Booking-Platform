@@ -11,10 +11,21 @@ import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model, Types, mongo } from 'mongoose';
 import { ITINERARY_AIRPORT_MODEL } from '../itineraries/schemas/reference-data.schema';
 import type { RefAirport } from '../itineraries/schemas/reference-data.schema';
-import { airportLocalTimeToUtc } from './airport-local-time';
+import {
+  airportLocalTimeFormatter,
+  airportLocalTimeToUtc,
+} from './airport-local-time';
 import type { CreateCabinDto } from './dto/create-cabin.dto';
 import type { CreateFlightDto } from './dto/create-flight.dto';
+import {
+  FLIGHT_SEARCH_PAGE_SIZE,
+  type SearchFlightsQueryDto,
+} from './dto/search-flights-query.dto';
 import type { UpdateCabinDto } from './dto/update-cabin.dto';
+import {
+  flightSearchPipeline,
+  type FlightSearchPage,
+} from './flight-search.pipeline';
 import type { CabinInventory } from './schemas/cabin-inventory.schema';
 import { Flight, FlightStatus } from './schemas/flight.schema';
 
@@ -36,27 +47,68 @@ export class FlightsService implements OnModuleInit {
     await this.flights.init();
   }
 
+  async search(query: SearchFlightsQueryDto) {
+    const { departureTimeZone, arrivalTimeZone } = await this.routeTimeZones(
+      query.departureAirport,
+      query.arrivalAirport,
+    );
+    const [result] = await this.flights
+      .aggregate<FlightSearchPage>(
+        flightSearchPipeline(query, new Date(Date.now())),
+      )
+      .exec();
+    const total = result?.totals[0]?.count ?? 0;
+    const formatDeparture = airportLocalTimeFormatter(departureTimeZone);
+    const formatArrival = airportLocalTimeFormatter(arrivalTimeZone);
+    const items = (result?.items ?? []).map((flight) => ({
+      id: flight._id.toString(),
+      flightNumber: flight.flightNumber,
+      departureAirport: flight.departureAirport,
+      arrivalAirport: flight.arrivalAirport,
+      departureTimeUtc: flight.departureTimeUtc,
+      arrivalTimeUtc: flight.arrivalTimeUtc,
+      departureTimeLocal: formatDeparture(flight.departureTimeUtc.getTime()),
+      arrivalTimeLocal: formatArrival(flight.arrivalTimeUtc.getTime()),
+      departureTimeZone,
+      arrivalTimeZone,
+      airline: {
+        id: flight.airline._id.toString(),
+        code: flight.airline.code,
+        name: flight.airline.name,
+      },
+      cabins: flight.cabins.map(
+        ({ _id, cabinClass, price, availableSeats }) => ({
+          id: _id.toString(),
+          cabinClass,
+          price,
+          availableSeats,
+        }),
+      ),
+    }));
+    return {
+      items,
+      page: query.page,
+      pageSize: FLIGHT_SEARCH_PAGE_SIZE,
+      total,
+      totalPages: Math.ceil(total / FLIGHT_SEARCH_PAGE_SIZE),
+      ...(total === 0 && { message: 'No flights found' }),
+    };
+  }
+
   async create(moderatorId: string, dto: CreateFlightDto) {
     const airlineId = await this.assignedAirlineId(moderatorId);
-    if (dto.departureAirport === dto.arrivalAirport) {
-      throw new BadRequestException(
-        'Departure and arrival airports must be different',
-      );
-    }
-
-    const airports = await this.airports
-      .find({ iata_code: { $in: [dto.departureAirport, dto.arrivalAirport] } })
-      .select('iata_code time_zone -_id')
-      .lean()
-      .exec();
+    const { departureTimeZone, arrivalTimeZone } = await this.routeTimeZones(
+      dto.departureAirport,
+      dto.arrivalAirport,
+    );
     const departureTimeUtc = airportLocalTimeToUtc(
       dto.departureLocalDateTime,
-      this.airportTimeZone(airports, dto.departureAirport),
+      departureTimeZone,
       'departureLocalDateTime',
     );
     const arrivalTimeUtc = airportLocalTimeToUtc(
       dto.arrivalLocalDateTime,
-      this.airportTimeZone(airports, dto.arrivalAirport),
+      arrivalTimeZone,
       'arrivalLocalDateTime',
     );
 
@@ -258,6 +310,26 @@ export class FlightsService implements OnModuleInit {
       throw new ForbiddenException('Exactly one assigned airline is required');
     }
     return airlines[0]._id;
+  }
+
+  private async routeTimeZones(
+    departureAirport: string,
+    arrivalAirport: string,
+  ) {
+    if (departureAirport === arrivalAirport) {
+      throw new BadRequestException(
+        'Departure and arrival airports must be different',
+      );
+    }
+    const airports = await this.airports
+      .find({ iata_code: { $in: [departureAirport, arrivalAirport] } })
+      .select('iata_code time_zone -_id')
+      .lean()
+      .exec();
+    return {
+      departureTimeZone: this.airportTimeZone(airports, departureAirport),
+      arrivalTimeZone: this.airportTimeZone(airports, arrivalAirport),
+    };
   }
 
   private airportTimeZone(airports: RefAirport[], code: string): string {

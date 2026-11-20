@@ -1,9 +1,11 @@
 import {
   Body,
   Controller,
+  Get,
   Param,
   Patch,
   Post,
+  Query,
   Req,
   UnauthorizedException,
   UseGuards,
@@ -28,6 +30,7 @@ import { ParseObjectIdPipe } from '../itineraries/common/parse-object-id.pipe';
 import { UserRole } from '../users/schemas/user.schema';
 import { CreateCabinDto } from './dto/create-cabin.dto';
 import { CreateFlightDto } from './dto/create-flight.dto';
+import { SearchFlightsQueryDto } from './dto/search-flights-query.dto';
 import { UpdateCabinDto } from './dto/update-cabin.dto';
 import { FlightsService } from './flights.service';
 
@@ -35,6 +38,18 @@ import { FlightsService } from './flights.service';
 @Controller('api/flights')
 export class FlightsController {
   constructor(private readonly flights: FlightsService) {}
+
+  @Get('search')
+  @ApiOperation({
+    summary: 'Search one-way flights with available cabins (FLT-11)',
+  })
+  @ApiOkResponse({ description: 'Paginated flights and selectable cabins' })
+  @ApiBadRequestResponse({
+    description: 'Invalid airport or search parameters',
+  })
+  search(@Query() query: SearchFlightsQueryDto) {
+    return this.flights.search(query);
+  }
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)

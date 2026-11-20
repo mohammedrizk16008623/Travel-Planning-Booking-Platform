@@ -15,6 +15,22 @@ function localTimeAt(
   return `${parts.year.padStart(4, '0')}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}`;
 }
 
+export function airportLocalTimeFormatter(timeZone: string) {
+  const formatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    calendar: 'iso8601',
+    numberingSystem: 'latn',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  });
+  return (timestamp: number): string => localTimeAt(timestamp, formatter);
+}
+
 /** Resolve an airport's wall-clock time without relying on the server's time zone. */
 export function airportLocalTimeToUtc(
   value: string,
@@ -34,24 +50,13 @@ export function airportLocalTimeToUtc(
     throw new BadRequestException(`${field} is not a valid date and time`);
   }
 
-  const formatter = new Intl.DateTimeFormat('en-GB', {
-    timeZone,
-    calendar: 'iso8601',
-    numberingSystem: 'latn',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  });
+  const formatLocalTime = airportLocalTimeFormatter(timeZone);
 
   if (explicitOffset) {
     const instant = new Date(wallTime + explicitOffset);
     if (
       !Number.isFinite(instant.getTime()) ||
-      localTimeAt(instant.getTime(), formatter) !== wallTime
+      formatLocalTime(instant.getTime()) !== wallTime
     ) {
       throw new BadRequestException(
         `${field} has an offset that does not match ${timeZone}`,
@@ -65,15 +70,14 @@ export function airportLocalTimeToUtc(
   const nominal = nominalTime.getTime();
   const offsets = new Set(
     [nominal - DAY_MS, nominal, nominal + DAY_MS].map(
-      (sample) => Date.parse(`${localTimeAt(sample, formatter)}Z`) - sample,
+      (sample) => Date.parse(`${formatLocalTime(sample)}Z`) - sample,
     ),
   );
   const matches = [...offsets]
     .map((offset) => nominal - offset)
     .filter(
       (instant) =>
-        Number.isFinite(instant) &&
-        localTimeAt(instant, formatter) === wallTime,
+        Number.isFinite(instant) && formatLocalTime(instant) === wallTime,
     );
 
   if (matches.length === 0) {

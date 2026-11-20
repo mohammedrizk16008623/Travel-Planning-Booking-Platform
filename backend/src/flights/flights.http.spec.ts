@@ -5,11 +5,13 @@ import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import { mongo, Mongoose, Types } from 'mongoose';
 import type { HydratedDocument } from 'mongoose';
+import type { PipelineStage } from 'mongoose';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AuthService } from '../auth/auth.service';
 import { ITINERARY_AIRPORT_MODEL } from '../itineraries/schemas/reference-data.schema';
 import { UserRole } from '../users/schemas/user.schema';
+import type { FlightSearchPage } from './flight-search.pipeline';
 import { FlightsController } from './flights.controller';
 import { FlightsService } from './flights.service';
 import type { CabinInventory } from './schemas/cabin-inventory.schema';
@@ -25,6 +27,7 @@ describe('POST /api/flights', () => {
     lean: () => ({ exec: () => Promise.resolve(findFlight(id) ?? null) }),
   });
   const beforeCabinUpdate = jest.fn();
+  const searchResults = jest.fn<Promise<FlightSearchPage[]>, []>();
 
   type CounterFilter = number | { $in: (number | null)[] };
   function matchesCounter(
@@ -53,6 +56,9 @@ describe('POST /api/flights', () => {
   ];
   const flightModel = {
     init: jest.fn(),
+    aggregate: jest.fn<{ exec: typeof searchResults }, [PipelineStage[]]>(
+      () => ({ exec: searchResults }),
+    ),
     findById: (id: string) => ({
       ...lookupFlight(id),
       select: () => lookupFlight(id),
@@ -227,6 +233,8 @@ describe('POST /api/flights', () => {
 
   beforeEach(() => {
     stored.clear();
+    flightModel.aggregate.mockClear();
+    searchResults.mockReset();
     jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-20T00:00:00Z'));
   });
 
@@ -394,6 +402,128 @@ describe('POST /api/flights', () => {
       201, 409,
     ]);
     expect(stored.size).toBe(1);
+  });
+
+  describe('GET /api/flights/search', () => {
+    const query = {
+      departureAirport: ' cai ',
+      arrivalAirport: 'lhr',
+      departureDate: '2027-11-22',
+      passengers: 2,
+    };
+    const search = () => http().get('/api/flights/search');
+
+    it('returns selectable cabins and displays both airport-local times without a login', async () => {
+      const flightId = new Types.ObjectId();
+      const cabinId = new Types.ObjectId();
+      searchResults.mockResolvedValueOnce([
+        {
+          items: [
+            {
+              _id: flightId,
+              flightNumber: 'MS777',
+              departureAirport: 'CAI',
+              arrivalAirport: 'LHR',
+              departureTimeUtc: new Date('2027-11-21T22:40:00Z'),
+              arrivalTimeUtc: new Date('2027-11-22T04:00:00Z'),
+              airline: { _id: airline, code: 'MS', name: 'EgyptAir' },
+              cabins: [
+                {
+                  _id: cabinId,
+                  cabinClass: 'Economy',
+                  price: 4500,
+                  availableSeats: 2,
+                },
+              ],
+            },
+          ],
+          totals: [{ count: 11 }],
+        },
+      ]);
+
+      await search()
+        .query({ ...query, page: 2 })
+        .expect(200)
+        .expect({
+          items: [
+            {
+              id: flightId.toString(),
+              flightNumber: 'MS777',
+              departureAirport: 'CAI',
+              arrivalAirport: 'LHR',
+              departureTimeUtc: '2027-11-21T22:40:00.000Z',
+              arrivalTimeUtc: '2027-11-22T04:00:00.000Z',
+              departureTimeLocal: '2027-11-22T00:40:00',
+              arrivalTimeLocal: '2027-11-22T04:00:00',
+              departureTimeZone: 'Africa/Cairo',
+              arrivalTimeZone: 'Europe/London',
+              airline: { id: airline.toString(), code: 'MS', name: 'EgyptAir' },
+              cabins: [
+                {
+                  id: cabinId.toString(),
+                  cabinClass: 'Economy',
+                  price: 4500,
+                  availableSeats: 2,
+                },
+              ],
+            },
+          ],
+          total: 11,
+          page: 2,
+          pageSize: 10,
+          totalPages: 2,
+        });
+
+      const [pipeline] = flightModel.aggregate.mock.calls[0];
+      expect(pipeline[0]).toEqual({
+        $match: {
+          departureAirport: 'CAI',
+          arrivalAirport: 'LHR',
+          departureLocalDate: '2027-11-22',
+          status: FlightStatus.SCHEDULED,
+          departureTimeUtc: { $gt: new Date('2026-11-20T00:00:00Z') },
+        },
+      });
+      expect(pipeline).toContainEqual({ $match: { 'airline.isActive': true } });
+      expect(pipeline).toContainEqual({
+        $match: { 'cabins.0': { $exists: true } },
+      });
+      const facet = pipeline.find((stage) => '$facet' in stage);
+      expect(facet?.$facet.items.slice(0, 2)).toEqual([
+        { $skip: 10 },
+        { $limit: 10 },
+      ]);
+    });
+
+    it('returns a clear empty response on the default page', async () => {
+      searchResults.mockResolvedValueOnce([{ items: [], totals: [] }]);
+      await search().query(query).expect(200).expect({
+        items: [],
+        page: 1,
+        pageSize: 10,
+        total: 0,
+        totalPages: 0,
+        message: 'No flights found',
+      });
+    });
+
+    it.each([
+      ['identical airports', { arrivalAirport: 'CAI' }],
+      ['unseeded airports', { arrivalAirport: 'AAA' }],
+      ['a malformed airport code', { departureAirport: 'C1I' }],
+      ['an impossible date', { departureDate: '2027-02-30' }],
+      ['an invalid date format', { departureDate: '2027-11-22T00:00Z' }],
+      ['a missing passenger count', { passengers: undefined }],
+      ['zero passengers', { passengers: 0 }],
+      ['a fractional passenger count', { passengers: 2.5 }],
+      ['an invalid page', { page: 0 }],
+      ['an unsafe page', { page: Number.MAX_SAFE_INTEGER }],
+    ])('rejects %s without querying flights', async (_label, params) => {
+      await search()
+        .query({ ...query, ...params })
+        .expect(400);
+      expect(flightModel.aggregate).not.toHaveBeenCalled();
+    });
   });
 
   describe('POST /api/flights/:id/cabins', () => {

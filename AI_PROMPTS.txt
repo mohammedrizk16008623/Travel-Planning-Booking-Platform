@@ -73,6 +73,26 @@ needs to maintain these counters when seats are held or booked.
 
 ================================================
 ================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-11, FLT-02, GEN-05, GEN-06
+
+Prompt:
+Implement the FLT-11 one-way flight search. Use official airport codes,
+the departure airport's local date, and the number of passengers. Only
+show scheduled flights from active airlines with enough seats in a
+single cabin, and include the cabin choices and local flight times.
+
+How the output was used:
+Codex added the public search endpoint, query validation, pagination,
+and a MongoDB aggregation that subtracts booked and held seats. The
+build, lint, and 90 focused tests passed. Local aggregation fixtures also
+verified exclusions and pagination. A live booking integration is still
+needed to update the seat counters.
+
+================================================
+================================================
 Date: 2026-11-01
 Student: Sam Shady Bostawros
 Tool: ChatGPT
