@@ -1385,4 +1385,37 @@ own validation first, so every FLT-11/FLT-12 rule applies unchanged and its
 errors pass through. Found that FlightsModule does not export FlightsService, so
 the adapter is not registered yet; it needs a one-line export in the flights
 module by its owner.
+Student: Sam
+Tool: ChatGPT
+Related Requirement: ACC-17 - Admin View Bookings
+
+Prompt:
+Help implement GET /api/admin/bookings in the
+NestJS backend using the existing FlightBooking
+and HotelBooking MongoDB schemas.
+Include JWT authentication, admin authorization,
+pagination, filtering, and Swagger documentation.
+Help resolve TypeScript and Mongoose errors.
+
+How the output was used:
+- Created AdminBookingsService.
+- Created AdminBookingsController.
+- Implemented GET /api/admin/bookings.
+- Integrated FlightBooking and HotelBooking schemas.
+- Registered the controller, service, and schemas
+  in AdminModule.
+- Protected the endpoint using JwtAuthGuard,
+  RolesGuard, and the @Roles() decorator.
+- Combined flight and hotel bookings into one response.
+- Added filtering by booking type, status, and date.
+- Added pagination and sorting by creation date.
+- Included booking references, user IDs, provider
+  details, travel dates, prices, and statuses.
+- Added Swagger documentation for query parameters.
+- Fixed TypeScript errors related to booking status
+  enums and Mongoose query types.
+- Fixed the exported response interface issue.
+- Removed .lean() to resolve document typing errors.
+- Updated the booking queries to handle different
+  flight and hotel booking statuses correctly.
 ================================================

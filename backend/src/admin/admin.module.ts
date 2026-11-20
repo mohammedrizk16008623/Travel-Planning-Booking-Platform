@@ -29,6 +29,17 @@ import {
   ContentReportSchema,
 } from './schemas/content-report.schema';
 
+import {
+  FlightBooking,
+  FlightBookingSchema,
+} from '../flight-bookings/schemas/flight-booking.schema';
+import {
+  HotelBooking,
+  HotelBookingSchema,
+} from '../hotel-bookings/schemas/hotel-booking.schema';
+import { AdminBookingsController } from './admin-bookings.controller';
+import { AdminBookingsService } from './admin-bookings.service';
+
 @Module({
   imports: [
     UsersModule,
@@ -40,6 +51,8 @@ import {
       { name: Hotel.name, schema: HotelSchema },
       { name: ContentReport.name, schema: ContentReportSchema },
       { name: Itinerary.name, schema: ItinerarySchema },
+      { name: FlightBooking.name, schema: FlightBookingSchema },
+      { name: HotelBooking.name, schema: HotelBookingSchema },
     ]),
   ],
   controllers: [
@@ -47,12 +60,14 @@ import {
     AuditLogsController,
     ModeratorsController,
     ModerationController,
+    AdminBookingsController,
   ],
   providers: [
     AdminService,
     AuditLogsService,
     ModeratorsService,
     ModerationService,
+    AdminBookingsService,
   ],
 })
 export class AdminModule {}
