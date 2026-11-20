@@ -14,7 +14,12 @@ export class CreateCabinDto {
   @Max(Number.MAX_SAFE_INTEGER)
   totalSeats!: number;
 
-  @ApiProperty({ example: 4500, minimum: 0, exclusiveMinimum: true })
+  @ApiProperty({
+    example: 4500,
+    minimum: 0,
+    exclusiveMinimum: true,
+    description: 'Cabin fare in EGP (PAY-04)',
+  })
   @IsNumber()
   @IsPositive()
   price!: number;

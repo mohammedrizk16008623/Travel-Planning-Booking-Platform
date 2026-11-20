@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model, Types } from 'mongoose';
+import { PLATFORM_CURRENCY } from '../itineraries/common/platform-currency';
 import { Hotel, HotelDocument } from './schemas/hotel.schema';
 import { Room, RoomDocument, RoomType } from './schemas/room.schema';
 import {
@@ -90,10 +91,12 @@ type AvailableRoom = {
   pricePerNight: number;
   nights: number;
   totalStayPrice: number;
+  currency: typeof PLATFORM_CURRENCY;
 };
 
 export type HotelDetails = Omit<Hotel, 'moderatorId'> & {
   _id: Types.ObjectId;
+  currency: typeof PLATFORM_CURRENCY;
   availableRooms?: AvailableRoom[];
 };
 
@@ -339,6 +342,7 @@ export class HotelsService {
 
     return {
       ...publicHotel(hotel),
+      currency: PLATFORM_CURRENCY,
       ...(availableRooms !== undefined ? { availableRooms } : {}),
     };
   }
@@ -778,6 +782,7 @@ export class HotelsService {
       ...room,
       nights,
       totalStayPrice: Number((room.pricePerNight * nights).toFixed(2)),
+      currency: PLATFORM_CURRENCY,
     }));
   }
 
@@ -835,6 +840,7 @@ export class HotelsService {
         _id: Types.ObjectId;
         averageRating: number | null;
         cheapestRoomPricePerNight: number;
+        currency: typeof PLATFORM_CURRENCY;
         availableRoomCount: number;
         nights: number;
       }
@@ -870,6 +876,7 @@ export class HotelsService {
         ...publicHotel(hotel),
         averageRating: hotel.averageRating,
         cheapestRoomPricePerNight,
+        currency: PLATFORM_CURRENCY,
         availableRoomCount: freeRooms.length,
         nights,
       });

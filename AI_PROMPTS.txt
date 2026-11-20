@@ -1757,3 +1757,25 @@ confirmation page. I reviewed it, rebased it on develop and ran npm test,
 lint and build before committing.
 
 ================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: PAY-04
+
+Prompt:
+Create a separate feature branch from develop for PAY-04. Check how the
+flight and hotel backend sets currencies for prices, checkout, and refunds.
+Use the team's EGP currency for both booking flows, keep the actual currency
+on existing payments and refunds, and test the behavior.
+
+How the output was used:
+Codex reused the platform currency for both booking types, exposed it with
+catalog and hotel reservation prices, and enforced EGP when opening a new
+payment. Tests cover the old hotel setting, currency checks at checkout, and
+refunds against historical charges.
+
+Follow-up prompt:
+Sync PAY-04 with the latest develop, verify the combined backend,
+then commit the currency changes, push the branch, and open its PR.
+
+================================================

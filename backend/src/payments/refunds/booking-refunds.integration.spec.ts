@@ -116,8 +116,25 @@ describe('Booking refunds through Stripe (PAY-03)', () => {
     expect(await col('booking_refunds').findOne({})).toMatchObject({
       paymentId,
       amountMinor: 37500,
+      currency: 'EGP',
       status: 'succeeded',
       stripeRefundId: 're_1',
+    });
+  });
+
+  it('keeps the charge currency when refunding a historical payment', async () => {
+    const paymentId = await payment({ currency: 'JPY' });
+
+    await expect(refund(375)).resolves.toMatchObject({ status: 'Refunded' });
+
+    expect(createRefund.mock.calls[0][0]).toMatchObject({
+      payment_intent: `pi_${paymentId.toString()}`,
+      amount: 375,
+    });
+    expect(await col('booking_refunds').findOne({})).toMatchObject({
+      paymentId,
+      amountMinor: 375,
+      currency: 'JPY',
     });
   });
 

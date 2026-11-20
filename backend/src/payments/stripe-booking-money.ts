@@ -2,11 +2,8 @@
 import { ConflictException } from '@nestjs/common';
 
 /**
- * Currencies explicitly supported by the application's
- * current booking-price representation.
- *
- * Extend only after verifying the pricing representation
- * and Stripe rules for the additional currency.
+ * Minor-unit factors for EGP and currencies on historical bookings.
+ * Existing payments and refunds keep their original currency and amount.
  */
 const MINOR_UNIT_FACTORS: Readonly<Record<string, number>> = {
   USD: 100,

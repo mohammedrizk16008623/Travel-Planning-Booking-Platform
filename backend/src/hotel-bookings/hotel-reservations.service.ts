@@ -292,6 +292,7 @@ export class HotelReservationsService {
     const refundPercentage = applied?.refundPercentage ?? 0;
     return {
       totalPrice: booking.totalPrice,
+      currency: booking.currency ?? null,
       daysBeforeCheckIn,
       appliedTier: applied
         ? {
@@ -381,6 +382,7 @@ export class HotelReservationsService {
       nights: booking.nights,
       guests: this.guestTotals(booking),
       totalPrice: booking.totalPrice,
+      currency: booking.currency ?? null,
     };
   }
 
@@ -417,6 +419,7 @@ export class HotelReservationsService {
       nights: booking.nights,
       guests: this.guestTotals(booking),
       totalPrice: booking.totalPrice,
+      currency: booking.currency ?? null,
       holdExpiresAt:
         booking.status === HotelBookingStatus.PENDING_PAYMENT
           ? booking.holdExpiresAt

@@ -75,7 +75,7 @@ const mockBookingProvider = {
       holdExpiresAt: new Date(Date.now() + 15 * 60 * 1000),
       policiesAcceptedAt: new Date(),
       amountMinor: 15000,
-      currency: 'USD',
+      currency: 'EGP',
     };
 
     const payment = {
@@ -83,7 +83,7 @@ const mockBookingProvider = {
       bookingType: BookingType.FLIGHT,
       bookingId: 'booking-123',
       amountMinor: 15000,
-      currency: 'USD',
+      currency: 'EGP',
       status: PaymentStatus.PENDING,
       stripePaymentIntentId: undefined as string | undefined,
       save: jest.fn().mockResolvedValue(undefined),
@@ -115,13 +115,16 @@ const mockBookingProvider = {
       true,
     );
     expect(mockPaymentModel.create).toHaveBeenCalledWith(
-      expect.objectContaining({ holdExpiresAt: booking.holdExpiresAt }),
+      expect.objectContaining({
+        holdExpiresAt: booking.holdExpiresAt,
+        currency: 'EGP',
+      }),
     );
 
     expect(mockStripeClient.client.paymentIntents.create).toHaveBeenCalledWith(
       expect.objectContaining({
         amount: 15000,
-        currency: 'usd',
+        currency: 'egp',
         metadata: {
           paymentId: 'payment-123',
           bookingType: BookingType.FLIGHT,
@@ -142,6 +145,32 @@ const mockBookingProvider = {
       status: PaymentStatus.PROCESSING,
     });
   });
+
+  it.each([BookingType.FLIGHT, BookingType.HOTEL])(
+    'rejects a new %s payment in a different currency before calling Stripe',
+    async (bookingType) => {
+      mockBookingProvider.getPayableBooking.mockResolvedValue({
+        bookingId: 'booking-123',
+        userId: 'user-123',
+        status: 'Pending Payment',
+        holdExpiresAt: new Date(Date.now() + 60_000),
+        policiesAcceptedAt: new Date(),
+        amountMinor: 15000,
+        currency: 'USD',
+      });
+      mockPaymentModel.findOne.mockReturnValue({
+        exec: jest.fn().mockResolvedValue(null),
+      });
+
+      await expect(
+        service.createPayment(bookingType, 'booking-123', 'user-123'),
+      ).rejects.toThrow('New booking payments must use EGP');
+      expect(mockPaymentModel.create).not.toHaveBeenCalled();
+      expect(
+        mockStripeClient.client.paymentIntents.create,
+      ).not.toHaveBeenCalled();
+    },
+  );
 
   it('does not create another PaymentIntent for an active payment', async () => {
     mockBookingProvider.getPayableBooking.mockResolvedValue({
@@ -178,7 +207,7 @@ const mockBookingProvider = {
       holdExpiresAt: new Date(Date.now() + 60_000),
       policiesAcceptedAt: new Date(),
       amountMinor: 15000,
-      currency: 'USD',
+      currency: 'EGP',
     });
     mockPaymentModel.findOne.mockReturnValue({
       exec: jest.fn().mockResolvedValue(null),
@@ -187,7 +216,7 @@ const mockBookingProvider = {
 
     await expect(
       service.createPayment(BookingType.FLIGHT, 'booking-123', 'user-123'),
-    ).rejects.toThrow(ConflictException);
+    ).rejects.toThrow('An active payment already exists for this booking');
     expect(
       mockStripeClient.client.paymentIntents.create,
     ).not.toHaveBeenCalled();
@@ -236,7 +265,7 @@ const mockBookingProvider = {
       holdExpiresAt: new Date(Date.now() + 15 * 60 * 1000),
       policiesAcceptedAt: new Date(),
       amountMinor: 15000,
-      currency: 'USD',
+      currency: 'EGP',
     };
 
     const payment = {
@@ -273,7 +302,7 @@ const mockBookingProvider = {
       holdExpiresAt: new Date(Date.now() + 15 * 60 * 1000),
       policiesAcceptedAt: new Date(),
       amountMinor: 15000,
-      currency: 'USD',
+      currency: 'EGP',
     };
 
     const payment = {

@@ -9,6 +9,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { randomUUID } from 'node:crypto';
 import { Model, Types } from 'mongoose';
 import type Stripe from 'stripe';
+import { PLATFORM_CURRENCY } from '../itineraries/common/platform-currency';
 import { BOOKING_PAYMENT_PROVIDER } from './interfaces/booking-payment.interface';
 import type { BookingPaymentProvider } from './interfaces/booking-payment.interface';
 import {
@@ -440,6 +441,12 @@ export class PaymentsService {
 
       throw new ConflictException(
         'An active payment already exists for this booking',
+      );
+    }
+
+    if (booking.currency !== PLATFORM_CURRENCY) {
+      throw new ConflictException(
+        `New booking payments must use ${PLATFORM_CURRENCY}`,
       );
     }
 

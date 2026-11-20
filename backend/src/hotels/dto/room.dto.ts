@@ -43,7 +43,7 @@ export class CreateRoomDto {
   @Min(1)
   maxOccupancy: number;
 
-  @ApiProperty({ example: 150, description: 'Price per night (> 0)' })
+  @ApiProperty({ example: 150, description: 'Price per night in EGP (> 0)' })
   @IsNumber()
   @IsPositive({
     message: 'pricePerNight must be strictly greater than 0 (HTL-03)',
@@ -64,7 +64,7 @@ export class UpdateRoomDto {
   @Min(1)
   maxOccupancy?: number;
 
-  @ApiPropertyOptional({ example: 180 })
+  @ApiPropertyOptional({ example: 180, description: 'Price per night in EGP' })
   @IsOptional()
   @IsNumber()
   @IsPositive()

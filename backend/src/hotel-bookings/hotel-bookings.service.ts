@@ -15,6 +15,7 @@ import { ClientSession, Model, Types } from 'mongoose';
 import { Hotel, HotelDocument } from '../hotels/schemas/hotel.schema';
 import { Room, RoomDocument } from '../hotels/schemas/room.schema';
 import { RoomAvailabilityService } from '../hotels/room-availability.service';
+import { PLATFORM_CURRENCY } from '../itineraries/common/platform-currency';
 import { CreateHotelBookingDto } from './dto/hotel-booking.dto';
 import {
   HOLD_MINUTES,
@@ -273,12 +274,6 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
       bookedRooms.reduce((sum, room) => sum + room.subtotal, 0),
     );
 
-    // Currency is trusted server configuration, not client input.
-    // If unconfigured, legacy hotel holds can still be created,
-    // but PAY-01 will reject them as unpayable.
-    const bookingCurrency =
-      process.env.PAYMENT_BOOKING_CURRENCY?.trim().toUpperCase();
-
     const [booking] = await this.bookingModel.create(
       [
         {
@@ -292,7 +287,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
           status: HotelBookingStatus.PENDING_PAYMENT,
           holdExpiresAt: new Date(Date.now() + HOLD_MINUTES * 60 * 1000),
 
-          currency: bookingCurrency,
+          currency: PLATFORM_CURRENCY,
           policiesAcceptedAt: acceptedPolicyUpdatedAt ? new Date() : null,
           acceptedPolicyUpdatedAt,
         },
@@ -448,6 +443,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
       nights: booking.nights,
       rooms: booking.rooms,
       totalPrice: booking.totalPrice,
+      currency: booking.currency ?? null,
       policiesAcceptedAt: booking.policiesAcceptedAt ?? null,
       acceptedPolicyUpdatedAt: booking.acceptedPolicyUpdatedAt ?? null,
       holdExpiresAt: booking.holdExpiresAt,
