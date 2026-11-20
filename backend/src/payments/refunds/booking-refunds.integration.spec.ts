@@ -2,6 +2,20 @@ import { getConnectionToken, MongooseModule } from '@nestjs/mongoose';
 import { Test, TestingModule } from '@nestjs/testing';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Connection, Types } from 'mongoose';
+import type Stripe from 'stripe';
+import {
+  FlightBooking,
+  FlightBookingSchema,
+} from '../../flight-bookings/schemas/flight-booking.schema';
+import {
+  HotelBooking,
+  HotelBookingSchema,
+} from '../../hotel-bookings/schemas/hotel-booking.schema';
+import { NotificationsService } from '../../notifications/notifications.service';
+import {
+  Notification,
+  NotificationSchema,
+} from '../../notifications/schemas/notification.schema';
 
 import {
   BookingType,
@@ -16,6 +30,7 @@ import {
   REFUNDS_STRIPE,
 } from './booking-refunds.service';
 import { RefundAuthorizationService } from './refund-authorization.service';
+import { RefundReconciliationService } from './refund-reconciliation.service';
 
 /**
  * PAY-03 refunds against a real in-memory MongoDB; only Stripe is faked.
@@ -25,6 +40,7 @@ describe('Booking refunds through Stripe (PAY-03)', () => {
   let moduleRef: TestingModule;
   let connection: Connection;
   let refunds: BookingRefundsService;
+  let reconciliation: RefundReconciliationService;
 
   let stripeStatus = 'succeeded';
   let refundCounter = 0;
@@ -51,10 +67,15 @@ describe('Booking refunds through Stripe (PAY-03)', () => {
         MongooseModule.forFeature([
           { name: Payment.name, schema: PaymentSchema },
           { name: BookingRefund.name, schema: BookingRefundSchema },
+          { name: FlightBooking.name, schema: FlightBookingSchema },
+          { name: HotelBooking.name, schema: HotelBookingSchema },
+          { name: Notification.name, schema: NotificationSchema },
         ]),
       ],
       providers: [
         BookingRefundsService,
+        RefundReconciliationService,
+        NotificationsService,
         { provide: REFUNDS_STRIPE, useValue: () => stripe },
         {
   provide: RefundAuthorizationService,
@@ -66,6 +87,7 @@ describe('Booking refunds through Stripe (PAY-03)', () => {
     }).compile();
     connection = moduleRef.get(getConnectionToken());
     refunds = moduleRef.get(BookingRefundsService);
+    reconciliation = moduleRef.get(RefundReconciliationService);
     await Promise.all(
       Object.values(connection.models).map((m) => m.syncIndexes()),
     );
@@ -82,6 +104,8 @@ describe('Booking refunds through Stripe (PAY-03)', () => {
     refundCounter = 0;
     await col('payments').deleteMany({});
     await col('booking_refunds').deleteMany({});
+    await col('hotelbookings').deleteMany({});
+    await col('notifications').deleteMany({});
   });
 
   async function payment(extra: Record<string, unknown> = {}) {
@@ -104,6 +128,61 @@ describe('Booking refunds through Stripe (PAY-03)', () => {
   const hotelPort = () => refunds.forBookingType(BookingType.HOTEL);
   const refund = (amount: number, reason?: string) =>
     hotelPort().issueRefund({ bookingId, userId: 'u', amount, reason });
+
+  it.each([
+    ['pending', 'succeeded', 'Refunded'],
+    ['pending', 'failed', 'Failed'],
+    ['succeeded', 'failed', 'Failed'],
+  ])(
+    'projects a verified %s-to-%s refund event and notifies once',
+    async (initial, stripeOutcome, finalStatus) => {
+      const paymentId = await payment();
+      const id = new Types.ObjectId(bookingId);
+      const owner = new Types.ObjectId();
+      await col('hotelbookings').insertOne({
+        _id: id,
+        userId: owner,
+        status: 'Cancelled',
+        refundStatus: initial === 'succeeded' ? 'Refunded' : 'Pending',
+      });
+      stripeStatus = initial;
+      const result = await refund(375);
+      const event = {
+        id: 're_1',
+        payment_intent: `pi_${paymentId.toString()}`,
+        amount: 37500,
+        currency: 'egp',
+        status: stripeOutcome,
+      } as Stripe.Refund;
+
+      await expect(
+        reconciliation.applyStripeEvent({ ...event, amount: 1 }),
+      ).resolves.toBe(false);
+      await expect(reconciliation.applyStripeEvent(event)).resolves.toBe(true);
+      await expect(reconciliation.applyStripeEvent(event)).resolves.toBe(true);
+      await expect(
+        reconciliation.applyStripeEvent({ ...event, status: 'pending' }),
+      ).resolves.toBe(true);
+      if (finalStatus === 'Failed') {
+        await expect(
+          reconciliation.applyStripeEvent({ ...event, status: 'succeeded' }),
+        ).resolves.toBe(true);
+      }
+
+      expect(await col('hotelbookings').findOne({ _id: id })).toMatchObject({
+        refundStatus: finalStatus,
+        refundId: result.refundId,
+      });
+      const notifications = await col('notifications')
+        .find({ userId: owner })
+        .toArray();
+      expect(notifications).toHaveLength(1);
+      expect(notifications[0]).toMatchObject({
+        type: 'payment_refund_updated',
+        data: { status: finalStatus, amountMinor: 37500, currency: 'EGP' },
+      });
+    },
+  );
 
   it('refunds the booking payment in minor units and records it', async () => {
     const paymentId = await payment();

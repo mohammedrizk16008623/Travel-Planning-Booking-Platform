@@ -194,9 +194,9 @@ export class HotelReservationsService {
     if (refund.refundAmount > 0) {
       await this.requestRefund(cancelled, refund.refundAmount);
     }
-    await this.notifyCancelled(cancelled, refund.refundAmount);
-
-    return this.toDetail(await this.loadPopulated(userId, bookingId));
+    const updated = await this.loadPopulated(userId, bookingId);
+    await this.notifyCancelled(updated);
+    return this.toDetail(updated);
   }
 
   // ==========================================================================
@@ -315,7 +315,7 @@ export class HotelReservationsService {
         amount,
       });
       await this.bookingModel.updateOne(
-        { _id: booking._id },
+        { _id: booking._id, refundStatus: 'Pending' },
         {
           $set: {
             refundStatus: result.status,
@@ -323,34 +323,32 @@ export class HotelReservationsService {
           },
         },
       );
-
-} catch (error) {
-  this.logger.warn(
-    `Refund request requires reconciliation: ${String(error)}`,
-  );
-
-  await this.bookingModel.updateOne(
-    { _id: booking._id },
-    {
-      $set: {
-        refundStatus: 'Pending',
-      },
-    },
-  ).exec();
-}
-
+    } catch (error) {
+      // The cancellation already left the refund pending for reconciliation.
+      this.logger.warn(
+        `Refund request requires reconciliation: ${String(error)}`,
+      );
+    }
   }
 
-  private async notifyCancelled(booking: HotelBookingDocument, refund: number) {
+  private async notifyCancelled(booking: PopulatedBooking) {
     try {
+      const refund = booking.refundAmount ?? 0;
+      const currency = booking.currency ? ` ${booking.currency}` : '';
+      const refundMessage =
+        refund > 0
+          ? ` The refund amount is ${refund}${currency} and its status is ${booking.refundStatus.toLowerCase()}.`
+          : ' No refund applies.';
       await this.notifications?.notify(booking.userId.toString(), {
         type: 'hotel_booking_cancelled',
         title: 'Hotel reservation cancelled',
-        message:
-          refund > 0
-            ? `Reservation ${booking.bookingReference} was cancelled. A refund of ${refund} is on its way.`
-            : `Reservation ${booking.bookingReference} was cancelled. No refund applies.`,
-        data: { bookingId: booking._id.toString() },
+        message: `Reservation ${booking.bookingReference} was cancelled.${refundMessage}`,
+        data: {
+          bookingId: booking._id.toString(),
+          refundAmount: refund,
+          refundStatus: booking.refundStatus,
+          currency: booking.currency ?? null,
+        },
       });
     } catch (error) {
       this.logger.warn(`Cancellation notification failed: ${String(error)}`);

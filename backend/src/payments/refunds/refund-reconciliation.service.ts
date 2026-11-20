@@ -17,6 +17,7 @@ import {
   FlightBooking,
 } from '../../flight-bookings/schemas/flight-booking.schema';
 import { BookingType, Payment } from '../schemas/payment.schema';
+import { toStripeMinorUnits } from '../stripe-booking-money';
 import {
   BookingRefund,
   BookingRefundDocument,
@@ -234,6 +235,7 @@ export class RefundReconciliationService {
 
     const succeeded =
       record.status === BookingRefundStatus.SUCCEEDED;
+    const amount = record.amountMinor / toStripeMinorUnits(1, record.currency);
 
     await this.notifications.notify(
       userId,
@@ -243,7 +245,7 @@ export class RefundReconciliationService {
           ? 'Refund completed'
           : 'Refund failed',
         message: succeeded
-          ? `Your refund of ${record.amountMinor} minor currency units (${record.currency}) has been completed.`
+          ? `Your refund of ${amount} ${record.currency} has been completed.`
           : `Your refund could not be completed. Please contact support.`,
         data: {
           refundId: record._id.toString(),
@@ -260,10 +262,63 @@ export class RefundReconciliationService {
       },
     );
 
-    await this.refunds.updateOne(
-      { _id: record._id },
-      { $set: { notificationSentAt: new Date() } },
-    ).exec();
+    await this.refunds
+      .updateOne(
+        { _id: record._id, status: record.status },
+        { $set: { notificationSentAt: new Date() } },
+      )
+      .exec();
+  }
+
+  /** Verified webhook events use the same booking and inbox projection as recovery. */
+  async applyStripeEvent(refund: Stripe.Refund): Promise<boolean> {
+    // Recovery handles an event that arrives before the Stripe ID is saved.
+    const record = await this.refunds
+      .findOne({ stripeRefundId: refund.id })
+      .exec();
+    if (!record) return false;
+
+    const payment = await this.payments.findById(record.paymentId).exec();
+    const intent =
+      typeof refund.payment_intent === 'string'
+        ? refund.payment_intent
+        : refund.payment_intent?.id;
+    if (
+      !payment?.stripePaymentIntentId ||
+      payment.bookingType !== record.bookingType ||
+      payment.bookingId !== record.bookingId ||
+      payment.stripePaymentIntentId !== intent ||
+      refund.amount !== record.amountMinor ||
+      refund.currency.toUpperCase() !== record.currency
+    ) {
+      return false;
+    }
+
+    const status = this.statusOf(refund);
+    if (status === BookingRefundStatus.PENDING) return true;
+
+    const mayChange =
+      record.status !== BookingRefundStatus.FAILED &&
+      (record.status !== BookingRefundStatus.SUCCEEDED ||
+        refund.status === 'failed');
+    if (mayChange && status !== record.status) {
+      await this.refunds
+        .updateOne(
+          { _id: record._id, stripeRefundId: refund.id, status: record.status },
+          {
+            $set: {
+              status,
+              lastReconciledAt: new Date(),
+              resolvedAt: new Date(),
+              reconciliationError: null,
+              notificationSentAt: null,
+            },
+          },
+        )
+        .exec();
+    }
+    await this.reconcile(record._id.toString());
+    return true;
   }
 
   async reconcile(refundId: string): Promise<void> {
@@ -287,18 +342,19 @@ export class RefundReconciliationService {
         if (!stripeRefund) {
           // No match does not prove the original request failed.
           // Never create a new refund from this recovery path.
-          await this.refunds.updateOne(
-            { _id: record._id },
-            {
-              $set: {
-                status:
-                  BookingRefundStatus.RECONCILIATION_REQUIRED,
-                lastReconciledAt: new Date(),
-                reconciliationError:
-                  'No matching Stripe refund found; manual review may be required',
+          await this.refunds
+            .updateOne(
+              { _id: record._id, status: record.status },
+              {
+                $set: {
+                  status: BookingRefundStatus.RECONCILIATION_REQUIRED,
+                  lastReconciledAt: new Date(),
+                  reconciliationError:
+                    'No matching Stripe refund found; manual review may be required',
+                },
               },
-            },
-          ).exec();
+            )
+            .exec();
 
           return;
         }
@@ -325,21 +381,23 @@ export class RefundReconciliationService {
 
         const status = this.statusOf(stripeRefund);
 
-        await this.refunds.updateOne(
-          { _id: record._id },
-          {
-            $set: {
-              stripeRefundId: stripeRefund.id,
-              status,
-              lastReconciledAt: new Date(),
-              reconciliationError: null,
-              ...(status === BookingRefundStatus.SUCCEEDED ||
-              status === BookingRefundStatus.FAILED
-                ? { resolvedAt: new Date() }
-                : {}),
+        await this.refunds
+          .updateOne(
+            { _id: record._id, status: record.status },
+            {
+              $set: {
+                stripeRefundId: stripeRefund.id,
+                status,
+                lastReconciledAt: new Date(),
+                reconciliationError: null,
+                ...(status === BookingRefundStatus.SUCCEEDED ||
+                status === BookingRefundStatus.FAILED
+                  ? { resolvedAt: new Date() }
+                  : {}),
+              },
             },
-          },
-        ).exec();
+          )
+          .exec();
       } catch (error) {
         this.logger.warn(
           `Could not reconcile refund ${refundId}: ${String(error)}`,

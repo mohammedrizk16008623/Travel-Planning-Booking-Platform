@@ -340,7 +340,7 @@ describe('Admin: moderators and providers (ACC-13, ACC-15, MongoDB)', () => {
       ]);
 
       const res = await http()
-        .patch(`/api/admin/hotels/${hotelId.toString()}/deactivate`)
+        .patch(`/api/admin/providers/hotel/${hotelId.toString()}/deactivate`)
         .set('Cookie', await asAdmin())
         .expect(200);
 
@@ -376,7 +376,9 @@ describe('Admin: moderators and providers (ACC-13, ACC-15, MongoDB)', () => {
       });
 
       await http()
-        .patch(`/api/admin/airlines/${airlineId.toString()}/reactivate`)
+        .patch(
+          `/api/admin/providers/airline/${airlineId.toString()}/reactivate`,
+        )
         .set('Cookie', await asAdmin())
         .expect(200);
 
@@ -394,7 +396,7 @@ describe('Admin: moderators and providers (ACC-13, ACC-15, MongoDB)', () => {
     it('deactivating twice: the second is 400 and notifies nobody', async () => {
       const hotelId = await createHotel({ moderatorId: new Types.ObjectId() });
       const cookie = await asAdmin();
-      const url = `/api/admin/hotels/${hotelId.toString()}/deactivate`;
+      const url = `/api/admin/providers/hotel/${hotelId.toString()}/deactivate`;
 
       await http().patch(url).set('Cookie', cookie).expect(200);
       await http().patch(url).set('Cookie', cookie).expect(400);
@@ -402,23 +404,29 @@ describe('Admin: moderators and providers (ACC-13, ACC-15, MongoDB)', () => {
       expect(await col('audit_logs').countDocuments()).toBe(1);
     });
 
-    it('a missing provider is 404 and a malformed id is 400', async () => {
+    it('a missing provider is 404; a malformed id or unknown type is 400', async () => {
       const cookie = await asAdmin();
       await http()
         .patch(
-          `/api/admin/airlines/${new Types.ObjectId().toString()}/deactivate`,
+          `/api/admin/providers/airline/${new Types.ObjectId().toString()}/deactivate`,
         )
         .set('Cookie', cookie)
         .expect(404);
       await http()
-        .patch('/api/admin/hotels/not-an-id/deactivate')
+        .patch('/api/admin/providers/hotel/not-an-id/deactivate')
+        .set('Cookie', cookie)
+        .expect(400);
+      await http()
+        .patch(
+          `/api/admin/providers/flight/${new Types.ObjectId().toString()}/deactivate`,
+        )
         .set('Cookie', cookie)
         .expect(400);
     });
 
     it('requires an admin (401 without login, 403 for a user)', async () => {
       const hotelId = await createHotel();
-      const url = `/api/admin/hotels/${hotelId.toString()}/deactivate`;
+      const url = `/api/admin/providers/hotel/${hotelId.toString()}/deactivate`;
       await http().patch(url).expect(401);
       await http()
         .patch(url)

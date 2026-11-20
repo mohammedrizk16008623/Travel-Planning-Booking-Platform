@@ -108,3 +108,20 @@ Set `SMTP_URL` and `SMTP_FROM` in `backend/.env` to enable email verification fo
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+## GEN backend configuration
+
+Admin content inspection is available at `GET /api/admin/content/:type/:id`
+for posts, comments, reviews and itineraries. The route requires an admin
+session. Itinerary inspection excludes personal booking links.
+
+Admin lists use a fixed page size of 10. The two hotel room list endpoints
+retain their array responses and accept `?page=`, with pagination in the
+`X-Page`, `X-Page-Size`, `X-Total-Count` and `X-Total-Pages` headers.
+Hotel details with dates include `availableRoomsPagination`.
+
+To enable GEN-01-B locally, set `GEN_SMTP_URL`, `GEN_SMTP_FROM`, and
+`SMTP_TEST_INBOX` in the backend environment. For a running local Mailpit
+instance, the SMTP URL is `smtp://127.0.0.1:1025`. The backend routes all
+development GEN messages to the configured test inbox. A blank `GEN_SMTP_URL`
+disables the email transport. Moderator invitation emails explain how to
+obtain the temporary password from the administrator.

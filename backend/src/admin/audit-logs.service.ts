@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
+import { LIST_PAGE_SIZE, parseListPage } from '../common/list-pagination';
 import { AccountActivityService } from '../account-activity/account-activity.service';
 import { AccountActivityAction } from '../account-activity/schemas/account-activity.schema';
 import { AuditLog } from './schemas/audit-log.schema';
@@ -51,28 +52,8 @@ export class AuditLogsService {
     startDate?: string;
     endDate?: string;
   }) {
-    const parseNumber = (
-      value: string | undefined,
-      fallback: number,
-      max: number,
-    ) => {
-      if (value === undefined) return fallback;
-
-      if (!/^[1-9]\d*$/.test(value)) {
-        throw new BadRequestException('Invalid pagination');
-      }
-
-      const number = Number(value);
-
-      if (!Number.isSafeInteger(number) || number > max) {
-        throw new BadRequestException('Invalid pagination');
-      }
-
-      return number;
-    };
-
-    const page = parseNumber(query.page, 1, 1000000);
-    const limit = parseNumber(query.limit, 10, 100);
+    const page = parseListPage(query.page, query.limit);
+    const limit = LIST_PAGE_SIZE;
 
     const filter: {
       action?: string;

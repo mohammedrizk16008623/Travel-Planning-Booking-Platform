@@ -262,6 +262,19 @@ export class CommentsService {
     };
   }
 
+  async getForModeration(id: Types.ObjectId) {
+    const comment = await this.commentModel
+      .findById(id)
+      .lean<CommentSource>()
+      .exec();
+    if (!comment) throw new NotFoundException('Comment not found');
+    const authors = await this.access.findAuthors([comment.authorId]);
+    return {
+      ...toCommentView(comment, authors.get(comment.authorId.toString())),
+      postId: comment.postId.toString(),
+    };
+  }
+
   /** The logged-in user is active by definition (checked by the guard). */
   private selfAsAuthor(user: BlogUser) {
     return {

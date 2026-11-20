@@ -18,6 +18,7 @@ import { PLATFORM_CURRENCY } from '../itineraries/common/platform-currency';
 import { ITINERARY_AIRPORT_MODEL } from '../itineraries/schemas/reference-data.schema';
 import type { RefAirport } from '../itineraries/schemas/reference-data.schema';
 import { Notification } from '../notifications/schemas/notification.schema';
+import { NotificationEmailService } from '../notifications/notification-email.service';
 import {
   airportLocalTimeFormatter,
   airportLocalTimeToUtc,
@@ -105,6 +106,7 @@ export class FlightsService implements OnModuleInit {
     @Optional()
     @Inject(FLIGHT_SCHEDULE_BOOKING_READER)
     private readonly scheduleBookings?: FlightScheduleBookingReader,
+    @Optional() private readonly email?: NotificationEmailService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -545,29 +547,41 @@ export class FlightsService implements OnModuleInit {
     }
 
     // Make the schedule write and its inbox notifications visible together.
-    return this.connection.transaction(async (session) => {
-      const saved = await this.saveSchedule(filter, schedule, session);
-      const recipients = await bookings.confirmedUserIds(flight._id, session);
-      const userIds = new Set(recipients.map((id) => id.toString()));
-      if (userIds.size > 0) {
-        await this.notifications.insertMany(
-          [...userIds].map((id) => ({
-            userId: new Types.ObjectId(id),
-            type: 'flight_schedule_changed',
-            title: 'Flight schedule changed',
-            message: 'Your flight has new departure or arrival times.',
-            data: {
-              flightId: saved.id,
-              departureTimeUtc: saved.departureTimeUtc.toISOString(),
-              arrivalTimeUtc: saved.arrivalTimeUtc.toISOString(),
-            },
-            readAt: null,
-          })),
-          { session },
-        );
-      }
-      return saved;
-    });
+    const notification = {
+      type: 'flight_schedule_changed',
+      title: 'Flight schedule changed',
+      message: 'Your flight has new departure or arrival times.',
+    };
+    const { saved, userIds } = await this.connection.transaction(
+      async (session) => {
+        const saved = await this.saveSchedule(filter, schedule, session);
+        const recipients = await bookings.confirmedUserIds(flight._id, session);
+        const userIds = new Set(recipients.map((id) => id.toString()));
+        if (userIds.size > 0) {
+          await this.notifications.insertMany(
+            [...userIds].map((id) => ({
+              userId: new Types.ObjectId(id),
+              ...notification,
+              data: {
+                flightId: saved.id,
+                departureTimeUtc: saved.departureTimeUtc.toISOString(),
+                arrivalTimeUtc: saved.arrivalTimeUtc.toISOString(),
+              },
+              readAt: null,
+            })),
+            { session },
+          );
+        }
+        return { saved, userIds };
+      },
+    );
+    const email = this.email;
+    if (email) {
+      await Promise.all(
+        [...userIds].map((id) => email.sendNotification(id, notification)),
+      );
+    }
+    return saved;
   }
 
   private async saveSchedule(

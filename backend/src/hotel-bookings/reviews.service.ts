@@ -248,6 +248,23 @@ export class ReviewsService {
   // HTL-24
   // ==========================================================================
 
+  async getForModeration(id: Types.ObjectId) {
+    const review = await this.reviewModel.findById(id).lean().exec();
+    if (!review) throw new NotFoundException('Review not found');
+    return {
+      id: review._id.toString(),
+      hotelId: review.hotelId.toString(),
+      authorId: review.userId.toString(),
+      rating: review.rating,
+      comment: review.comment ?? null,
+      isHidden: review.isHidden,
+      moderatorReply: review.moderatorReply ?? null,
+      moderatorRepliedAt: review.moderatorRepliedAt ?? null,
+      createdAt: review.createdAt,
+      updatedAt: review.updatedAt,
+    };
+  }
+
   /** GET /api/hotels/:id/reviews (public) */
   async listForHotel(hotelId: string, query: ListHotelReviewsQueryDto) {
     const hotelObjectId = toObjectId(hotelId, 'hotel id');

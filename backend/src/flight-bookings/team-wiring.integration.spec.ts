@@ -530,7 +530,7 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
       acceptPolicies: true,
     });
     await payments.confirmPaidBooking(paid.id, 'pi_test_2');
-    await hold(1, 0);
+    const pending = await hold(1, 0);
     expect(await cabin()).toMatchObject({ bookedSeats: 2, heldSeats: 1 });
 
     // Only the airline's own moderator.
@@ -562,6 +562,9 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
     expect((await bookingModel.findById(paid.id).lean())!.status).toBe(
       FlightBookingStatus.CANCELLED,
     );
+    const expired = await bookingModel.findById(pending.id).lean().exec();
+    expect(expired?.status).toBe(FlightBookingStatus.EXPIRED);
+    expect(expired!.holdExpiresAt!.getTime()).toBeLessThanOrEqual(Date.now());
 
     await flights.updateOne(
       { _id: flightId },

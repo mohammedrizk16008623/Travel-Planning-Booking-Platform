@@ -46,7 +46,7 @@ import { ItineraryPdfService } from './pdf/itinerary-pdf.service';
 
 import { PublicItinerariesController } from './public-itineraries.controller';
 import { PublicItinerariesService } from './public-itineraries.service';
-import { ReferenceDataService } from './reference-data.service';
+import { ReferenceDataModule } from './reference-data.module';
 import { Activity, ActivitySchema } from './schemas/activity.schema';
 import { BudgetEntry, BudgetEntrySchema } from './schemas/budget-entry.schema';
 import {
@@ -54,14 +54,6 @@ import {
   ItineraryBookingSchema,
 } from './schemas/itinerary-booking.schema';
 import { Itinerary, ItinerarySchema } from './schemas/itinerary.schema';
-import {
-  ITINERARY_AIRPORT_MODEL,
-  ITINERARY_CITY_MODEL,
-  ITINERARY_COUNTRY_MODEL,
-  RefAirportSchema,
-  RefCitySchema,
-  RefCountrySchema,
-} from './schemas/reference-data.schema';
 import {
   TransportCost,
   TransportCostSchema,
@@ -74,6 +66,7 @@ import { TransportCostsService } from './transport-costs.service';
   imports: [
     // Read-only access to the User model.
     UsersModule,
+    ReferenceDataModule,
 
     // ITN-25: Reuse existing hotel search from HotelsModule.
     HotelsModule,
@@ -101,9 +94,6 @@ import { TransportCostsService } from './transport-costs.service';
       { name: TransportCost.name, schema: TransportCostSchema },
       { name: ItineraryBooking.name, schema: ItineraryBookingSchema },
       { name: ExchangeRate.name, schema: ExchangeRateSchema },
-      { name: ITINERARY_COUNTRY_MODEL, schema: RefCountrySchema },
-      { name: ITINERARY_CITY_MODEL, schema: RefCitySchema },
-      { name: ITINERARY_AIRPORT_MODEL, schema: RefAirportSchema },
     ]),
   ],
 
@@ -139,7 +129,6 @@ import { TransportCostsService } from './transport-costs.service';
     ActivityImageAccessService,
     BudgetEntriesService,
     TransportCostsService,
-    ReferenceDataService,
     ItineraryBookingsService,
 
     // ITN-25

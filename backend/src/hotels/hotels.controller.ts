@@ -9,8 +9,10 @@ import {
   Post,
   Put,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   ApiCookieAuth,
   ApiOperation,
@@ -27,6 +29,7 @@ import {
 import { UpdateHotelPolicyDto } from './dto/hotel-policy.dto';
 import { SearchHotelsQueryDto } from './dto/search-hotel.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { paginateList, parseListPage } from '../common/list-pagination';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { CurrentUserId } from './current-user-id.decorator';
@@ -61,12 +64,19 @@ export class HotelsController {
   })
   @ApiQuery({ name: 'checkIn', required: false, example: '2026-12-01' })
   @ApiQuery({ name: 'checkOut', required: false, example: '2026-12-05' })
+  @ApiQuery({ name: 'page', required: false, example: 1 })
   getHotelDetails(
     @Param('id') id: string,
     @Query('checkIn') checkIn?: string,
     @Query('checkOut') checkOut?: string,
+    @Query('page') page?: string,
   ): Promise<HotelDetails> {
-    return this.hotelsService.getHotelDetails(id, checkIn, checkOut);
+    return this.hotelsService.getHotelDetails(
+      id,
+      checkIn,
+      checkOut,
+      parseListPage(page),
+    );
   }
 
   @Patch(':id')
@@ -132,16 +142,25 @@ export class HotelsController {
 
   @Get(':id/rooms/available')
   @ApiOperation({
-    summary: 'Get all free rooms in a hotel for given dates (HTL-15)',
+    summary: 'List free rooms for given dates, 10 per page (HTL-15, GEN-05)',
   })
   @ApiQuery({ name: 'checkIn', required: true, example: '2026-12-01' })
   @ApiQuery({ name: 'checkOut', required: true, example: '2026-12-05' })
-  getAvailableRooms(
+  @ApiQuery({ name: 'page', required: false, example: 1 })
+  async getAvailableRooms(
     @Param('id') id: string,
     @Query('checkIn') checkIn: string,
     @Query('checkOut') checkOut: string,
+    @Query('page') page: string | undefined,
+    @Res({ passthrough: true }) response: Response,
   ) {
-    return this.hotelsService.getAvailableRoomsForHotel(id, checkIn, checkOut);
+    const currentPage = parseListPage(page);
+    const rooms = await this.hotelsService.getAvailableRoomsForHotel(
+      id,
+      checkIn,
+      checkOut,
+    );
+    return this.paginatedRooms(rooms, currentPage, response);
   }
 
   @Post(':id/rooms/:roomId/availability')
@@ -186,18 +205,34 @@ export class HotelsController {
   })
   @ApiQuery({ name: 'startDate', required: true, example: '2026-12-01' })
   @ApiQuery({ name: 'endDate', required: true, example: '2026-12-10' })
-  getHotelAvailability(
+  @ApiQuery({ name: 'page', required: false, example: 1 })
+  async getHotelAvailability(
     @Param('id') id: string,
     @Query('startDate') startDate: string,
     @Query('endDate') endDate: string,
     @CurrentUserId() userId: string,
+    @Query('page') page: string | undefined,
+    @Res({ passthrough: true }) response: Response,
   ) {
-    return this.hotelsService.getHotelAvailabilityCalendar(
+    const currentPage = parseListPage(page);
+    const rooms = await this.hotelsService.getHotelAvailabilityCalendar(
       id,
       startDate,
       endDate,
       userId,
     );
+    return this.paginatedRooms(rooms, currentPage, response);
+  }
+
+  private paginatedRooms<T>(rows: T[], page: number, response: Response) {
+    const { items, meta } = paginateList(rows, page);
+    response.set({
+      'X-Page': String(meta.page),
+      'X-Page-Size': String(meta.pageSize),
+      'X-Total-Count': String(meta.totalItems),
+      'X-Total-Pages': String(meta.totalPages),
+    });
+    return items;
   }
 
   @Put(':id/policies')

@@ -1,8 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
 import { Notification } from './schemas/notification.schema';
+import { NotificationEmailService } from './notification-email.service';
 
 /** 10 per page, like every other list in the API (GEN-05). */
 export const NOTIFICATIONS_PAGE_SIZE = 10;
@@ -71,6 +72,7 @@ export class NotificationsService {
   constructor(
     @InjectModel(Notification.name)
     private readonly notificationModel: Model<Notification>,
+    @Optional() private readonly email?: NotificationEmailService,
   ) {}
 
   /** Creates a notification for a user. */
@@ -90,6 +92,7 @@ export class NotificationsService {
 
     if (!options.dedupeKey) {
       await this.notificationModel.create(fields);
+      await this.email?.sendNotification(userId, notification);
       return;
     }
 
@@ -98,13 +101,16 @@ export class NotificationsService {
     // userId and dedupeKey come from the filter on insert.
     const { userId: owner, ...content } = fields;
     try {
-      await this.notificationModel
+      const result = await this.notificationModel
         .updateOne(
           { userId: owner, dedupeKey: options.dedupeKey },
           { $setOnInsert: content },
           { upsert: true, runValidators: true },
         )
         .exec();
+      if (result.upsertedCount === 1) {
+        await this.email?.sendNotification(userId, notification);
+      }
     } catch (error) {
       // A parallel upsert won the race: the notification exists already.
       if ((error as { code?: number }).code !== 11000) {

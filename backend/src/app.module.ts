@@ -17,6 +17,7 @@ import { PaymentsModule } from './payments/payments.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { AirlinesModule } from './airlines/airlines.module';
 import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
+import { BookingPoliciesModule } from './booking-policies/booking-policies.module';
 import { RefundsModule } from './payments/refunds/refunds.module';
 
 @Module({
@@ -51,6 +52,7 @@ import { RefundsModule } from './payments/refunds/refunds.module';
     NotificationsModule,
     AirlinesModule,
     FlightBookingsModule,
+    BookingPoliciesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

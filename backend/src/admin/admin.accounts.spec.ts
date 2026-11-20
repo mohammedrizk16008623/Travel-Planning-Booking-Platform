@@ -75,6 +75,12 @@ describe('AdminService ACC-14', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('only accepts pages of ten accounts', async () => {
+    await expect(
+      service.listAccounts({ page: '1', limit: '11' }, 'token'),
+    ).rejects.toThrow(BadRequestException);
+  });
+
   it('rejects invalid role and status filters', async () => {
     await expect(
       service.listAccounts({ role: 'invalid' }, 'token'),

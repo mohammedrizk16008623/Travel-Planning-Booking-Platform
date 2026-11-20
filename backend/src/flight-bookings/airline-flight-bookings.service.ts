@@ -110,6 +110,9 @@ export class AirlineFlightBookingsService {
           status: FlightBookingStatus.PENDING_PAYMENT,
         },
         {
+          // End the hold now when its flight is withdrawn (FLT-06). Keep
+          // the recorded deadline and the Expired status consistent (GEN-11).
+          $min: { holdExpiresAt: now },
           $set: {
             status: FlightBookingStatus.EXPIRED,
             cancellationReason: reason,
@@ -181,12 +184,13 @@ export class AirlineFlightBookingsService {
         {
           type: 'flight_cancelled',
           title: 'Flight cancelled',
-          message: `${flight.airline.name} cancelled flight ${flight.flightNumber} on ${day} (${reason}). Booking ${result.bookingReference} was cancelled and ${refundAmount} ${result.currency} will be refunded.`,
+          message: `${flight.airline.name} cancelled flight ${flight.flightNumber} on ${day} (${reason}). Booking ${result.bookingReference} was cancelled. The refund status is ${result.refundStatus.toLowerCase()}.`,
           data: {
             flightId,
             bookingId: result._id.toString(),
             bookingReference: result.bookingReference,
             refundAmount,
+            refundStatus: result.refundStatus,
           },
         },
         `flight_cancelled:${flightId}:${result._id.toString()}`,

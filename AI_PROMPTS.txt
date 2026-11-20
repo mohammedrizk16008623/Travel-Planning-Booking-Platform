@@ -1804,3 +1804,60 @@ How the output was used:
 - Added Swagger documentation for the password DTO.
 - Prepared build, test, lint, and Swagger verification.
 ================================================
+Date: 2026-11-20
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: ACC-07, ACC-15, PAY-02, GEN-05
+
+Prompt:
+In a new branch, add the optional ACC-07 password recovery, finish ACC-15
+and add the PAY-02 endpoints from the API table. Fix the smaller gaps:
+activity history page size, the missing variables in .env.example and
+setup instructions in the README. The backend is evaluated through
+Swagger UI, so make sure everything shows there.
+
+How the output was used:
+Claude added POST /api/auth/forgot-password and reset-password (hashed
+single-use code, one hour, one email a minute, sessions end on reset),
+GET /api/auth/verify-email, the PATCH /api/admin/providers/:type/:id
+routes, and GET/POST /api/bookings/:type/:id/(accept-)policies, which
+record the acceptance time that payment checks. It set the activity page
+size to 10, documented every environment variable, wrote the setup steps
+and enabled the Swagger plugin with cookie login so every request body
+shows. I reviewed it and ran npm test, lint and a Swagger UI check.
+================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirements: GEN-01, GEN-05, GEN-06, GEN-10, GEN-11, GEN-13, GEN-01-B
+
+Prompt:
+Finish the remaining GEN backend work we found on develop, including the
+SMTP bonus. Fix refund status notifications, use ten rows per page, and
+show airport-local times in admin bookings. Let admins inspect hidden
+content, keep cancelled-flight hold deadlines consistent, and validate
+preferred currencies against the seed data. Test the email flow through a
+development inbox and run the backend tests.
+
+How the output was used:
+Codex added verified refund outcome notifications, fixed pagination and
+admin booking time fields, and added admin-only content inspection.
+The backend now shares its seeded currency checks with account settings.
+SMTP mirrors the GEN notifications and sends moderator invitations to
+the configured test inbox in development.
+
+Follow-up prompt:
+Run the backend with a disposable test database and send a moderator
+invitation and a refund notification to my running Mailpit inbox. Check
+that they arrive and that replaying the refund event sends only one email.
+
+Verification:
+Both emails arrived in Mailpit through Nodemailer. Replaying the signed
+simulated refund event produced one in-app notification and one email.
+
+Release follow-up prompt:
+Sync the GEN work with develop and keep the latest payment and account
+changes. Verify the integrated refund and email flows, then commit, push,
+and open one detailed pull request covering the backend fixes and bonus.
+
+================================================
