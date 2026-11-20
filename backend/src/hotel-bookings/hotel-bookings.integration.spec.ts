@@ -208,6 +208,12 @@ describe('Hotel bookings and reviews (MongoDB)', () => {
       );
     });
 
+    it('without PAYMENT_BOOKING_CURRENCY the hold is in EGP, so it can be paid (PAY-04)', async () => {
+      delete process.env.PAYMENT_BOOKING_CURRENCY;
+      await hold(10, 12);
+      expect((await col('hotelbookings').findOne({}))!.currency).toBe('EGP');
+    });
+
     it('a price change later does not change the reservation (HTL-05)', async () => {
       const held = await hold(10, 12);
       await col('rooms').updateOne(

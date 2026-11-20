@@ -15,6 +15,7 @@ import { ClientSession, Model, Types } from 'mongoose';
 import { Hotel, HotelDocument } from '../hotels/schemas/hotel.schema';
 import { Room, RoomDocument } from '../hotels/schemas/room.schema';
 import { RoomAvailabilityService } from '../hotels/room-availability.service';
+import { PLATFORM_CURRENCY } from '../itineraries/common/platform-currency';
 import { CreateHotelBookingDto } from './dto/hotel-booking.dto';
 import {
   HOLD_MINUTES,
@@ -249,11 +250,12 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
       bookedRooms.reduce((sum, room) => sum + room.subtotal, 0),
     );
 
-    // Currency is trusted server configuration, not client input.
-    // If unconfigured, legacy hotel holds can still be created,
-    // but PAY-01 will reject them as unpayable.
+    // PAY-04: one platform currency (EGP) for all prices and payments.
+    // Server configuration may override it, never client input. Without a
+    // currency, PAY-01 would refuse to take the payment.
     const bookingCurrency =
-      process.env.PAYMENT_BOOKING_CURRENCY?.trim().toUpperCase();
+      process.env.PAYMENT_BOOKING_CURRENCY?.trim().toUpperCase() ||
+      PLATFORM_CURRENCY;
 
     // Explicit acceptance applies to the policy version
     // that was loaded in this booking transaction.
