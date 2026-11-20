@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export type PostDocument = HydratedDocument<Post>;
 
@@ -54,7 +54,12 @@ export const PostImageSchema = SchemaFactory.createForClass(PostImage);
 })
 export class Post {
   /** The author always comes from the logged-in user, never from the body. */
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'User',
+    required: true,
+    index: true,
+  })
   authorId!: Types.ObjectId;
 
   @Prop({ required: true, trim: true, maxlength: MAX_TITLE_LENGTH })
@@ -95,7 +100,7 @@ export class Post {
   isHidden!: boolean;
 
   /** BLG-13 (optional): an itinerary attached by the author. */
-  @Prop({ type: Types.ObjectId, ref: 'Itinerary', default: null })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Itinerary', default: null })
   itineraryId!: Types.ObjectId | null;
 
   createdAt!: Date;

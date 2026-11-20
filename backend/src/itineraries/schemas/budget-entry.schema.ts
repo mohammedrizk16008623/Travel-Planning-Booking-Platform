@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export type BudgetEntryDocument = HydratedDocument<BudgetEntry>;
 
@@ -22,13 +22,13 @@ export enum BudgetCategory {
   optimisticConcurrency: true,
 })
 export class BudgetEntry {
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
   ownerId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Itinerary', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Itinerary', required: true })
   itineraryId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, required: true })
+  @Prop({ type: SchemaTypes.ObjectId, required: true })
   dayId!: Types.ObjectId;
 
   @Prop({ type: String, required: true, enum: BudgetCategory })

@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export type NotificationDocument = HydratedDocument<Notification>;
 
@@ -16,7 +16,7 @@ export const MAX_NOTIFICATION_MESSAGE_LENGTH = 1000;
 @Schema({ timestamps: true })
 export class Notification {
   /** The user who receives the notification. */
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
   userId!: Types.ObjectId;
 
   /** What happened, e.g. "blog_comment" or "hotel_booking_confirmed". */

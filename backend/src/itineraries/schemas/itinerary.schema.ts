@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export type ItineraryDocument = HydratedDocument<Itinerary>;
 
@@ -35,10 +35,10 @@ export const ItineraryDaySchema = SchemaFactory.createForClass(ItineraryDay);
 /** Attribution snapshot kept on clones (ITN-21). */
 @Schema({ _id: false })
 export class ClonedFrom {
-  @Prop({ type: Types.ObjectId, required: true })
+  @Prop({ type: SchemaTypes.ObjectId, required: true })
   itineraryId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, required: true })
+  @Prop({ type: SchemaTypes.ObjectId, required: true })
   authorId!: Types.ObjectId;
 
   /** Copied at clone time so attribution survives if the original is deleted. */
@@ -56,7 +56,12 @@ export const ClonedFromSchema = SchemaFactory.createForClass(ClonedFrom);
 })
 export class Itinerary {
   /** Owner comes from the authenticated user, never from the request body. */
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'User',
+    required: true,
+    index: true,
+  })
   ownerId!: Types.ObjectId;
 
   /** ITN-01: required, max 100 characters. */
