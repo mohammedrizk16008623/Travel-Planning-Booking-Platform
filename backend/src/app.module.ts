@@ -18,6 +18,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { AirlinesModule } from './airlines/airlines.module';
 import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
 import { BookingPoliciesModule } from './booking-policies/booking-policies.module';
+import { FavouritesModule } from './favourites/favourites.module';
 
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { BookingPoliciesModule } from './booking-policies/booking-policies.modul
     AirlinesModule,
     FlightBookingsModule,
     BookingPoliciesModule,
+    FavouritesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

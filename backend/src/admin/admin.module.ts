@@ -39,6 +39,8 @@ import {
   HotelBooking,
   HotelBookingSchema,
 } from '../hotel-bookings/schemas/hotel-booking.schema';
+import { AdminAnalyticsController } from './admin-analytics.controller';
+import { AdminAnalyticsService } from './admin-analytics.service';
 import { AdminBookingsController } from './admin-bookings.controller';
 import { AdminBookingsService } from './admin-bookings.service';
 import { ProvidersController } from './providers.controller';
@@ -71,6 +73,7 @@ import { ProvidersService } from './providers.service';
     ModerationController,
     ReportsController,
     AdminBookingsController,
+    AdminAnalyticsController,
     ProvidersController,
   ],
   providers: [
@@ -79,6 +82,7 @@ import { ProvidersService } from './providers.service';
     ModeratorsService,
     ModerationService,
     AdminBookingsService,
+    AdminAnalyticsService,
     ProvidersService,
   ],
 })

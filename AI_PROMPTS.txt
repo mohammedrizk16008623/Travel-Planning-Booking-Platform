@@ -1904,3 +1904,24 @@ tabs match scripts/seed-reference-data.cjs exactly, so the seed was not
 changed. I checked the table and reran the full test suite (1332 passing).
 
 ================================================
+Date: 2026-11-20
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: BON-01, BON-02 (Optional)
+
+Prompt:
+Build BON-01 (admin analytics: bookings and revenue per provider over a
+period) and BON-02 (favourites for hotels and public itineraries) quickly,
+fully documented in Swagger.
+
+How the output was used:
+Claude added GET /api/admin/analytics/providers (admin only; per airline
+and hotel: paid bookings in the period by payment date, cancelled count,
+gross revenue, refunds, net revenue, plus totals) and a favourites module
+(GET /api/favourites, PUT and DELETE /api/favourites/:type/:id; only
+active hotels and public itineraries can be saved, saving twice is
+harmless, items that go away stay listed as unavailable). Both have full
+Swagger docs. I reviewed the code and a real MongoDB test for both, and
+reran the full suite (1334 passing).
+
+================================================
