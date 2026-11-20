@@ -1474,3 +1474,33 @@ I reviewed the changes and ran the tests (including tests that break each
 protection on purpose), lint and the type check before committing.
 
 ================================================
+
+================================================
+Date: 2026-11-20
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: GEN-07, GEN-09, GEN-10, ACC-12
+
+Prompt:
+Yes, you can edit the blog and Alaa's reviews files for the moderation work and
+"Deleted user". Yes, fix the id bug in all the schemas. Open the PRs anyway.
+
+How the output was used:
+- GEN-09: added POST /api/reports. A registered user reports a post, comment,
+  review or itinerary they can see, with a reason, at most once per item.
+- GEN-10: admins resolve reports (dismiss, hide, delete) and can hide or delete
+  any content directly (PATCH /api/admin/content/:type/:id/hide, DELETE
+  /api/admin/content/:type/:id). Posts, comments and reviews answered 501
+  before. Each module now has small moderation hooks that do their own
+  clean-up: comments and likes and image files for posts, comment counts for
+  comments, the hotel rating for reviews, and days, activities and image
+  files for itineraries (before, deleting an itinerary left all of that
+  behind). A report is claimed atomically, so two admins cannot resolve it in
+  two ways, and hiding or deleting content closes its other open reports.
+- GEN-07: every moderation action is audit-logged.
+- ACC-12: reviews by a deactivated account show "Deleted user".
+Tests run end to end over HTTP against an in-memory MongoDB with the real hooks
+of every module; each protection was also broken on purpose to check a test
+fails. The whole app was started once to check the module wiring.
+
+================================================

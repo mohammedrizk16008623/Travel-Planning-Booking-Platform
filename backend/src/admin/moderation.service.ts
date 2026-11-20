@@ -1,28 +1,120 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
-  NotImplementedException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isValidObjectId, Model, Types } from 'mongoose';
-import { Itinerary } from '../itineraries/schemas/itinerary.schema';
+import { Model, Types } from 'mongoose';
+import { CommentsService } from '../blog/comments.service';
+import { PostsService } from '../blog/posts.service';
+import { ReviewsService } from '../hotel-bookings/reviews.service';
+import { ItineraryModerationService } from '../itineraries/itinerary-moderation.service';
+import { AuditLogsService } from './audit-logs.service';
+import { CreateReportDto } from './dto/create-report.dto';
+import { Resolution } from './dto/moderation.dto';
 import {
   ContentReport,
   ContentType,
   ReportStatus,
 } from './schemas/content-report.schema';
 
-type Resolution = 'dismiss' | 'hide' | 'delete';
+/**
+ * What the moderation flow needs from the module that owns a content type.
+ * Each module does its own clean-up (comment counts, hotel ratings, image
+ * files, an itinerary's days and activities), so nothing is left behind.
+ */
+interface ContentHandler {
+  isPubliclyVisible(id: Types.ObjectId): Promise<boolean>;
+  setHidden(id: Types.ObjectId, isHidden: boolean): Promise<void>;
+  remove(id: Types.ObjectId): Promise<void>;
+}
 
+const STATUS_FOR: Record<Resolution, ReportStatus> = {
+  dismiss: ReportStatus.DISMISSED,
+  hide: ReportStatus.HIDDEN,
+  delete: ReportStatus.DELETED,
+};
+
+/**
+ * GEN-09: users report content. GEN-10: admins list open reports and resolve
+ * them (dismiss, hide, delete), or hide or delete any content directly.
+ * GEN-07: every admin action is audit-logged.
+ */
 @Injectable()
 export class ModerationService {
+  private readonly handlers: Record<ContentType, ContentHandler>;
+
   constructor(
     @InjectModel(ContentReport.name)
     private readonly reportModel: Model<ContentReport>,
-    @InjectModel(Itinerary.name)
-    private readonly itineraryModel: Model<Itinerary>,
-  ) {}
+    private readonly auditLogs: AuditLogsService,
+    posts: PostsService,
+    comments: CommentsService,
+    reviews: ReviewsService,
+    itineraries: ItineraryModerationService,
+  ) {
+    this.handlers = {
+      [ContentType.POST]: {
+        isPubliclyVisible: (id) => posts.isPubliclyVisible(id),
+        setHidden: (id, hidden) => posts.setHidden(id, hidden),
+        remove: (id) => posts.adminRemove(id),
+      },
+      [ContentType.COMMENT]: {
+        isPubliclyVisible: (id) => comments.isPubliclyVisible(id),
+        setHidden: (id, hidden) => comments.setHidden(id.toString(), hidden),
+        remove: (id) => comments.adminRemove(id),
+      },
+      [ContentType.REVIEW]: {
+        isPubliclyVisible: (id) => reviews.isPubliclyVisible(id),
+        setHidden: (id, hidden) => reviews.setHidden(id, hidden),
+        remove: (id) => reviews.adminRemove(id),
+      },
+      [ContentType.ITINERARY]: {
+        isPubliclyVisible: (id) => itineraries.isPubliclyVisible(id),
+        setHidden: (id, hidden) => itineraries.setHidden(id, hidden),
+        remove: (id) => itineraries.remove(id),
+      },
+    };
+  }
+
+  /**
+   * GEN-09: report content the user can see, with a reason, at most once per
+   * item (the unique index on reporter + content enforces it, also for two
+   * requests at the same moment).
+   */
+  async createReport(reporterId: string, dto: CreateReportDto) {
+    const contentId = new Types.ObjectId(dto.contentId);
+
+    if (!(await this.handlers[dto.contentType].isPubliclyVisible(contentId))) {
+      throw new NotFoundException('Content not found');
+    }
+
+    try {
+      const report = await this.reportModel.create({
+        reporterId: new Types.ObjectId(reporterId),
+        contentType: dto.contentType,
+        contentId,
+        reason: dto.reason,
+      });
+      return {
+        message: 'Report submitted',
+        report: {
+          id: report._id.toString(),
+          contentType: report.contentType,
+          contentId: dto.contentId,
+          reason: report.reason,
+          status: report.status,
+          createdAt: report.createdAt,
+        },
+      };
+    } catch (error) {
+      if ((error as { code?: unknown }).code === 11000) {
+        throw new ConflictException('You have already reported this item');
+      }
+      throw error;
+    }
+  }
 
   async listReports(
     status: string = ReportStatus.OPEN,
@@ -53,7 +145,7 @@ export class ModerationService {
     const [reports, total] = await Promise.all([
       this.reportModel
         .find(filter)
-        .sort({ createdAt: -1 })
+        .sort({ createdAt: -1, _id: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .lean()
@@ -72,116 +164,147 @@ export class ModerationService {
     };
   }
 
-  private async moderateContent(
-    type: ContentType,
-    id: string,
-    action: 'hide' | 'delete',
-  ) {
-    if (!isValidObjectId(id)) {
-      throw new BadRequestException('Invalid content ID');
-    }
-
-    if (type !== ContentType.ITINERARY) {
-      throw new NotImplementedException(
-        `Moderation for ${type} is not integrated yet`,
-      );
-    }
-
-    if (action === 'hide') {
-      const updated = await this.itineraryModel
-        .findByIdAndUpdate(id, { $set: { isHidden: true } }, { new: true })
-        .exec();
-
-      if (!updated) {
-        throw new NotFoundException('Itinerary not found');
-      }
-    } else {
-      const deleted = await this.itineraryModel.findByIdAndDelete(id).exec();
-
-      if (!deleted) {
-        throw new NotFoundException('Itinerary not found');
-      }
-    }
-  }
-
+  /**
+   * GEN-10: resolve an open report. The report is claimed first (atomically),
+   * so two admins cannot resolve it in two different ways; if the action on
+   * the content then fails, the claim is undone. Hiding or deleting the
+   * content also closes the other open reports about it.
+   */
   async resolveReport(id: string, resolution: Resolution, adminId: string) {
-    if (!isValidObjectId(id)) {
-      throw new BadRequestException('Invalid report ID');
-    }
+    const status = STATUS_FOR[resolution];
+    const admin = new Types.ObjectId(adminId);
 
-    if (!['dismiss', 'hide', 'delete'].includes(resolution)) {
-      throw new BadRequestException('Invalid resolution');
-    }
-
-    const report = await this.reportModel.findById(id).exec();
-
-    if (!report) {
-      throw new NotFoundException('Report not found');
-    }
-
-    if (report.status !== ReportStatus.OPEN) {
-      throw new BadRequestException('Report already resolved');
-    }
-
-    if (resolution !== 'dismiss') {
-      await this.moderateContent(
-        report.contentType,
-        report.contentId.toString(),
-        resolution,
-      );
-    }
-
-    const status =
-      resolution === 'dismiss'
-        ? ReportStatus.DISMISSED
-        : resolution === 'hide'
-          ? ReportStatus.HIDDEN
-          : ReportStatus.DELETED;
-
-    const updated = await this.reportModel
+    const report = await this.reportModel
       .findOneAndUpdate(
-        { _id: report._id, status: ReportStatus.OPEN },
-        {
-          $set: {
-            status,
-            resolvedBy: new Types.ObjectId(adminId),
-            resolvedAt: new Date(),
-          },
-        },
+        { _id: new Types.ObjectId(id), status: ReportStatus.OPEN },
+        { $set: { status, resolvedBy: admin, resolvedAt: new Date() } },
         { new: true },
       )
       .exec();
 
-    if (!updated) {
-      throw new BadRequestException('Report already resolved');
+    if (!report) {
+      if (!(await this.reportModel.exists({ _id: id }).exec())) {
+        throw new NotFoundException('Report not found');
+      }
+      throw new ConflictException('Report already resolved');
     }
+
+    if (resolution !== 'dismiss') {
+      try {
+        await this.applyToContent(
+          report.contentType,
+          report.contentId,
+          resolution,
+        );
+      } catch (error) {
+        await this.reportModel
+          .updateOne(
+            { _id: report._id, status },
+            {
+              $set: {
+                status: ReportStatus.OPEN,
+                resolvedBy: null,
+                resolvedAt: null,
+              },
+            },
+          )
+          .exec();
+        throw error;
+      }
+      await this.closeOpenReports(
+        report.contentType,
+        report.contentId,
+        status,
+        admin,
+      );
+    }
+
+    await this.auditLogs.recordAction(
+      adminId,
+      resolution === 'dismiss'
+        ? 'REPORT_DISMISSED'
+        : resolution === 'hide'
+          ? 'CONTENT_HIDDEN'
+          : 'CONTENT_DELETED',
+      report.contentType,
+      report.contentId.toString(),
+      { reportId: report._id.toString() },
+    );
 
     return {
       message: 'Report resolved successfully',
-      report: updated,
+      report,
     };
   }
 
-  async deleteContent(type: string, id: string) {
-    if (!Object.values(ContentType).includes(type as ContentType)) {
-      throw new BadRequestException('Invalid content type');
-    }
+  /** GEN-10: hide any post, comment, review or itinerary directly. */
+  async hideContent(type: ContentType, id: string, adminId: string) {
+    return this.moderateDirectly(type, id, 'hide', adminId);
+  }
 
-    await this.moderateContent(type as ContentType, id, 'delete');
+  /** GEN-10: delete any post, comment, review or itinerary directly. */
+  async deleteContent(type: ContentType, id: string, adminId: string) {
+    return this.moderateDirectly(type, id, 'delete', adminId);
+  }
 
-    await this.reportModel.updateMany(
-      {
-        contentType: type as ContentType,
-        contentId: new Types.ObjectId(id),
-        status: ReportStatus.OPEN,
-      },
-      {
-        $set: {
-          status: ReportStatus.DELETED,
-        },
-      },
+  private async moderateDirectly(
+    type: ContentType,
+    id: string,
+    action: 'hide' | 'delete',
+    adminId: string,
+  ) {
+    const contentId = new Types.ObjectId(id);
+    await this.applyToContent(type, contentId, action);
+    await this.closeOpenReports(
+      type,
+      contentId,
+      STATUS_FOR[action],
+      new Types.ObjectId(adminId),
     );
+    await this.auditLogs.recordAction(
+      adminId,
+      action === 'hide' ? 'CONTENT_HIDDEN' : 'CONTENT_DELETED',
+      type,
+      id,
+    );
+    return {
+      message:
+        action === 'hide'
+          ? 'Content hidden successfully'
+          : 'Content deleted successfully',
+    };
+  }
 
-    return { message: 'Content deleted successfully' };
+  private async applyToContent(
+    type: ContentType,
+    id: Types.ObjectId,
+    action: 'hide' | 'delete',
+  ): Promise<void> {
+    const handler = this.handlers[type];
+    if (action === 'hide') {
+      await handler.setHidden(id, true);
+      return;
+    }
+    try {
+      await handler.remove(id);
+    } catch (error) {
+      // Already deleted (by its author or another admin): the goal is met.
+      if (!(error instanceof NotFoundException)) throw error;
+    }
+  }
+
+  /** The content is hidden or gone: its other open reports are settled. */
+  private async closeOpenReports(
+    type: ContentType,
+    contentId: Types.ObjectId,
+    status: ReportStatus,
+    admin: Types.ObjectId,
+  ): Promise<void> {
+    await this.reportModel
+      .updateMany(
+        { contentType: type, contentId, status: ReportStatus.OPEN },
+        { $set: { status, resolvedBy: admin, resolvedAt: new Date() } },
+      )
+      .exec();
   }
 }
