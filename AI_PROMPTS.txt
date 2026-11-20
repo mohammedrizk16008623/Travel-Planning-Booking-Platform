@@ -1366,3 +1366,23 @@ committing. The assumptions (no change fee, same airline and airports)
 are marked in code comments for the team to confirm.
 
 ================================================
+
+================================================
+Date: 2026-11-20
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-26, FLT-11, FLT-12
+
+Prompt:
+Now that the flight search (FLT-11/FLT-12) is in develop, write the adapter
+that connects it to the itineraries FLIGHT_SEARCH_PORT, inside the itineraries
+module, without changing the flights module.
+
+How the output was used:
+Added FlightSearchAdapter, which calls FlightsService.search once per
+destination airport, building the flight search's own query DTO and running its
+own validation first, so every FLT-11/FLT-12 rule applies unchanged and its
+errors pass through. Found that FlightsModule does not export FlightsService, so
+the adapter is not registered yet; it needs a one-line export in the flights
+module by its owner.
+================================================
