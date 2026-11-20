@@ -34,6 +34,11 @@ export class Flight {
   @Prop({ enum: FlightStatus, default: FlightStatus.SCHEDULED, required: true })
   status!: FlightStatus;
 
+  // Set in the same transaction that creates a booking, including a
+  // pending booking. Keep as true even after cancellations and expiry.
+  @Prop({ default: false })
+  hasBookings!: boolean;
+
   @Prop({ type: [CabinInventorySchema], default: [] })
   cabins!: CabinInventory[];
 }

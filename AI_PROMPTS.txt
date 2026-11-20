@@ -73,6 +73,27 @@ needs to maintain these counters when seats are held or booked.
 
 ================================================
 ================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-05, GEN-01
+
+Prompt:
+Implement the remaining PATCH /api/flights/:id endpoint on the cabin
+branch. Let an assigned airline moderator edit an upcoming scheduled
+flight. Validate the revised local times, protect airport changes once
+a booking exists, and prepare the confirmed-passenger notifications.
+
+How the output was used:
+Codex added the schedule route, UTC conversion, and a conditional
+booking lock for airport changes. It added a booking reader contract so
+schedule changes and confirmed-passenger notifications can be written
+in one transaction. The build, lint, and 86 focused tests passed with
+simulated database operations. Live notifications need the booking
+module to implement the reader and set the booking lock.
+
+================================================
+================================================
 Date: 2026-11-01
 Student: Sam Shady Bostawros
 Tool: ChatGPT
