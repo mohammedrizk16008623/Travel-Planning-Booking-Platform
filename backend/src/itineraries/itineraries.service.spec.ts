@@ -22,6 +22,7 @@ import {
 } from './schemas/reference-data.schema';
 import { FAKE_SESSION, fakeConnection } from './testing/fake-transaction';
 import { mockQuery } from './testing/mock-query';
+import { ItineraryBooking } from './schemas/itinerary-booking.schema';
 
 /** Shape of the filter / document passed to a mocked model method. */
 interface CallArg {
@@ -60,6 +61,12 @@ function makeDoc(overrides: Partial<Record<string, unknown>> = {}) {
   };
 }
 
+/** ITN-27 booking links: none in these tests. */
+const bookingLinkModelMock = {
+  find: jest.fn(() => mockQuery([])),
+  deleteMany: jest.fn(() => mockQuery({ deletedCount: 0 })),
+};
+
 describe('ItinerariesService', () => {
   let service: ItinerariesService;
   const itineraryModel = {
@@ -92,6 +99,10 @@ describe('ItinerariesService', () => {
         {
           provide: `${BudgetEntry.name}Model`,
           useValue: { find: jest.fn(() => mockQuery([])) },
+        },
+        {
+          provide: `${ItineraryBooking.name}Model`,
+          useValue: bookingLinkModelMock,
         },
         {
           provide: `${TransportCost.name}Model`,

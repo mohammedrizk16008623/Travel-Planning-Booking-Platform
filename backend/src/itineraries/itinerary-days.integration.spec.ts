@@ -30,6 +30,7 @@ import {
 } from './schemas/reference-data.schema';
 import { fakeConnection } from './testing/fake-transaction';
 import { mockQuery } from './testing/mock-query';
+import { ItineraryBooking } from './schemas/itinerary-booking.schema';
 
 /**
  * Days endpoints over HTTP with every real layer (guards, ValidationPipe,
@@ -49,6 +50,12 @@ const CITIES: Record<string, object> = {
 interface DetailResponse {
   days: { id: string; dayNumber: number; date: string; cityId: string }[];
 }
+
+/** ITN-27 booking links: none in these tests. */
+const bookingLinkModelMock = {
+  find: jest.fn(() => mockQuery([])),
+  deleteMany: jest.fn(() => mockQuery({ deletedCount: 0 })),
+};
 
 describe('Itinerary days (HTTP, real services)', () => {
   let app: INestApplication<App>;
@@ -104,6 +111,10 @@ describe('Itinerary days (HTTP, real services)', () => {
         {
           provide: `${BudgetEntry.name}Model`,
           useValue: { find: jest.fn(() => mockQuery([])) },
+        },
+        {
+          provide: `${ItineraryBooking.name}Model`,
+          useValue: bookingLinkModelMock,
         },
         {
           provide: `${TransportCost.name}Model`,

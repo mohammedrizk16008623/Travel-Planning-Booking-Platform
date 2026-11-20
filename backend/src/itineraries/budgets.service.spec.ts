@@ -37,6 +37,7 @@ import {
 import { TransportCostsService } from './transport-costs.service';
 import { FAKE_SESSION, fakeConnection } from './testing/fake-transaction';
 import { mockQuery } from './testing/mock-query';
+import { ItineraryBooking } from './schemas/itinerary-booking.schema';
 
 /**
  * Budget entries (ITN-14) and transport costs (ITN-16) with REAL in-memory
@@ -77,6 +78,12 @@ function makeItinerary(): ItineraryDocument {
     updatedAt: new Date(),
   });
 }
+
+/** ITN-27 booking links: none in these tests. */
+const bookingLinkModelMock = {
+  find: jest.fn(() => mockQuery([])),
+  deleteMany: jest.fn(() => mockQuery({ deletedCount: 0 })),
+};
 
 describe('Budget entries and transport costs', () => {
   let budgets: BudgetEntriesService;
@@ -119,6 +126,10 @@ describe('Budget entries and transport costs', () => {
         TransportCostsService,
         ReferenceDataService,
         { provide: `${BudgetEntry.name}Model`, useValue: budgetModel },
+        {
+          provide: `${ItineraryBooking.name}Model`,
+          useValue: bookingLinkModelMock,
+        },
         { provide: `${TransportCost.name}Model`, useValue: transportModel },
         { provide: `${ITINERARY_COUNTRY_MODEL}Model`, useValue: countryModel },
         { provide: `${ITINERARY_AIRPORT_MODEL}Model`, useValue: {} },
