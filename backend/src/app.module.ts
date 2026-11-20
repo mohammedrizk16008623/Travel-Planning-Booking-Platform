@@ -16,6 +16,7 @@ import { HotelBookingsModule } from './hotel-bookings/hotel-bookings.module';
 import { PaymentsModule } from './payments/payments.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { AirlinesModule } from './airlines/airlines.module';
+import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { AirlinesModule } from './airlines/airlines.module';
     PaymentsModule,
     NotificationsModule,
     AirlinesModule,
+    FlightBookingsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

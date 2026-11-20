@@ -1,0 +1,88 @@
+import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Model, Types } from 'mongoose';
+
+import type { FlightScheduleBookingReader } from '../flights/flight-schedule-bookings.port';
+import type {
+  ItineraryFlightBookingsPort,
+  LinkableFlightBooking,
+} from '../itineraries/flight-bookings.port';
+import { FlightBookingStatus } from './flight-bookings.constants';
+import {
+  FlightBooking,
+  FlightBookingDocument,
+} from './schemas/flight-booking.schema';
+
+/**
+ * ITN-27 (itineraries) links a user's own flight booking to an itinerary
+ * day. Provided under FLIGHT_BOOKINGS_PORT.
+ */
+@Injectable()
+export class ItineraryFlightBookingsReader implements ItineraryFlightBookingsPort {
+  constructor(
+    @InjectModel(FlightBooking.name)
+    private readonly bookingModel: Model<FlightBookingDocument>,
+  ) {}
+
+  async findMine(
+    userId: string,
+    bookingId: string,
+  ): Promise<LinkableFlightBooking | null> {
+    if (!Types.ObjectId.isValid(bookingId) || !Types.ObjectId.isValid(userId)) {
+      return null;
+    }
+    const booking = await this.bookingModel
+      .findOne({
+        _id: new Types.ObjectId(bookingId),
+        userId: new Types.ObjectId(userId),
+      })
+      .lean()
+      .exec();
+    if (!booking) return null;
+
+    // "CAI -> CDG, 1 Mar"; a round trip reads "CAI -> CDG -> CAI, 1 Mar".
+    const first = booking.segments[0];
+    const route = [
+      first.origin.iata,
+      ...booking.segments.map((s) => s.destination.iata),
+    ].join(' -> ');
+    const day = new Intl.DateTimeFormat('en-GB', {
+      timeZone: first.origin.timeZone,
+      day: 'numeric',
+      month: 'short',
+    }).format(first.departureTime);
+    return {
+      status: booking.status,
+      // PAY-04: stored in the platform currency.
+      totalPrice: booking.totalPrice,
+      bookingReference: booking.bookingReference ?? null,
+      label: `${route}, ${day}`,
+    };
+  }
+}
+
+/**
+ * The flights module (FLT-05 schedule changes) notifies the travellers of a
+ * flight whose times change. Provided under FLIGHT_SCHEDULE_BOOKING_READER.
+ */
+@Injectable()
+export class FlightScheduleBookingsReader implements FlightScheduleBookingReader {
+  constructor(
+    @InjectModel(FlightBooking.name)
+    private readonly bookingModel: Model<FlightBookingDocument>,
+  ) {}
+
+  async confirmedUserIds(
+    flightId: Types.ObjectId,
+    session: ClientSession,
+  ): Promise<readonly Types.ObjectId[]> {
+    const rows = await this.bookingModel
+      .find({ flightIds: flightId, status: FlightBookingStatus.CONFIRMED })
+      .select('userId')
+      .session(session)
+      .lean()
+      .exec();
+    const unique = new Map(rows.map((r) => [r.userId.toString(), r.userId]));
+    return [...unique.values()];
+  }
+}

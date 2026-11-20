@@ -1,0 +1,327 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  Logger,
+  Optional,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+
+import { FlightNotifier } from './flight-notifier';
+import {
+  BookingGroup,
+  ListFlightBookingsQueryDto,
+} from './dto/list-flight-bookings-query.dto';
+import {
+  FLIGHT_REFUND_PORT,
+  FlightBookingStatus,
+  PAGE_SIZE,
+} from './flight-bookings.constants';
+import type { RefundPort } from './flight-bookings.constants';
+import { cabinKeys, FlightBookingsService } from './flight-bookings.service';
+import {
+  HOUR_MS,
+  refundPercentageFor,
+  round2,
+  toObjectId,
+} from './flight-booking.rules';
+import {
+  detailView,
+  eTicketView,
+  StoredBooking,
+  summaryView,
+} from './flight-booking.view';
+import {
+  FlightBooking,
+  FlightBookingDocument,
+} from './schemas/flight-booking.schema';
+
+const GROUPS: Record<
+  BookingGroup,
+  { filter: () => Record<string, unknown>; sort: Record<string, 1 | -1> }
+> = {
+  upcoming: {
+    filter: () => ({ status: FlightBookingStatus.CONFIRMED }),
+    sort: { departureTime: 1, _id: 1 },
+  },
+  pending: {
+    filter: () => ({
+      status: FlightBookingStatus.PENDING_PAYMENT,
+      holdExpiresAt: { $gt: new Date() },
+    }),
+    sort: { holdExpiresAt: 1, _id: 1 },
+  },
+  past: {
+    filter: () => ({ status: FlightBookingStatus.COMPLETED }),
+    sort: { departureTime: -1, _id: -1 },
+  },
+  cancelled: {
+    filter: () => ({ status: FlightBookingStatus.CANCELLED }),
+    sort: { cancelledAt: -1, _id: -1 },
+  },
+};
+
+/**
+ * FLT-25 (my bookings), FLT-26 (cancel) and FLT-23 (e-ticket). Every method
+ * only ever touches the logged-in user's own bookings.
+ */
+@Injectable()
+export class MyFlightBookingsService {
+  private readonly logger = new Logger(MyFlightBookingsService.name);
+
+  constructor(
+    @InjectModel(FlightBooking.name)
+    private readonly bookingModel: Model<FlightBookingDocument>,
+    private readonly bookings: FlightBookingsService,
+    private readonly notifications: FlightNotifier,
+    @Optional()
+    @Inject(FLIGHT_REFUND_PORT)
+    private readonly refunds?: RefundPort,
+  ) {}
+
+  // ==========================================================================
+  // FLT-25
+  // ==========================================================================
+
+  /** GET /api/flight-bookings */
+  async listMine(userId: string, query: ListFlightBookingsQueryDto) {
+    const owner = toObjectId(userId, 'user id');
+    await this.bookings.syncLifecycle();
+
+    const group = query.group ?? 'upcoming';
+    const page = query.page ?? 1;
+    const { filter, sort } = GROUPS[group];
+    const where = { userId: owner, ...filter() };
+
+    const [rows, totalItems, counts] = await Promise.all([
+      this.bookingModel
+        .find(where)
+        .sort(sort)
+        .skip((page - 1) * PAGE_SIZE)
+        .limit(PAGE_SIZE)
+        .lean()
+        .exec(),
+      this.bookingModel.countDocuments(where).exec(),
+      this.countGroups(userId),
+    ]);
+
+    return {
+      group,
+      items: (rows as StoredBooking[]).map(summaryView),
+      counts,
+      meta: {
+        page,
+        pageSize: PAGE_SIZE,
+        totalItems,
+        totalPages: Math.ceil(totalItems / PAGE_SIZE),
+      },
+    };
+  }
+
+  /** GET /api/flight-bookings/:id */
+  async getMine(userId: string, bookingId: string) {
+    await this.bookings.syncLifecycle();
+    return detailView(await this.bookings.findOwned(userId, bookingId));
+  }
+
+  // ==========================================================================
+  // FLT-23
+  // ==========================================================================
+
+  /** GET /api/flight-bookings/:id/e-ticket */
+  async eTicket(userId: string, bookingId: string) {
+    await this.bookings.syncLifecycle();
+    const booking = await this.bookings.findOwned(userId, bookingId);
+    if (
+      booking.status !== FlightBookingStatus.CONFIRMED &&
+      booking.status !== FlightBookingStatus.COMPLETED
+    ) {
+      throw new ConflictException(
+        `An e-ticket is only issued for a paid booking (this one is ${booking.status}).`,
+      );
+    }
+    return eTicketView(booking);
+  }
+
+  // ==========================================================================
+  // FLT-26
+  // ==========================================================================
+
+  /** GET /api/flight-bookings/:id/cancellation-preview */
+  async previewCancellation(userId: string, bookingId: string) {
+    await this.bookings.syncLifecycle();
+    const booking = await this.bookings.findOwned(userId, bookingId);
+    this.assertCancellable(booking);
+    return {
+      bookingId: booking._id.toString(),
+      ...this.computeRefund(booking, new Date()),
+    };
+  }
+
+  /** POST /api/flight-bookings/:id/cancel */
+  async cancel(userId: string, bookingId: string) {
+    await this.bookings.syncLifecycle();
+    const booking = await this.bookings.findOwned(userId, bookingId);
+    this.assertCancellable(booking);
+    const now = new Date();
+    const refund = this.computeRefund(booking, now);
+
+    // Atomic: two parallel cancel calls cannot both succeed. The seats are
+    // released by the status change, since only Confirmed bookings and live
+    // holds take seats.
+    const cancelled = await this.bookingModel
+      .findOneAndUpdate(
+        {
+          _id: booking._id,
+          userId: booking.userId,
+          status: FlightBookingStatus.CONFIRMED,
+          departureTime: { $gt: now },
+        },
+        {
+          $set: {
+            status: FlightBookingStatus.CANCELLED,
+            cancelledAt: now,
+            cancelledBy: 'user',
+            refundPercentage: refund.refundPercentage,
+            refundAmount: refund.refundAmount,
+            refundStatus: refund.refundAmount > 0 ? 'Pending' : 'None',
+          },
+        },
+        { new: true },
+      )
+      .lean()
+      .exec();
+    if (!cancelled) {
+      throw new ConflictException('This booking can no longer be cancelled.');
+    }
+    await this.bookings.refreshSeatCounters(cabinKeys(cancelled));
+
+    let result = cancelled as StoredBooking;
+    if (refund.refundAmount > 0) {
+      result = await this.requestRefund(result);
+    }
+    await this.notifications.notify(
+      userId,
+      {
+        type: 'flight_booking_cancelled',
+        title: 'Flight booking cancelled',
+        message:
+          refund.refundAmount > 0
+            ? `Booking ${result.bookingReference} was cancelled. A refund of ${refund.refundAmount} ${result.currency} (${refund.refundPercentage}%) is ${result.refundStatus.toLowerCase()}.`
+            : `Booking ${result.bookingReference} was cancelled. No refund applies under the airline's cancellation policy.`,
+        data: {
+          bookingId: result._id.toString(),
+          bookingReference: result.bookingReference,
+          refundAmount: refund.refundAmount,
+        },
+      },
+      `flight_booking_cancelled:${result._id.toString()}`,
+    );
+    return detailView(result);
+  }
+
+  // ==========================================================================
+  // Helpers
+  // ==========================================================================
+
+  private async countGroups(userId: string) {
+    const owner = toObjectId(userId, 'user id');
+    const entries = await Promise.all(
+      (Object.keys(GROUPS) as BookingGroup[]).map(
+        async (group) =>
+          [
+            group,
+            await this.bookingModel
+              .countDocuments({ userId: owner, ...GROUPS[group].filter() })
+              .exec(),
+          ] as const,
+      ),
+    );
+    return Object.fromEntries(entries) as Record<BookingGroup, number>;
+  }
+
+  /** FLT-26: only a Confirmed booking, before its first flight departs. */
+  private assertCancellable(booking: StoredBooking) {
+    if (booking.status !== FlightBookingStatus.CONFIRMED) {
+      throw new BadRequestException(
+        `Only Confirmed bookings can be cancelled (this one is ${booking.status}).`,
+      );
+    }
+    if (booking.departureTime <= new Date()) {
+      throw new BadRequestException(
+        'A booking can only be cancelled before its first flight departs.',
+      );
+    }
+  }
+
+  /**
+   * Refund under each flight's own cancellation policy (FLT-09), on what was
+   * paid for that flight (fares + extra bags), by the hours left before that
+   * flight departs.
+   */
+  private computeRefund(booking: StoredBooking, now: Date) {
+    const segments = booking.segments.map((segment) => {
+      const hoursBeforeDeparture =
+        (segment.departureTime.getTime() - now.getTime()) / HOUR_MS;
+      const paid = round2(segment.fareTotal + segment.baggageTotal);
+      const percentage = refundPercentageFor(
+        segment.cancellationTiers,
+        hoursBeforeDeparture,
+      );
+      return {
+        flightNumber: segment.flightNumber,
+        hoursBeforeDeparture: Math.floor(hoursBeforeDeparture),
+        paid,
+        refundPercentage: percentage,
+        refundAmount: round2((paid * percentage) / 100),
+      };
+    });
+    const refundAmount = round2(
+      segments.reduce((sum, s) => sum + s.refundAmount, 0),
+    );
+    return {
+      currency: booking.currency,
+      totalPaid: booking.totalPrice,
+      refundAmount,
+      refundPercentage:
+        booking.totalPrice > 0
+          ? round2((refundAmount / booking.totalPrice) * 100)
+          : 0,
+      segments,
+    };
+  }
+
+  /** PAY-03 (payments teammate) if connected; otherwise stays 'Pending'. */
+  private async requestRefund(booking: StoredBooking): Promise<StoredBooking> {
+    if (!this.refunds) return booking;
+    try {
+      const result = await this.refunds.issueRefund({
+        bookingId: booking._id.toString(),
+        userId: booking.userId.toString(),
+        amount: booking.refundAmount ?? 0,
+      });
+      const updated = await this.bookingModel
+        .findOneAndUpdate(
+          { _id: booking._id },
+          {
+            $set: {
+              refundStatus: result.status,
+              ...(result.refundId ? { refundId: result.refundId } : {}),
+            },
+          },
+          { new: true },
+        )
+        .lean()
+        .exec();
+      return (updated as StoredBooking | null) ?? booking;
+    } catch (error) {
+      // The cancellation stands; the refund stays 'Pending' for a retry.
+      this.logger.warn(
+        `Refund request failed for booking ${booking._id.toString()}: ${String(error)}`,
+      );
+      return booking;
+    }
+  }
+}

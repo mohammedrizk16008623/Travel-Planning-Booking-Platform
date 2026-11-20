@@ -1,0 +1,174 @@
+import { Types } from 'mongoose';
+
+import { FlightBookingStatus } from './flight-bookings.constants';
+import { localTime } from './flight-booking.rules';
+import type {
+  BookedSegment,
+  FlightBooking,
+  Passenger,
+} from './schemas/flight-booking.schema';
+
+/**
+ * How flight bookings are shown to their owner. Every time is returned both
+ * as a UTC instant and as the local time at the airport (6.7: airport time
+ * zones), so the client never converts time zones itself.
+ */
+
+export type StoredBooking = FlightBooking & { _id: Types.ObjectId };
+
+function segmentView(segment: BookedSegment) {
+  return {
+    flightId: segment.flightId.toString(),
+    airline: { id: segment.airlineId.toString(), name: segment.airlineName },
+    flightNumber: segment.flightNumber,
+    cabinClass: segment.cabinClass,
+    origin: segment.origin,
+    destination: segment.destination,
+    departureTime: segment.departureTime,
+    arrivalTime: segment.arrivalTime,
+    departureLocal: localTime(segment.departureTime, segment.origin.timeZone),
+    arrivalLocal: localTime(segment.arrivalTime, segment.destination.timeZone),
+  };
+}
+
+/** The airline policies the user must accept before paying (6.4). */
+export function policiesView(segment: BookedSegment) {
+  return {
+    flightNumber: segment.flightNumber,
+    baggage: segment.baggage,
+    cancellationTiers: [...segment.cancellationTiers].sort(
+      (a, b) => b.hoursBeforeDeparture - a.hoursBeforeDeparture,
+    ),
+  };
+}
+
+/** FLT-21: the booking summary (price breakdown) shown before payment. */
+export function priceView(booking: StoredBooking) {
+  return {
+    currency: booking.currency,
+    segments: booking.segments.map((segment) => ({
+      flightNumber: segment.flightNumber,
+      cabinClass: segment.cabinClass,
+      farePerPassenger: segment.fares,
+      fareTotal: segment.fareTotal,
+      extraBagPrice: segment.baggage.extraBagPrice,
+      baggageTotal: segment.baggageTotal,
+    })),
+    fareTotal: booking.fareTotal,
+    baggageTotal: booking.baggageTotal,
+    totalPrice: booking.totalPrice,
+  };
+}
+
+function passengerView(passenger: Passenger) {
+  return {
+    type: passenger.type,
+    firstName: passenger.firstName,
+    lastName: passenger.lastName,
+    dateOfBirth: passenger.dateOfBirth.toISOString().slice(0, 10),
+    nationality: passenger.nationality,
+    passportNumber: passenger.passportNumber ?? null,
+    passportExpiry: passenger.passportExpiry
+      ? passenger.passportExpiry.toISOString().slice(0, 10)
+      : null,
+    extraBags: passenger.extraBags,
+    ticketNumber: passenger.ticketNumber ?? null,
+  };
+}
+
+/** What the user still has to do with this booking. */
+function nextStep(booking: StoredBooking): string | null {
+  if (booking.status !== FlightBookingStatus.PENDING_PAYMENT) return null;
+  return booking.detailsSubmittedAt
+    ? 'Pay before the hold expires'
+    : 'Submit passenger details with POST /api/flight-bookings';
+}
+
+/** One row of "my bookings" (FLT-25). */
+export function summaryView(booking: StoredBooking) {
+  const first = booking.segments[0];
+  const last = booking.segments[booking.segments.length - 1];
+  return {
+    id: booking._id.toString(),
+    bookingReference: booking.bookingReference ?? null,
+    status: booking.status,
+    tripType: booking.segments.length === 2 ? 'round-trip' : 'one-way',
+    route: `${first.origin.iata} - ${first.destination.iata}`,
+    flightNumbers: booking.segments.map((s) => s.flightNumber),
+    departureTime: booking.departureTime,
+    departureLocal: localTime(first.departureTime, first.origin.timeZone),
+    returnDepartureLocal:
+      booking.segments.length === 2
+        ? localTime(last.departureTime, last.origin.timeZone)
+        : null,
+    passengerCounts: booking.passengerCounts,
+    totalPrice: booking.totalPrice,
+    currency: booking.currency,
+    holdExpiresAt:
+      booking.status === FlightBookingStatus.PENDING_PAYMENT
+        ? booking.holdExpiresAt
+        : null,
+    createdAt: booking.createdAt,
+  };
+}
+
+/** Full booking (FLT-25 detail, and the response of most actions). */
+export function detailView(booking: StoredBooking) {
+  return {
+    id: booking._id.toString(),
+    bookingReference: booking.bookingReference ?? null,
+    status: booking.status,
+    tripType: booking.segments.length === 2 ? 'round-trip' : 'one-way',
+    segments: booking.segments.map(segmentView),
+    passengerCounts: booking.passengerCounts,
+    passengers: booking.passengers.map(passengerView),
+    price: priceView(booking),
+    policies: booking.segments.map(policiesView),
+    holdExpiresAt:
+      booking.status === FlightBookingStatus.PENDING_PAYMENT
+        ? booking.holdExpiresAt
+        : null,
+    detailsSubmittedAt: booking.detailsSubmittedAt,
+    policiesAcceptedAt: booking.policiesAcceptedAt,
+    nextStep: nextStep(booking),
+    confirmedAt: booking.confirmedAt ?? null,
+    cancellation:
+      booking.status === FlightBookingStatus.CANCELLED
+        ? {
+            cancelledAt: booking.cancelledAt ?? null,
+            cancelledBy: booking.cancelledBy ?? null,
+            reason: booking.cancellationReason ?? null,
+            refundPercentage: booking.refundPercentage ?? 0,
+            refundAmount: booking.refundAmount ?? 0,
+            refundStatus: booking.refundStatus,
+          }
+        : null,
+    createdAt: booking.createdAt,
+  };
+}
+
+/** FLT-23: the e-ticket of a Confirmed (or flown) booking. */
+export function eTicketView(booking: StoredBooking) {
+  return {
+    bookingReference: booking.bookingReference,
+    status: booking.status,
+    issuedAt: booking.confirmedAt,
+    passengers: booking.passengers.map((p) => ({
+      name: `${p.lastName.toUpperCase()}/${p.firstName.toUpperCase()}`,
+      type: p.type,
+      ticketNumber: p.ticketNumber,
+      extraBags: p.extraBags,
+    })),
+    flights: booking.segments.map((segment) => ({
+      ...segmentView(segment),
+      baggageAllowance: {
+        includedBags: segment.baggage.includedBags,
+        maxKgPerBag: segment.baggage.maxKgPerBag,
+      },
+    })),
+    totalPaid: booking.totalPrice,
+    currency: booking.currency,
+    notice:
+      'Times are local to each airport. Infants travel on an adult lap without a seat or checked bags.',
+  };
+}

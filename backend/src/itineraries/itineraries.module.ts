@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
 
+import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module';
 import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
 import { HotelsModule } from '../hotels/hotels.module';
 import { UsersModule } from '../users/users.module';
@@ -77,6 +78,8 @@ import { TransportCostsService } from './transport-costs.service';
     HotelsModule,
     // ITN-27 reads my hotel reservations through HotelReservationsService.
     HotelBookingsModule,
+    // ITN-27 reads my flight bookings through FLIGHT_BOOKINGS_PORT.
+    FlightBookingsModule,
 
     // Verify tokens using the same secret as the login endpoint.
     JwtModule.registerAsync({
@@ -113,8 +116,7 @@ import { TransportCostsService } from './transport-costs.service';
     BudgetEntriesController,
     TransportCostsController,
     BudgetSummaryController,
-    // ITN-27. FLIGHT_BOOKINGS_PORT is NOT provided here: the flight bookings
-    // module provides it; until then flight links answer 503.
+    // ITN-27. FLIGHT_BOOKINGS_PORT comes from FlightBookingsModule.
     ItineraryBookingsController,
 
     // ITN-25: Hotel search

@@ -1,0 +1,396 @@
+import { ConflictException } from '@nestjs/common';
+import { getModelToken, MongooseModule } from '@nestjs/mongoose';
+import { Test, TestingModule } from '@nestjs/testing';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { Model, Types } from 'mongoose';
+
+import { Airline, AirlineSchema } from '../airlines/schemas/airline.schema';
+import { Flight, FlightSchema } from '../flights/schemas/flight.schema';
+import {
+  ITINERARY_AIRPORT_MODEL,
+  ITINERARY_CITY_MODEL,
+  RefAirportSchema,
+  RefCitySchema,
+} from '../itineraries/schemas/reference-data.schema';
+import { NotificationsService } from '../notifications/notifications.service';
+import { FlightBookingPayments } from './flight-booking-payments';
+import {
+  CabinClass,
+  FlightBookingStatus,
+  PassengerType,
+} from './flight-bookings.constants';
+import { FlightBookingsService } from './flight-bookings.service';
+import { FLIGHT_CATALOG_PORT } from './flight-catalog.port';
+import { FlightNotifier } from './flight-notifier';
+import { FlightsCatalogAdapter } from './flights-catalog.adapter';
+import { MyFlightBookingsService } from './my-flight-bookings.service';
+import {
+  FlightBooking,
+  FlightBookingSchema,
+} from './schemas/flight-booking.schema';
+import {
+  FlightScheduleBookingsReader,
+  ItineraryFlightBookingsReader,
+} from './team-ports';
+
+/**
+ * Flight bookings wired to the team's real flights, airlines and airports,
+ * and the bridges other modules use (PAY-01 payments, ITN-27 itineraries,
+ * flight schedule changes), against a real in-memory MongoDB replica set
+ * (holds run in transactions).
+ */
+describe('Flight bookings wired to the team modules (MongoDB)', () => {
+  let mongo: MongoMemoryReplSet;
+  let moduleRef: TestingModule;
+  let bookings: FlightBookingsService;
+  let mine: MyFlightBookingsService;
+  let payments: FlightBookingPayments;
+  let catalog: FlightsCatalogAdapter;
+  let itinerary: ItineraryFlightBookingsReader;
+  let schedule: FlightScheduleBookingsReader;
+  let flights: Model<Flight>;
+  let bookingModel: Model<FlightBooking>;
+  const notify = jest.fn(() => Promise.resolve());
+
+  const user = new Types.ObjectId();
+  const otherUser = new Types.ObjectId();
+  const moderator = new Types.ObjectId();
+  let flightId: string;
+  const departure = new Date(Date.now() + 10 * 24 * 3600 * 1000);
+
+  const passport = { passportNumber: 'A1234567', passportExpiry: '2035-01-01' };
+  const passengers = [
+    {
+      type: PassengerType.ADULT,
+      firstName: 'Mona',
+      lastName: 'Hassan',
+      dateOfBirth: '1995-03-14',
+      nationality: 'EG',
+      ...passport,
+      extraBags: 1,
+    },
+    {
+      type: PassengerType.ADULT,
+      firstName: 'Omar',
+      lastName: 'Hassan',
+      dateOfBirth: '1990-01-02',
+      nationality: 'EG',
+      ...passport,
+      extraBags: 0,
+    },
+    {
+      type: PassengerType.INFANT,
+      firstName: 'Yara',
+      lastName: 'Hassan',
+      dateOfBirth: new Date(Date.now() - 200 * 24 * 3600 * 1000)
+        .toISOString()
+        .slice(0, 10),
+      nationality: 'EG',
+      ...passport,
+      extraBags: 0,
+    },
+  ];
+
+  const cabin = async () => {
+    const flight = await flights.findById(flightId).lean().exec();
+    const economy = flight!.cabins.find((c) => c.cabinClass === 'Economy')!;
+    return {
+      bookedSeats: economy.bookedSeats,
+      heldSeats: economy.heldSeats,
+      hasBookings: flight!.hasBookings,
+    };
+  };
+
+  const hold = (adults = 2, infants = 1) =>
+    bookings.createHold(user.toString(), {
+      segments: [{ flightId, cabinClass: CabinClass.ECONOMY }],
+      passengers: { adults, children: 0, infants },
+    });
+
+  beforeAll(async () => {
+    mongo = await MongoMemoryReplSet.create({
+      replSet: { count: 1, storageEngine: 'wiredTiger' },
+    });
+    moduleRef = await Test.createTestingModule({
+      imports: [
+        MongooseModule.forRoot(mongo.getUri()),
+        MongooseModule.forFeature([
+          { name: FlightBooking.name, schema: FlightBookingSchema },
+          { name: Flight.name, schema: FlightSchema },
+          { name: Airline.name, schema: AirlineSchema },
+          { name: ITINERARY_AIRPORT_MODEL, schema: RefAirportSchema },
+          { name: ITINERARY_CITY_MODEL, schema: RefCitySchema },
+        ]),
+      ],
+      providers: [
+        FlightBookingsService,
+        MyFlightBookingsService,
+        FlightNotifier,
+        { provide: NotificationsService, useValue: { notify } },
+        FlightsCatalogAdapter,
+        { provide: FLIGHT_CATALOG_PORT, useExisting: FlightsCatalogAdapter },
+        FlightBookingPayments,
+        ItineraryFlightBookingsReader,
+        FlightScheduleBookingsReader,
+      ],
+    }).compile();
+    await moduleRef.init();
+
+    bookings = moduleRef.get(FlightBookingsService);
+    mine = moduleRef.get(MyFlightBookingsService);
+    payments = moduleRef.get(FlightBookingPayments);
+    catalog = moduleRef.get(FlightsCatalogAdapter);
+    itinerary = moduleRef.get(ItineraryFlightBookingsReader);
+    schedule = moduleRef.get(FlightScheduleBookingsReader);
+    flights = moduleRef.get(getModelToken(Flight.name));
+    bookingModel = moduleRef.get(getModelToken(FlightBooking.name));
+    await bookingModel.createCollection();
+    await flights.createCollection();
+
+    const airline = await moduleRef
+      .get<Model<Airline>>(getModelToken(Airline.name))
+      .create({
+        name: 'EgyptAir',
+        code: 'MS',
+        moderatorId: moderator,
+        baggagePolicy: { extraBagPrice: 50, maxExtraBagsPerPassenger: 2 },
+      });
+    await moduleRef
+      .get<Model<unknown>>(getModelToken(ITINERARY_CITY_MODEL))
+      .create([
+        { city_id: 'c-cai', name: 'Cairo', country_code: 'EG' },
+        { city_id: 'c-par', name: 'Paris', country_code: 'FR' },
+      ]);
+    await moduleRef
+      .get<Model<unknown>>(getModelToken(ITINERARY_AIRPORT_MODEL))
+      .create([
+        {
+          iata_code: 'CAI',
+          name: 'Cairo International',
+          city_id: 'c-cai',
+          country_code: 'EG',
+          time_zone: 'Africa/Cairo',
+        },
+        {
+          iata_code: 'CDG',
+          name: 'Charles de Gaulle',
+          city_id: 'c-par',
+          country_code: 'FR',
+          time_zone: 'Europe/Paris',
+        },
+      ]);
+    const flight = await flights.create({
+      airlineId: airline._id,
+      flightNumber: 'MS799',
+      departureAirport: 'CAI',
+      arrivalAirport: 'CDG',
+      departureTimeUtc: departure,
+      arrivalTimeUtc: new Date(departure.getTime() + 5 * 3600 * 1000),
+      departureLocalDate: departure.toISOString().slice(0, 10),
+      cabins: [
+        {
+          cabinClass: 'Economy',
+          totalSeats: 4,
+          price: 100,
+          freeBaggageAllowance: 1,
+          maxWeightPerBagKg: 23,
+        },
+      ],
+    });
+    flightId = flight._id.toString();
+  }, 120_000);
+
+  afterAll(async () => {
+    await moduleRef?.close();
+    await mongo?.stop();
+  });
+
+  // Each test starts from an empty flight, so one failure does not fill the
+  // cabin for the next.
+  beforeEach(async () => {
+    await bookingModel.deleteMany({});
+    await bookings.refreshSeatCounters([`${flightId}:Economy`]);
+  });
+
+  it('reads a flight from the flights module: EGP, FLT-12 fares, baggage, airports', async () => {
+    const flight = await catalog.findFlightForBooking(flightId);
+    expect(flight).toMatchObject({
+      flightNumber: 'MS799',
+      airline: { name: 'EgyptAir', code: 'MS' },
+      origin: {
+        iata: 'CAI',
+        city: 'Cairo',
+        countryCode: 'EG',
+        timeZone: 'Africa/Cairo',
+      },
+      destination: { iata: 'CDG', timeZone: 'Europe/Paris' },
+      bookable: true,
+      currency: 'EGP',
+    });
+    expect(flight!.cabins).toEqual([
+      {
+        cabinClass: 'Economy',
+        capacity: 4,
+        fares: { adult: 100, child: 100, infant: 10 },
+        baggage: {
+          includedBags: 1,
+          maxKgPerBag: 23,
+          extraBagPrice: 50,
+          maxExtraBags: 2,
+        },
+      },
+    ]);
+    expect(await catalog.findFlightForBooking('not-an-id')).toBeNull();
+    expect(
+      await catalog.findFlightForBooking(new Types.ObjectId().toString()),
+    ).toBeNull();
+  });
+
+  it('a hold updates the flight seat counters in the same transaction', async () => {
+    const held = await hold();
+    expect(held.price.fareTotal).toBe(210);
+    expect(await cabin()).toEqual({
+      bookedSeats: 0,
+      heldSeats: 2,
+      hasBookings: true,
+    });
+
+    // The adapter refuses counts above the cabin size (e.g. capacity was
+    // lowered by the airline after the user saw the flight).
+    await expect(
+      catalog.syncSeatCounters(flightId, CabinClass.ECONOMY, {
+        bookedSeats: 3,
+        heldSeats: 2,
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    // Only 2 of the 4 seats are left.
+    await expect(hold(3, 0)).rejects.toBeInstanceOf(ConflictException);
+    await bookingModel.deleteMany({});
+    await bookings.refreshSeatCounters([`${flightId}:Economy`]);
+    expect(await cabin()).toMatchObject({ heldSeats: 0, hasBookings: true });
+  });
+
+  it('pays through the PAY-01 provider shape, then shows up in itineraries and schedule changes', async () => {
+    const held = await hold();
+    const bookingId = held.id;
+
+    // Before the details: no policy acceptance yet.
+    let payable = await payments.getPayableBooking(bookingId, user.toString());
+    expect(payable).toMatchObject({
+      status: 'Pending Payment',
+      policiesAcceptedAt: null,
+      currency: 'EGP',
+    });
+    expect(
+      await payments.getPayableBooking(bookingId, otherUser.toString()),
+    ).toBeNull();
+
+    await bookings.submitDetails(user.toString(), {
+      bookingId,
+      passengers,
+      acceptPolicies: true,
+    });
+    payable = await payments.getPayableBooking(bookingId, user.toString());
+    // 2 x 100 + infant 10 + one extra bag 50 = 260 EGP = 26000 piastres.
+    expect(payable).toMatchObject({
+      bookingId,
+      userId: user.toString(),
+      amountMinor: 26000,
+      currency: 'EGP',
+    });
+    expect(payable!.policiesAcceptedAt).toBeInstanceOf(Date);
+    expect(payable!.holdExpiresAt.getTime()).toBeGreaterThan(Date.now());
+
+    expect(
+      await payments.confirmPaidBookingAtomically(bookingId, 'pi_test_1'),
+    ).toBe('confirmed');
+    // A webhook retry is harmless.
+    expect(
+      await payments.confirmPaidBookingAtomically(bookingId, 'pi_test_1'),
+    ).toBe('confirmed');
+    expect(await cabin()).toMatchObject({ bookedSeats: 2, heldSeats: 0 });
+
+    // ITN-27: only my own booking, with a short label.
+    const linkable = await itinerary.findMine(user.toString(), bookingId);
+    expect(linkable).toMatchObject({
+      status: 'Confirmed',
+      totalPrice: 260,
+      label: expect.stringMatching(
+        /^CAI -> CDG, \d{1,2} [A-Z][a-z]{2}$/,
+      ) as unknown,
+    });
+    expect(linkable!.bookingReference).toEqual(expect.any(String));
+    expect(
+      await itinerary.findMine(otherUser.toString(), bookingId),
+    ).toBeNull();
+    expect(await itinerary.findMine(user.toString(), 'nope')).toBeNull();
+
+    // Flight schedule change (flights module): who must be told.
+    const session = await bookingModel.db.startSession();
+    try {
+      const ids = await schedule.confirmedUserIds(
+        new Types.ObjectId(flightId),
+        session,
+      );
+      expect(ids.map(String)).toEqual([user.toString()]);
+    } finally {
+      await session.endSession();
+    }
+
+    // FLT-26: cancelling frees the booked seats on the flight.
+    await mine.cancel(user.toString(), bookingId);
+    expect(await cabin()).toMatchObject({ bookedSeats: 0, heldSeats: 0 });
+  });
+
+  it('an expired hold cannot be paid and gives its seats back', async () => {
+    const held = await hold(1, 0);
+    expect(await cabin()).toMatchObject({ heldSeats: 1 });
+
+    // A hold still running is not expired by payments.
+    await payments.expireBookingHold(held.id);
+    expect((await payments.getBookingExpirationState(held.id))!.status).toBe(
+      'Pending Payment',
+    );
+
+    await bookingModel.updateOne(
+      { _id: held.id },
+      { $set: { holdExpiresAt: new Date(Date.now() - 1000) } },
+    );
+    const state = await payments.getBookingExpirationState(held.id);
+    expect(state!.status).toBe(FlightBookingStatus.EXPIRED);
+    expect(await cabin()).toMatchObject({ heldSeats: 0 });
+    expect(
+      await payments.confirmPaidBookingAtomically(held.id, 'pi_late'),
+    ).toBe('expired');
+    await expect(
+      payments.confirmPaidBooking(held.id, 'pi_late'),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('the lifecycle sweep refreshes counters of holds that ran out', async () => {
+    const held = await hold(1, 0);
+    await bookingModel.updateOne(
+      { _id: held.id },
+      { $set: { holdExpiresAt: new Date(Date.now() - 1000) } },
+    );
+    expect(await cabin()).toMatchObject({ heldSeats: 1 });
+    expect(await bookings.expireStaleHolds()).toBe(1);
+    expect(await cabin()).toMatchObject({ heldSeats: 0 });
+  });
+
+  it('a cancelled flight or a deactivated airline is not bookable', async () => {
+    await flights.updateOne(
+      { _id: flightId },
+      { $set: { status: 'Cancelled' } },
+    );
+    expect((await catalog.findFlightForBooking(flightId))!.bookable).toBe(
+      false,
+    );
+    await expect(hold(1, 0)).rejects.toBeInstanceOf(ConflictException);
+    await flights.updateOne(
+      { _id: flightId },
+      { $set: { status: 'Scheduled' } },
+    );
+  });
+});
