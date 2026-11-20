@@ -31,6 +31,19 @@ export class AirportSnapshot {
 }
 const AirportSnapshotSchema = SchemaFactory.createForClass(AirportSnapshot);
 
+/** FLT-28: the seat one passenger picked on one flight. */
+@Schema({ _id: false })
+export class SeatAssignment {
+  /** Index into the booking's `passengers` (never an infant). */
+  @Prop({ required: true, min: 0 })
+  passengerIndex!: number;
+
+  /** Row and letter in the booked cabin, e.g. '12A'. */
+  @Prop({ required: true })
+  seat!: string;
+}
+const SeatAssignmentSchema = SchemaFactory.createForClass(SeatAssignment);
+
 /**
  * One flight of the booking (one-way = 1 segment, round trip = 2). Prices,
  * baggage rules and the cancellation policy are copied at hold time: they
@@ -91,6 +104,13 @@ export class BookedSegment {
   /** Extra bags of all passengers on this flight (0 until FLT-21). */
   @Prop({ required: true, min: 0, default: 0 })
   baggageTotal!: number;
+
+  /**
+   * FLT-28: seats picked on this flight. A flight change (FLT-27) replaces
+   * the segment, so its seats go with it; new passenger details clear them.
+   */
+  @Prop({ type: [SeatAssignmentSchema], default: [] })
+  seatAssignments?: SeatAssignment[];
 }
 const BookedSegmentSchema = SchemaFactory.createForClass(BookedSegment);
 

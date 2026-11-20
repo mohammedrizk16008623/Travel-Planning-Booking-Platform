@@ -1,20 +1,13 @@
-
-import {
-  ConflictException,
-  Injectable,
-} from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
-import {
-  FlightBooking,
-} from '../../flight-bookings/schemas/flight-booking.schema';
-import {
-  HotelBooking,
-} from '../../hotel-bookings/schemas/hotel-booking.schema';
+import { FlightBooking } from '../../flight-bookings/schemas/flight-booking.schema';
+import { HotelBooking } from '../../hotel-bookings/schemas/hotel-booking.schema';
 import { BookingType } from '../schemas/payment.schema';
 import { toStripeMinorUnits } from '../stripe-booking-money';
 import type { RefundRequest } from './booking-refunds.service';
+import { FlightBookingStatus } from '../../flight-bookings/flight-bookings.constants';
 import { HotelBookingStatus } from '../../hotel-bookings/hotel-bookings.constants';
 
 @Injectable()
@@ -48,44 +41,40 @@ export class RefundAuthorizationService {
 
     if (bookingType === BookingType.HOTEL) {
       if (reason !== 'cancellation') {
-        throw new ConflictException(
-          'Unsupported hotel refund reason',
-        );
+        throw new ConflictException('Unsupported hotel refund reason');
       }
 
-      const booking = await this.hotels.findOne({
-  _id: id,
-  userId: owner,
-  status: HotelBookingStatus.CANCELLED,
-}).exec();
+      const booking = await this.hotels
+        .findOne({
+          _id: id,
+          userId: owner,
+          status: HotelBookingStatus.CANCELLED,
+        })
+        .exec();
 
       if (!booking) {
-        throw new ConflictException(
-          'No authorized hotel cancellation',
-        );
+        throw new ConflictException('No authorized hotel cancellation');
       }
 
       authorizedAmount = booking.refundAmount;
       currency = booking.currency;
     } else if (bookingType === BookingType.FLIGHT) {
-      const booking = await this.flights.findOne({
-        _id: id,
-        userId: owner,
-      }).exec();
+      const booking = await this.flights
+        .findOne({
+          _id: id,
+          userId: owner,
+        })
+        .exec();
 
       if (!booking) {
-        throw new ConflictException(
-          'No authorized flight booking',
-        );
+        throw new ConflictException('No authorized flight booking');
       }
 
       currency = booking.currency;
 
       if (reason === 'cancellation') {
-        if (booking.status !== 'Cancelled') {
-          throw new ConflictException(
-            'Flight is not cancelled',
-          );
+        if (booking.status !== FlightBookingStatus.CANCELLED) {
+          throw new ConflictException('Flight is not cancelled');
         }
 
         authorizedAmount = booking.refundAmount;
@@ -93,9 +82,7 @@ export class RefundAuthorizationService {
         const match = /^change:(\d+)$/.exec(reason);
 
         if (!match) {
-          throw new ConflictException(
-            'Unsupported flight refund reason',
-          );
+          throw new ConflictException('Unsupported flight refund reason');
         }
 
         const index = Number(match[1]);
@@ -105,13 +92,10 @@ export class RefundAuthorizationService {
           index < 0 ||
           index >= (booking.changes?.length ?? 0)
         ) {
-          throw new ConflictException(
-            'Unknown flight change',
-          );
+          throw new ConflictException('Unknown flight change');
         }
 
-        authorizedAmount =
-          booking.changes[index].refundAmount;
+        authorizedAmount = booking.changes[index].refundAmount;
       }
     }
 
@@ -120,15 +104,10 @@ export class RefundAuthorizationService {
       authorizedAmount === undefined ||
       authorizedAmount <= 0
     ) {
-      throw new ConflictException(
-        'Refund is not authorized',
-      );
+      throw new ConflictException('Refund is not authorized');
     }
 
-    const authorizedMinor = toStripeMinorUnits(
-      authorizedAmount,
-      currency,
-    );
+    const authorizedMinor = toStripeMinorUnits(authorizedAmount, currency);
 
     if (authorizedMinor !== amountMinor) {
       throw new ConflictException(

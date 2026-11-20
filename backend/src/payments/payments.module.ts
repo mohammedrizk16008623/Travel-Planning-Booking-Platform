@@ -20,7 +20,6 @@ import { RefundsModule } from './refunds/refunds.module';
 import { BookingPaymentAdapter } from './booking-payment.adapter';
 import { BOOKING_PAYMENT_PROVIDER } from './interfaces/booking-payment.interface';
 
-
 import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
 import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module';
 
@@ -29,11 +28,7 @@ import {
   HotelBookingSchema,
 } from '../hotel-bookings/schemas/hotel-booking.schema';
 
-import {
-  Hotel,
-  HotelSchema,
-} from '../hotels/schemas/hotel.schema';
-
+import { Hotel, HotelSchema } from '../hotels/schemas/hotel.schema';
 
 @Module({
   imports: [
@@ -65,7 +60,6 @@ import {
         schema: StripeWebhookEventSchema,
       },
 
-
       {
         name: HotelBooking.name,
         schema: HotelBookingSchema,
@@ -74,7 +68,6 @@ import {
         name: Hotel.name,
         schema: HotelSchema,
       },
-
     ]),
   ],
 

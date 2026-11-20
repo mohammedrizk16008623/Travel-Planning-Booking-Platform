@@ -1,4 +1,3 @@
-
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -17,15 +16,9 @@ import {
   FlightBookingSchema,
 } from '../../flight-bookings/schemas/flight-booking.schema';
 
-import {
-  Payment,
-  PaymentSchema,
-} from '../schemas/payment.schema';
+import { Payment, PaymentSchema } from '../schemas/payment.schema';
 
-import {
-  BookingRefund,
-  BookingRefundSchema,
-} from './booking-refund.schema';
+import { BookingRefund, BookingRefundSchema } from './booking-refund.schema';
 
 import {
   BookingRefundsService,
@@ -71,13 +64,10 @@ import { RefundAuthorizationService } from './refund-authorization.service';
 
         return () => {
           if (!client) {
-            const key =
-              config.get<string>('STRIPE_SECRET_KEY');
+            const key = config.get<string>('STRIPE_SECRET_KEY');
 
             if (!key) {
-              throw new Error(
-                'STRIPE_SECRET_KEY is not configured',
-              );
+              throw new Error('STRIPE_SECRET_KEY is not configured');
             }
 
             client = new Stripe(key);

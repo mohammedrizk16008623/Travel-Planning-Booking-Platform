@@ -58,17 +58,16 @@ export class BookingRefund {
   updatedAt!: Date;
 
   @Prop({ type: Date, default: null })
-lastReconciledAt?: Date | null;
+  lastReconciledAt?: Date | null;
 
-@Prop({ type: Date, default: null })
-resolvedAt?: Date | null;
+  @Prop({ type: Date, default: null })
+  resolvedAt?: Date | null;
 
-@Prop({ type: Date, default: null })
-notificationSentAt?: Date | null;
+  @Prop({ type: Date, default: null })
+  notificationSentAt?: Date | null;
 
-@Prop({ type: String, default: null })
-reconciliationError?: string | null;
-
+  @Prop({ type: String, default: null })
+  reconciliationError?: string | null;
 }
 
 export const BookingRefundSchema = SchemaFactory.createForClass(BookingRefund);

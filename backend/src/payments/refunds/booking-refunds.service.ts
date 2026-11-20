@@ -1,10 +1,4 @@
-
-import {
-  ConflictException,
-  Inject,
-  Injectable,
-  Logger,
-} from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { randomUUID } from 'node:crypto';
 import { Model, Types } from 'mongoose';
@@ -46,9 +40,7 @@ export interface RefundPortImpl {
 
 const LOCK_MS = 30_000;
 
-function publicStatus(
-  status: BookingRefundStatus,
-): RefundOutcome['status'] {
+function publicStatus(status: BookingRefundStatus): RefundOutcome['status'] {
   if (status === BookingRefundStatus.SUCCEEDED) return 'Refunded';
   if (status === BookingRefundStatus.FAILED) return 'Failed';
   return 'Pending';
@@ -85,70 +77,67 @@ export class BookingRefundsService {
     const token = randomUUID();
     const now = new Date();
 
-    const payment = await this.payments.findOneAndUpdate(
-      {
-        _id: paymentId,
-        $or: [
-          { refundAllocationLockToken: { $exists: false } },
-          { refundAllocationLockToken: null },
-          { refundAllocationLockUntil: { $lte: now } },
-        ],
-      },
-      {
-        $set: {
-          refundAllocationLockToken: token,
-          refundAllocationLockUntil: new Date(
-            now.getTime() + LOCK_MS,
-          ),
+    const payment = await this.payments
+      .findOneAndUpdate(
+        {
+          _id: paymentId,
+          $or: [
+            { refundAllocationLockToken: { $exists: false } },
+            { refundAllocationLockToken: null },
+            { refundAllocationLockUntil: { $lte: now } },
+          ],
         },
-      },
-      { new: true },
-    ).exec();
+        {
+          $set: {
+            refundAllocationLockToken: token,
+            refundAllocationLockUntil: new Date(now.getTime() + LOCK_MS),
+          },
+        },
+        { new: true },
+      )
+      .exec();
 
     if (!payment) {
-      throw new ConflictException(
-        'Another refund allocation is in progress',
-      );
+      throw new ConflictException('Another refund allocation is in progress');
     }
 
     return token;
   }
 
-  private async releasePaymentLock(
-    paymentId: Types.ObjectId,
-    token: string,
-  ) {
-    await this.payments.updateOne(
-      {
-        _id: paymentId,
-        refundAllocationLockToken: token,
-      },
-      {
-        $unset: {
-          refundAllocationLockToken: '',
-          refundAllocationLockUntil: '',
+  private async releasePaymentLock(paymentId: Types.ObjectId, token: string) {
+    await this.payments
+      .updateOne(
+        {
+          _id: paymentId,
+          refundAllocationLockToken: token,
         },
-      },
-    ).exec();
+        {
+          $unset: {
+            refundAllocationLockToken: '',
+            refundAllocationLockUntil: '',
+          },
+        },
+      )
+      .exec();
   }
 
-  private async allocatedAmount(
-    paymentId: Types.ObjectId,
-  ): Promise<number> {
-    const rows = await this.refunds.aggregate<{ total: number }>([
-      {
-        $match: {
-          paymentId,
-          status: { $ne: BookingRefundStatus.FAILED },
+  private async allocatedAmount(paymentId: Types.ObjectId): Promise<number> {
+    const rows = await this.refunds
+      .aggregate<{ total: number }>([
+        {
+          $match: {
+            paymentId,
+            status: { $ne: BookingRefundStatus.FAILED },
+          },
         },
-      },
-      {
-        $group: {
-          _id: null,
-          total: { $sum: '$amountMinor' },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: '$amountMinor' },
+          },
         },
-      },
-    ]).exec();
+      ])
+      .exec();
 
     return rows[0]?.total ?? 0;
   }
@@ -236,12 +225,15 @@ export class BookingRefundsService {
       return this.result(existing);
     }
 
-    const payment = await this.payments.findOne({
-      bookingType,
-      bookingId: input.bookingId,
-      status: PaymentStatus.SUCCEEDED,
-      stripePaymentIntentId: { $type: 'string' },
-    }).sort({ createdAt: -1 }).exec();
+    const payment = await this.payments
+      .findOne({
+        bookingType,
+        bookingId: input.bookingId,
+        status: PaymentStatus.SUCCEEDED,
+        stripePaymentIntentId: { $type: 'string' },
+      })
+      .sort({ createdAt: -1 })
+      .exec();
 
     if (!payment?.stripePaymentIntentId) {
       this.logger.warn(
@@ -260,10 +252,7 @@ export class BookingRefundsService {
     let amountMinor: number;
 
     try {
-      amountMinor = toStripeMinorUnits(
-        input.amount,
-        payment.currency,
-      );
+      amountMinor = toStripeMinorUnits(input.amount, payment.currency);
     } catch {
       return { status: 'Failed' };
     }
@@ -275,11 +264,11 @@ export class BookingRefundsService {
     let record: BookingRefundDocument;
 
     await this.authorization.assertAuthorized(
-  bookingType,
-  input,
-  payment.currency,
-  amountMinor,
-);
+      bookingType,
+      input,
+      payment.currency,
+      amountMinor,
+    );
 
     try {
       record = await this.reserveRefund(
@@ -299,18 +288,20 @@ export class BookingRefundsService {
 
     // READY -> REQUESTING is a single atomic claim.
     // The losing process must not submit a second Stripe operation.
-    const claimed = await this.refunds.findOneAndUpdate(
-      {
-        _id: record._id,
-        status: BookingRefundStatus.READY,
-      },
-      {
-        $set: {
-          status: BookingRefundStatus.REQUESTING,
+    const claimed = await this.refunds
+      .findOneAndUpdate(
+        {
+          _id: record._id,
+          status: BookingRefundStatus.READY,
         },
-      },
-      { new: true },
-    ).exec();
+        {
+          $set: {
+            status: BookingRefundStatus.REQUESTING,
+          },
+        },
+        { new: true },
+      )
+      .exec();
 
     if (!claimed) {
       const current = await this.refunds.findById(record._id).exec();
@@ -333,8 +324,7 @@ export class BookingRefundsService {
           },
         },
         {
-          idempotencyKey:
-            `booking-refund-${claimed._id.toString()}`,
+          idempotencyKey: `booking-refund-${claimed._id.toString()}`,
         },
       );
     } catch (error) {
@@ -344,16 +334,17 @@ export class BookingRefundsService {
         `Refund ${claimed._id.toString()} needs reconciliation: ${String(error)}`,
       );
 
-      await this.refunds.updateOne(
-        { _id: claimed._id },
-        {
-          $set: {
-            status: BookingRefundStatus.RECONCILIATION_REQUIRED,
-            reconciliationError:
-              'Stripe result could not be confirmed',
+      await this.refunds
+        .updateOne(
+          { _id: claimed._id },
+          {
+            $set: {
+              status: BookingRefundStatus.RECONCILIATION_REQUIRED,
+              reconciliationError: 'Stripe result could not be confirmed',
+            },
           },
-        },
-      ).exec();
+        )
+        .exec();
 
       return {
         status: 'Pending',
@@ -366,25 +357,26 @@ export class BookingRefundsService {
     const status =
       stripeStatus === 'succeeded'
         ? BookingRefundStatus.SUCCEEDED
-        : stripeStatus === 'failed' ||
-            stripeStatus === 'canceled'
+        : stripeStatus === 'failed' || stripeStatus === 'canceled'
           ? BookingRefundStatus.FAILED
           : BookingRefundStatus.PENDING;
 
-    await this.refunds.updateOne(
-      { _id: claimed._id },
-      {
-        $set: {
-          status,
-          stripeRefundId: stripeRefund.id,
-          lastReconciledAt: new Date(),
-          ...(status === BookingRefundStatus.SUCCEEDED ||
-          status === BookingRefundStatus.FAILED
-            ? { resolvedAt: new Date() }
-            : {}),
+    await this.refunds
+      .updateOne(
+        { _id: claimed._id },
+        {
+          $set: {
+            status,
+            stripeRefundId: stripeRefund.id,
+            lastReconciledAt: new Date(),
+            ...(status === BookingRefundStatus.SUCCEEDED ||
+            status === BookingRefundStatus.FAILED
+              ? { resolvedAt: new Date() }
+              : {}),
+          },
         },
-      },
-    ).exec();
+      )
+      .exec();
 
     return {
       status: publicStatus(status),

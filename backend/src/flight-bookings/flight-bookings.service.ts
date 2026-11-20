@@ -94,7 +94,7 @@ function splitCabinKey(key: string): [string, CabinClass] {
 }
 
 /** Filter for bookings that occupy seats right now: Confirmed or a live hold. */
-function occupyingSeats(now: Date) {
+export function occupyingSeats(now: Date) {
   return {
     $or: [
       { status: FlightBookingStatus.CONFIRMED },
@@ -483,9 +483,11 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
 
     const passengers = this.validatePassengers(booking, dto.passengers);
     const totalExtraBags = passengers.reduce((sum, p) => sum + p.extraBags, 0);
+    // New passengers: seats picked for the old list (FLT-28) no longer apply.
     const segments = booking.segments.map((segment) => ({
       ...segment,
       baggageTotal: round2(totalExtraBags * segment.baggage.extraBagPrice),
+      seatAssignments: [],
     }));
     const baggageTotal = round2(
       segments.reduce((sum, s) => sum + s.baggageTotal, 0),

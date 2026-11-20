@@ -1,4 +1,3 @@
-
 import {
   Injectable,
   Logger,
@@ -9,17 +8,12 @@ import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 
-import {
-  BookingRefund,
-  BookingRefundStatus,
-} from './booking-refund.schema';
+import { BookingRefund, BookingRefundStatus } from './booking-refund.schema';
 import { RefundReconciliationService } from './refund-reconciliation.service';
 
 @Injectable()
-export class RefundRecoveryService
-  implements OnModuleInit, OnModuleDestroy {
-  private readonly logger =
-    new Logger(RefundRecoveryService.name);
+export class RefundRecoveryService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(RefundRecoveryService.name);
 
   private timer?: ReturnType<typeof setInterval>;
   private running = false;
@@ -32,15 +26,12 @@ export class RefundRecoveryService
   ) {}
 
   onModuleInit(): void {
-    if (
-      this.config.get<string>('REFUND_RECOVERY_ENABLED') === 'false'
-    ) {
+    if (this.config.get<string>('REFUND_RECOVERY_ENABLED') === 'false') {
       return;
     }
 
     const configured = Number(
-      this.config.get<string>('REFUND_RECOVERY_INTERVAL_MS') ??
-        '60000',
+      this.config.get<string>('REFUND_RECOVERY_INTERVAL_MS') ?? '60000',
     );
 
     const interval = Number.isFinite(configured)
@@ -49,9 +40,7 @@ export class RefundRecoveryService
 
     this.timer = setInterval(() => {
       void this.runOnce().catch((error: unknown) => {
-        this.logger.error(
-          `Refund recovery cycle failed: ${String(error)}`,
-        );
+        this.logger.error(`Refund recovery cycle failed: ${String(error)}`);
       });
     }, interval);
 
@@ -120,9 +109,7 @@ export class RefundRecoveryService
         try {
           result.examined += 1;
 
-          await this.reconciliation.reconcile(
-            row._id.toString(),
-          );
+          await this.reconciliation.reconcile(row._id.toString());
         } catch (error) {
           result.failures += 1;
 

@@ -33,6 +33,10 @@ function segmentView(segment: BookedSegment) {
     arrivalTime: segment.arrivalTime,
     departureLocal: localTime(segment.departureTime, segment.origin.timeZone),
     arrivalLocal: localTime(segment.arrivalTime, segment.destination.timeZone),
+    /** FLT-28: seats picked on this flight, by passenger index. */
+    seats: [...(segment.seatAssignments ?? [])]
+      .sort((a, b) => a.passengerIndex - b.passengerIndex)
+      .map((a) => ({ passengerIndex: a.passengerIndex, seat: a.seat })),
   };
 }
 
@@ -107,7 +111,6 @@ function pendingChangeView(booking: StoredBooking) {
 
   if (!pending) return null;
   return {
-
     leg: pending.segmentIndex === 1 ? 'return' : 'outbound',
     replaces: booking.segments[pending.segmentIndex].flightNumber,
     newFlight: segmentView(pending.segment),

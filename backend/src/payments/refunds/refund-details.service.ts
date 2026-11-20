@@ -1,19 +1,11 @@
-
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
-import {
-  HotelBooking,
-} from '../../hotel-bookings/schemas/hotel-booking.schema';
-import {
-  FlightBooking,
-} from '../../flight-bookings/schemas/flight-booking.schema';
+import { HotelBooking } from '../../hotel-bookings/schemas/hotel-booking.schema';
+import { FlightBooking } from '../../flight-bookings/schemas/flight-booking.schema';
 import { BookingType } from '../schemas/payment.schema';
-import {
-  BookingRefund,
-  BookingRefundStatus,
-} from './booking-refund.schema';
+import { BookingRefund, BookingRefundStatus } from './booking-refund.schema';
 
 @Injectable()
 export class RefundDetailsService {
@@ -29,10 +21,7 @@ export class RefundDetailsService {
   ) {}
 
   async getForUser(refundId: string, userId: string) {
-    if (
-      !Types.ObjectId.isValid(refundId) ||
-      !Types.ObjectId.isValid(userId)
-    ) {
+    if (!Types.ObjectId.isValid(refundId) || !Types.ObjectId.isValid(userId)) {
       throw new NotFoundException('Refund not found');
     }
 
@@ -50,13 +39,9 @@ export class RefundDetailsService {
     let ownedBooking: unknown = null;
 
     if (refund.bookingType === BookingType.HOTEL) {
-      ownedBooking = await this.hotelBookings
-        .findOne(bookingQuery)
-        .exec();
+      ownedBooking = await this.hotelBookings.findOne(bookingQuery).exec();
     } else if (refund.bookingType === BookingType.FLIGHT) {
-      ownedBooking = await this.flightBookings
-        .findOne(bookingQuery)
-        .exec();
+      ownedBooking = await this.flightBookings.findOne(bookingQuery).exec();
     }
 
     // No information is disclosed about another user's refund.
