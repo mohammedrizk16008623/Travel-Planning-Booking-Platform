@@ -305,54 +305,6 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
   // ==========================================================================
 
   /**
-   * Called by the payments module once Stripe confirms the payment (PAY-01).
-   * Sets the whole reservation to Confirmed and gives it a unique reference.
-   * Safe to call twice (e.g. a webhook retry): an already Confirmed
-   * reservation is returned unchanged.
-   */
-  async confirmPayment(bookingId: string): Promise<HotelBookingDocument> {
-    const _id = toObjectId(bookingId, 'booking id');
-
-    for (let attempt = 0; attempt < 5; attempt++) {
-      try {
-        const confirmed = await this.bookingModel.findOneAndUpdate(
-          {
-            _id,
-            status: HotelBookingStatus.PENDING_PAYMENT,
-            holdExpiresAt: { $gt: new Date() },
-          },
-          {
-            $set: {
-              status: HotelBookingStatus.CONFIRMED,
-              bookingReference: this.generateReference(),
-              confirmedAt: new Date(),
-            },
-          },
-          { new: true },
-        );
-
-        if (confirmed) {
-          await this.notifyConfirmed(confirmed);
-          return confirmed;
-        }
-
-        const existing = await this.bookingModel.findById(_id);
-        if (!existing) throw new NotFoundException('Reservation not found.');
-        if (existing.status === HotelBookingStatus.CONFIRMED) return existing;
-        throw new ConflictException(
-          'The reservation is no longer awaiting payment (the hold expired or it was already processed).',
-        );
-      } catch (error) {
-        if (isDuplicateKeyError(error)) continue; // reference collision: retry
-        throw error;
-      }
-    }
-    throw new ConflictException(
-      'Could not generate a unique booking reference. Please retry.',
-    );
-  }
-
-  /**
    * PAY-01: Confirm a hotel booking using an authenticated
    * Stripe webhook's PaymentIntent ID.
    *
@@ -439,13 +391,37 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
     return `HTL-${randomBytes(5).toString('hex').toUpperCase()}`;
   }
 
+  /**
+   * HTL-17: in-app notification with the reservation details (hotel, dates,
+   * rooms, total). A failure is logged and never undoes the confirmation.
+   */
   private async notifyConfirmed(booking: HotelBookingDocument) {
     try {
+      const hotel = await this.hotelModel
+        .findById(booking.hotelId)
+        .select('name')
+        .lean();
+      const hotelName = hotel?.name ?? 'your hotel';
+      const checkIn = booking.checkInDate.toISOString().slice(0, 10);
+      const checkOut = booking.checkOutDate.toISOString().slice(0, 10);
+      const rooms = booking.rooms.map((room) => room.roomNumber);
+      const total = `${booking.totalPrice}${booking.currency ? ` ${booking.currency}` : ''}`;
       await this.notifications?.notify(booking.userId.toString(), {
         type: 'hotel_booking_confirmed',
         title: 'Hotel reservation confirmed',
-        message: `Your reservation ${booking.bookingReference} is confirmed.`,
-        data: { bookingId: booking._id.toString() },
+        message: `Your reservation ${booking.bookingReference} at ${hotelName} is confirmed: ${checkIn} to ${checkOut} (${booking.nights} night${booking.nights === 1 ? '' : 's'}), room${rooms.length === 1 ? '' : 's'} ${rooms.join(', ')}, total ${total}.`,
+        data: {
+          bookingId: booking._id.toString(),
+          bookingReference: booking.bookingReference,
+          hotelId: booking.hotelId.toString(),
+          hotelName,
+          checkInDate: checkIn,
+          checkOutDate: checkOut,
+          nights: booking.nights,
+          rooms,
+          totalPrice: booking.totalPrice,
+          currency: booking.currency ?? null,
+        },
       });
     } catch (error) {
       this.logger.warn(`Confirmation notification failed: ${String(error)}`);
