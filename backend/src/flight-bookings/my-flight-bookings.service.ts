@@ -256,39 +256,40 @@ export class MyFlightBookingsService {
     }
   }
 
-  /**
-   * Refund under each flight's own cancellation policy (FLT-09), on what was
-   * paid for that flight (fares + extra bags), by the hours left before that
-   * flight departs.
-   */
+  /** FLT-12 uses the outbound cancellation tier for the entire booking. */
   private computeRefund(booking: StoredBooking, now: Date) {
-    const segments = booking.segments.map((segment) => {
+    const outbound = booking.segments[0];
+    const refundPercentage = refundPercentageFor(
+      outbound.cancellationTiers ?? [],
+      (outbound.departureTime.getTime() - now.getTime()) / HOUR_MS,
+    );
+    const refundAmount = round2((booking.totalPrice * refundPercentage) / 100);
+    let unallocatedRefund = refundAmount;
+    const segments = booking.segments.map((segment, index) => {
       const hoursBeforeDeparture =
         (segment.departureTime.getTime() - now.getTime()) / HOUR_MS;
       const paid = round2(segment.fareTotal + segment.baggageTotal);
-      const percentage = refundPercentageFor(
-        segment.cancellationTiers,
-        hoursBeforeDeparture,
-      );
+      const segmentRefund =
+        index === booking.segments.length - 1
+          ? unallocatedRefund
+          : Math.min(
+              unallocatedRefund,
+              round2((paid * refundPercentage) / 100),
+            );
+      unallocatedRefund = round2(unallocatedRefund - segmentRefund);
       return {
         flightNumber: segment.flightNumber,
         hoursBeforeDeparture: Math.floor(hoursBeforeDeparture),
         paid,
-        refundPercentage: percentage,
-        refundAmount: round2((paid * percentage) / 100),
+        refundPercentage,
+        refundAmount: segmentRefund,
       };
     });
-    const refundAmount = round2(
-      segments.reduce((sum, s) => sum + s.refundAmount, 0),
-    );
     return {
       currency: booking.currency,
       totalPaid: booking.totalPrice,
       refundAmount,
-      refundPercentage:
-        booking.totalPrice > 0
-          ? round2((refundAmount / booking.totalPrice) * 100)
-          : 0,
+      refundPercentage,
       segments,
     };
   }

@@ -2,6 +2,10 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { SchemaTypes, Types } from 'mongoose';
 import type { HydratedDocument } from 'mongoose';
 import { BaggagePolicy, BaggagePolicySchema } from './baggage-policy.schema';
+import {
+  AirlineCancellationPolicy,
+  AirlineCancellationPolicySchema,
+} from './cancellation-policy.schema';
 
 export type AirlineDocument = HydratedDocument<Airline>;
 
@@ -24,6 +28,9 @@ export class Airline {
 
   @Prop({ type: BaggagePolicySchema, default: null })
   baggagePolicy!: BaggagePolicy | null;
+
+  @Prop({ type: AirlineCancellationPolicySchema, default: null })
+  cancellationPolicy!: AirlineCancellationPolicy | null;
 }
 
 export const AirlineSchema = SchemaFactory.createForClass(Airline);
