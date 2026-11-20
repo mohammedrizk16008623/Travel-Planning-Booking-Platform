@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Req,
   UnauthorizedException,
   UploadedFile,
@@ -39,6 +40,7 @@ import { UserRole } from '../users/schemas/user.schema';
 import { AirlinesService } from './airlines.service';
 import { CreateAirlineDto } from './dto/create-airline.dto';
 import { UpdateAirlineDto } from './dto/update-airline.dto';
+import { UpdateBaggagePolicyDto } from './dto/update-baggage-policy.dto';
 import { AirlineLogoStorageService } from './storage/airline-logo-storage.service';
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
@@ -146,5 +148,33 @@ export class AirlinesController {
       throw new UnauthorizedException('Authentication required');
     }
     return this.airlines.update(id, request.user.userId, dto, logo);
+  }
+
+  @Put(':id/baggage-policy')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({
+    summary: 'Set the assigned airline’s extra baggage policy (FLT-04, FLT-08)',
+    description:
+      'Replaces the price and maximum extra bags per passenger. The cabin’s existing per-bag weight limit also applies to extra bags.',
+  })
+  @ApiOkResponse({ type: UpdateBaggagePolicyDto })
+  @ApiBadRequestResponse({ description: 'Invalid airline ID or policy fields' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  @ApiForbiddenResponse({ description: 'Assigned airline moderator required' })
+  @ApiNotFoundResponse({ description: 'Airline not found' })
+  @ApiConflictResponse({
+    description: 'Airline assignment changed during the write',
+  })
+  updateBaggagePolicy(
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() dto: UpdateBaggagePolicyDto,
+  ) {
+    if (!request.user) {
+      throw new UnauthorizedException('Authentication required');
+    }
+    return this.airlines.updateBaggagePolicy(id, request.user.userId, dto);
   }
 }
