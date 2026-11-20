@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -11,19 +10,19 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
-import { IsIn } from 'class-validator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import type { AuthenticatedRequest } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { UserRole } from '../users/schemas/user.schema';
+import {
+  ContentParams,
+  ReportIdParam,
+  ResolveReportDto,
+} from './dto/moderation.dto';
 import { ModerationService } from './moderation.service';
 
-class ResolveReportDto {
-  @IsIn(['dismiss', 'hide', 'delete'])
-  resolution!: 'dismiss' | 'hide' | 'delete';
-}
-
+/** GEN-10: report handling and direct moderation by admins. */
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.ADMIN)
 @Controller('api/admin')
@@ -38,18 +37,8 @@ export class ModerationController {
     required: false,
     enum: ['open', 'dismissed', 'hidden', 'deleted'],
   })
-  @ApiQuery({
-    name: 'page',
-    required: false,
-    type: Number,
-    example: 1,
-  })
-  @ApiQuery({
-    name: 'limit',
-    required: false,
-    type: Number,
-    example: 10,
-  })
+  @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
+  @ApiQuery({ name: 'limit', required: false, type: Number, example: 10 })
   listReports(
     @Query('status') status?: string,
     @Query('page') page?: string,
@@ -60,27 +49,42 @@ export class ModerationController {
 
   @Patch('reports/:id')
   @ApiCookieAuth('access_token')
-  @ApiOperation({ summary: 'Resolve a report (GEN-10)' })
+  @ApiOperation({
+    summary: 'Resolve a report: dismiss, hide or delete (GEN-10)',
+  })
   resolveReport(
-    @Param('id') id: string,
+    @Param() { id }: ReportIdParam,
     @Body() body: ResolveReportDto,
     @Req() request: AuthenticatedRequest,
   ) {
-    if (!request.user) {
-      throw new BadRequestException('Missing authenticated user');
-    }
-
     return this.moderationService.resolveReport(
       id,
       body.resolution,
-      request.user.userId,
+      request.user!.userId,
     );
+  }
+
+  @Patch('content/:type/:id/hide')
+  @ApiCookieAuth('access_token')
+  @ApiOperation({
+    summary: 'Hide a post, comment, review or itinerary (GEN-10)',
+  })
+  hideContent(
+    @Param() { type, id }: ContentParams,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.moderationService.hideContent(type, id, request.user!.userId);
   }
 
   @Delete('content/:type/:id')
   @ApiCookieAuth('access_token')
-  @ApiOperation({ summary: 'Delete content (GEN-10)' })
-  deleteContent(@Param('type') type: string, @Param('id') id: string) {
-    return this.moderationService.deleteContent(type, id);
+  @ApiOperation({
+    summary: 'Delete a post, comment, review or itinerary (GEN-10)',
+  })
+  deleteContent(
+    @Param() { type, id }: ContentParams,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.moderationService.deleteContent(type, id, request.user!.userId);
   }
 }
