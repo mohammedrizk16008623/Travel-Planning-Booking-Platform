@@ -522,6 +522,8 @@ export class FlightChangeService {
         bookingId: booking._id.toString(),
         userId: booking.userId.toString(),
         amount: record.refundAmount,
+        // A separate refund from a later cancellation of the same booking.
+        reason: `change:${at}`,
       });
       const updated = await this.bookingModel
         .findOneAndUpdate(

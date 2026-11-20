@@ -4,7 +4,13 @@ import { HotelsModule } from '../hotels/hotels.module';
 import { AuthModule } from '../auth/auth.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { NotificationsService } from '../notifications/notifications.service';
-import { HOTEL_NOTIFICATIONS_PORT } from './hotel-bookings.constants';
+import { BookingType } from '../payments/schemas/payment.schema';
+import { BookingRefundsService } from '../payments/refunds/booking-refunds.service';
+import { RefundsModule } from '../payments/refunds/refunds.module';
+import {
+  HOTEL_NOTIFICATIONS_PORT,
+  HOTEL_REFUND_PORT,
+} from './hotel-bookings.constants';
 import { HotelBookingsController } from './hotel-bookings.controller';
 import { HotelBookingsService } from './hotel-bookings.service';
 import { HotelModeratorReservationsController } from './hotel-moderator-reservations.controller';
@@ -20,6 +26,8 @@ import { Review, ReviewSchema } from './schemas/review.schema';
 
 @Module({
   imports: [
+    // PAY-03: refunds of cancelled reservations through Stripe.
+    RefundsModule,
     // Shared JwtAuthGuard and RolesGuard (and the AuthService they use).
     AuthModule,
     // Hotel, Room and RoomAvailability models (exported by HotelsModule).
@@ -44,6 +52,13 @@ import { Review, ReviewSchema } from './schemas/review.schema';
     // GEN-01: the shared in-app notifications service fills the
     // NotificationsPort that the booking services already call.
     { provide: HOTEL_NOTIFICATIONS_PORT, useExisting: NotificationsService },
+    // PAY-03: HTL-21 cancellations are refunded through Stripe.
+    {
+      provide: HOTEL_REFUND_PORT,
+      inject: [BookingRefundsService],
+      useFactory: (refunds: BookingRefundsService) =>
+        refunds.forBookingType(BookingType.HOTEL),
+    },
   ],
   // The payments module calls confirmPaymentForStripe(); other modules
   // reuse the rest.

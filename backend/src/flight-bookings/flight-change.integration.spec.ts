@@ -281,6 +281,8 @@ describe('Change a booked flight over HTTP (FLT-27)', () => {
         bookingId: id,
         userId: MONA.toString(),
         amount: 800,
+        // PAY-03: separate from a later cancellation refund.
+        reason: 'change:0',
       });
       expect(notifications.notify).toHaveBeenLastCalledWith(
         MONA.toString(),
