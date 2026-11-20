@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
+import { AccountActivityModule } from '../account-activity/account-activity.module';
 import { AuthModule } from '../auth/auth.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { UsersModule } from '../users/users.module';
@@ -45,6 +46,7 @@ import { ProvidersService } from './providers.service';
 
 @Module({
   imports: [
+    AccountActivityModule,
     UsersModule,
     AuthModule,
     // GEN-01: account suspension / reactivation notifications.

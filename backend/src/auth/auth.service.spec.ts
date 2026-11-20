@@ -1,5 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
+import { AccountActivityService } from '../account-activity/account-activity.service';
+import { EmailVerificationService } from './email-verification.service';
 import { AuthService, hashRefreshToken } from './auth.service';
 import { User } from '../users/schemas/user.schema';
 import * as bcrypt from 'bcrypt';
@@ -34,6 +36,11 @@ describe('AuthService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
+        { provide: AccountActivityService, useValue: { record: jest.fn() } },
+        {
+          provide: EmailVerificationService,
+          useValue: { createChallenge: () => undefined },
+        },
         {
           provide: `${User.name}Model`,
           useValue: mockUserModel,

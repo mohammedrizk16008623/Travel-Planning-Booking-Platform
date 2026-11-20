@@ -616,12 +616,14 @@ describe('POST /api/flights', () => {
           departureTimeLocal: '2027-06-15T10:00:00',
           arrivalTimeLocal: '2027-06-15T13:30:00',
           durationMinutes: 330,
+          currency: 'EGP',
           cabins: [
             {
               id: cabinId,
               cabinClass: 'Economy',
               totalSeats: 120,
               price: 4500,
+              currency: 'EGP',
               freeBaggageAllowance: 1,
               maxWeightPerBagKg: 23,
               availableSeats: 10,
@@ -740,6 +742,7 @@ describe('POST /api/flights', () => {
               arrivalTimeLocal: '2027-11-22T04:00:00',
               departureTimeZone: 'Africa/Cairo',
               arrivalTimeZone: 'Europe/London',
+              currency: 'EGP',
               airline: { id: airline.toString(), code: 'MS', name: 'EgyptAir' },
               cabins: [
                 {
@@ -1233,7 +1236,7 @@ describe('POST /api/flights', () => {
         const response = await add().send(details).expect(201);
         const { id, ...actual } = response.body as { id: string };
         expect(id).toMatch(/^[0-9a-f]{24}$/);
-        expect(actual).toEqual(details);
+        expect(actual).toEqual({ ...details, currency: 'EGP' });
         ids.add(id);
       }
       const flight = findFlight(flightId);
@@ -1328,6 +1331,7 @@ describe('POST /api/flights', () => {
         cabinClass: 'Economy',
         totalSeats: 120,
         price: 5000,
+        currency: 'EGP',
         freeBaggageAllowance: 1,
         maxWeightPerBagKg: 23,
       });

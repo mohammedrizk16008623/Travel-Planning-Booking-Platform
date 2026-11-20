@@ -1590,6 +1590,194 @@ Tests run end to end over HTTP against an in-memory MongoDB with the real hooks
 of every module; each protection was also broken on purpose to check a test
 fails. The whole app was started once to check the module wiring.
 
+================================================
+Date: 2026-11-20
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: PAY-03, HTL-21, FLT-09, FLT-27, PAY-01
+Related Requirement: HTL-01, HTL-02, HTL-04, HTL-05, HTL-06, HTL-08, HTL-11, HTL-12, HTL-15, HTL-18, GEN-08, ACC-15
+
+Prompt:
+Let's start then. I got asked and I can do it, let's go. (Fix the problems
+found in the HTL audit of Ziad's and Alaa's work.)
+
+How the output was used:
+Claude fixed the hotel availability and search problems from the audit:
+- One shared "is this room free?" check (RoomAvailabilityService) now used by
+  hotel search, the available-rooms list and the booking hold: a stay
+  covered by adjacent bookable ranges is accepted everywhere; a gap, a
+  blocked night or a reservation still makes the room unavailable.
+- Moderator changes (add/replace/block availability, deactivate or delete a
+  room) now take the same per-room lock as holds and run in one
+  transaction, so they cannot interleave with a hold and a failed
+  replacement keeps the old ranges.
+- HTL-12: the search price is the cheapest room that can actually take part
+  in a booking for the requested guests and rooms; filters and sorting use
+  it.
+- HTL-08: completed stays show as Booked on the room calendar.
+- Bad or missing dates give 400 instead of 500; dates are YYYY-MM-DD.
+- A deactivated hotel's page is hidden; moderatorId is no longer public;
+  search needs a city or a country; photos can only be added through the
+  upload route (GEN-08).
+- Search checks availability in a few queries instead of several per room.
+The old mock-based hotels spec was replaced by tests against a real
+in-memory MongoDB that keep all of its scenarios and add the new ones; each
+fix was also broken on purpose to check a test fails, and the HTL audit was
+run again against the real app.
+
+
+Date: 2026-11-20
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: HTL-16, HTL-17, HTL-20, HTL-21, HTL-23, HTL-24, GEN-10
+
+Prompt:
+(Same request: fix the problems found in the HTL audit.)
+
+How the output was used:
+The audit found that refunds of cancelled bookings never reached Stripe:
+the hotel and flight booking modules both had a refund hook, but nothing
+filled it, so every refund stayed "Pending". Claude added a small
+RefundsModule (BookingRefundsService) that both booking modules use:
+- It refunds the booking's successful Stripe payment through the Stripe
+  Refunds API, in minor units, and records each refund in booking_refunds.
+- Each (booking, reason) is refunded at most once, also when requested twice
+  at the same moment; a Stripe error is retried with the same idempotency
+  key, so the customer is never refunded twice.
+- Never more than what is left of the payment; a payment already refunded
+  after a late payment is not refunded again.
+- A flight change refund (FLT-27) uses its own reason, separate from a later
+  cancellation refund.
+- PAYMENT_BOOKING_CURRENCY added to .env.example (hotel holds cannot be paid
+  without it).
+Tests run against an in-memory MongoDB with a fake Stripe client; the full
+app was started to check the wiring.
+Claude fixed the smaller problems in the hotel bookings and reviews code:
+- Editing a review with "rating": null (or "comment": null) is now a 400
+  instead of a server crash (500).
+- The confirmation notification (HTL-17) now includes the hotel, dates,
+  nights, rooms and total, not only the reference.
+- The reservation details now include my review of that stay, also when an
+  admin hid it (GEN-10: hidden content stays visible to its author).
+- Removed an unused leftover confirmPayment method and fixed the formatting
+  and lint errors in these files.
+- Added integration tests against an in-memory MongoDB for the booking
+  flows that had none: hold, payment confirmation (duplicate webhook,
+  second payment), expiry, completion, the three reservation groups,
+  cancellation with each refund tier, and reviews with the hotel rating.
+
+================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: PAY-01
+
+Prompt:
+Update my PAY-01 branch from develop and finish the remaining backend
+checkout work for flights and hotels. Keep the merged booking and Stripe
+flows, make expired holds close their unpaid Stripe intents automatically,
+and stop a change to passenger details or baggage from changing the amount
+after payment starts. Reuse the PaymentIntent if a failed payment is retried.
+Check that a webhook can only confirm a booking for the correct amount and
+currency. Flag anything that conflicts with another teammate's work, and
+document what can be tested without real Stripe credentials.
+
+How the output was used:
+Codex added the flight checkout lock, carried verified payment terms into
+booking confirmation, reused failed intents, enabled hold cleanup by
+default and added regression checks for those paths. The branch was
+fast-forwarded from develop before the changes were made.
+
+================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: PAY-01
+
+Prompt:
+Test hotel and flight checkout on the PAY-01 branch before opening a pull
+request. Use the Stripe sandbox and a disposable database to check success,
+declines and retries, duplicate requests and webhooks, and expired holds.
+Fix any PAY-01 failures you can reproduce. Commit and push the feature
+branch and open the PR to develop if verification passes.
+
+How the output was used:
+Codex ran the NestJS application against disposable MongoDB, used Stripe
+test payment methods, and forwarded the resulting Stripe events to the
+local webhook endpoint. The tests exposed a hotel ownership lookup that
+needed ObjectIds and a duplicate checkout race that returned an internal
+error. Codex fixed both and added regression coverage.
+After Ahmed approved the upstream build fix, Codex named the hotel
+details return type in a separate commit without changing its response.
+
+================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: PAY-02
+
+Prompt:
+Start PAY-02 from develop and check how hotel and flight checkout already
+show and record the provider's policies. Make sure the hotel booking records
+the policy version the traveler actually saw when they accepted it. Keep
+the existing flight hold and payment flow, and test that payment is blocked
+when acceptance is missing or the hotel policy has changed.
+
+How the output was used:
+Codex linked hotel policy acceptance to the timestamp from hotel details,
+returned the recorded acceptance in the hold response, and added regression
+checks for missing acceptance, stale policies, and payment eligibility.
+The API contract describes both hotel and flight policy acceptance.
+
+Follow-up prompt:
+Bring the PAY-02 branch up to date with develop, verify the backend,
+then commit, push, and open a pull request into develop.
+
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-23
+
+Prompt:
+After payment, give the frontend an endpoint for the confirmation page
+with the booking reference and status, and let the user download the
+e-ticket as a PDF. A booking still pending payment, expired or cancelled
+should report its status. Ticket times must be local to each airport and
+the PDF must handle non-Latin passenger names. Backend only for this
+milestone.
+
+How the output was used:
+Claude added GET /api/flight-bookings/:id/confirmation, turned the
+e-ticket into a PDF download (pdfkit with a bundled DejaVu font) and made
+the booking-confirmed notification list every flight and link to the
+confirmation page. I reviewed it, rebased it on develop and ran npm test,
+lint and build before committing.
+
+================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: PAY-04
+
+Prompt:
+Create a separate feature branch from develop for PAY-04. Check how the
+flight and hotel backend sets currencies for prices, checkout, and refunds.
+Use the team's EGP currency for both booking flows, keep the actual currency
+on existing payments and refunds, and test the behavior.
+
+How the output was used:
+Codex reused the platform currency for both booking types, exposed it with
+catalog and hotel reservation prices, and enforced EGP when opening a new
+payment. Tests cover the old hotel setting, currency checks at checkout, and
+refunds against historical charges.
+
+Follow-up prompt:
+Sync PAY-04 with the latest develop, verify the combined backend,
+then commit the currency changes, push the branch, and open its PR.
+
 
 ================================================
 Date: 2026-11-20

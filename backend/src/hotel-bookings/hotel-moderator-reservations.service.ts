@@ -93,6 +93,7 @@ export class HotelModeratorReservationsService {
         checkOutDate: b.checkOutDate,
         nights: b.nights,
         totalPrice: b.totalPrice,
+        currency: b.currency ?? null,
         holdExpiresAt:
           b.status === HotelBookingStatus.PENDING_PAYMENT
             ? b.holdExpiresAt

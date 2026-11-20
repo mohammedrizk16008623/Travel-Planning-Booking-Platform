@@ -13,6 +13,12 @@ import {
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Connection, Model, Types } from 'mongoose';
 
+import { PLATFORM_CURRENCY } from '../itineraries/common/platform-currency';
+import type { BookingPaymentTerms } from '../payments/interfaces/booking-payment.interface';
+import {
+  normalizeBookingCurrency,
+  toStripeMinorUnits,
+} from '../payments/stripe-booking-money';
 import { FlightNotifier } from './flight-notifier';
 import { CreateFlightHoldDto } from './dto/create-flight-hold.dto';
 import {
@@ -36,7 +42,11 @@ import {
   round2,
   toObjectId,
 } from './flight-booking.rules';
-import { detailView, StoredBooking } from './flight-booking.view';
+import {
+  detailView,
+  flightConfirmationPath,
+  StoredBooking,
+} from './flight-booking.view';
 import { FLIGHT_CATALOG_PORT } from './flight-catalog.port';
 import type {
   FlightCatalogPort,
@@ -370,10 +380,9 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       }),
     );
     this.assertRoute(segments);
-    const currency = flights[0].currency;
-    if (flights.some((f) => f.currency !== currency)) {
+    if (flights.some((flight) => flight.currency !== PLATFORM_CURRENCY)) {
       throw new BadRequestException(
-        'Both flights of a round trip must be priced in the same currency.',
+        `Flight fares must use ${PLATFORM_CURRENCY}.`,
       );
     }
 
@@ -430,7 +439,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
             passengerCounts: { adults, children, infants },
             seats,
             passengers: [],
-            currency,
+            currency: PLATFORM_CURRENCY,
             fareTotal,
             baggageTotal: 0,
             totalPrice: fareTotal,
@@ -466,6 +475,11 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
   async submitDetails(userId: string, dto: SubmitFlightBookingDto) {
     const booking = await this.findOwned(userId, dto.bookingId);
     this.assertHoldActive(booking);
+    if (booking.paymentStartedAt) {
+      throw new ConflictException(
+        'Passenger details are locked once payment starts.',
+      );
+    }
 
     const passengers = this.validatePassengers(booking, dto.passengers);
     const totalExtraBags = passengers.reduce((sum, p) => sum + p.extraBags, 0);
@@ -486,6 +500,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
           userId: booking.userId,
           status: FlightBookingStatus.PENDING_PAYMENT,
           holdExpiresAt: { $gt: now },
+          paymentStartedAt: null,
         },
         {
           $set: {
@@ -503,7 +518,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       .exec();
     if (!updated) {
       throw new ConflictException(
-        'The seat hold has expired. Please search and hold the flight again.',
+        'The seat hold expired or payment started while the details were being edited.',
       );
     }
     return detailView(updated);
@@ -546,18 +561,40 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
    * unchanged. If the hold already expired it throws 409, and the payments
    * module must refund the charge.
    */
-  async confirmPayment(bookingId: string, paymentId?: string) {
+  async confirmPayment(
+    bookingId: string,
+    paymentId?: string,
+    terms?: BookingPaymentTerms,
+  ) {
     const _id = toObjectId(bookingId, 'booking id');
 
     for (let attempt = 0; attempt < 5; attempt++) {
       const booking = await this.bookingModel.findById(_id).lean().exec();
       if (!booking) throw new NotFoundException('Booking not found.');
+      if (paymentId && booking.paymentId === paymentId && booking.confirmedAt) {
+        return detailView(booking);
+      }
       if (booking.status === FlightBookingStatus.CONFIRMED) {
+        if (paymentId) {
+          throw new ConflictException(
+            'Booking was confirmed with another payment.',
+          );
+        }
         return detailView(booking);
       }
       if (!booking.detailsSubmittedAt) {
         throw new ConflictException(
           'The passenger details were never submitted for this booking.',
+        );
+      }
+      if (
+        terms &&
+        (normalizeBookingCurrency(booking.currency) !== terms.currency ||
+          toStripeMinorUnits(booking.totalPrice, booking.currency) !==
+            terms.amountMinor)
+      ) {
+        throw new ConflictException(
+          'The payment does not match the booking total.',
         );
       }
 
@@ -576,6 +613,8 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
                 holdExpiresAt: { $gt: new Date() },
                 // Details not changed since we read them.
                 detailsSubmittedAt: booking.detailsSubmittedAt,
+                totalPrice: booking.totalPrice,
+                currency: booking.currency,
               },
               {
                 $set: {
@@ -990,19 +1029,26 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async notifyConfirmed(booking: StoredBooking) {
-    const first = booking.segments[0];
+    const bookingId = booking._id.toString();
+    const flights = booking.segments
+      .map(
+        (segment) =>
+          `${segment.origin.iata} to ${segment.destination.iata} (${segment.flightNumber})`,
+      )
+      .join(', ');
     await this.notifications.notify(
       booking.userId.toString(),
       {
         type: 'flight_booking_confirmed',
         title: 'Flight booking confirmed',
-        message: `Your booking ${booking.bookingReference} (${first.origin.iata} - ${first.destination.iata}, flight ${first.flightNumber}) is confirmed. Your e-ticket is ready.`,
+        message: `Your booking ${booking.bookingReference} is confirmed for ${flights}. Your e-ticket is ready.`,
         data: {
-          bookingId: booking._id.toString(),
+          bookingId,
           bookingReference: booking.bookingReference,
+          confirmationPath: flightConfirmationPath(bookingId),
         },
       },
-      `flight_booking_confirmed:${booking._id.toString()}`,
+      `flight_booking_confirmed:${bookingId}`,
     );
   }
 

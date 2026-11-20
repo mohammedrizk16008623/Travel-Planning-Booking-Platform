@@ -8,6 +8,8 @@ import { InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
 import { Model, Types } from 'mongoose';
 
+import { AccountActivityService } from '../account-activity/account-activity.service';
+import { AccountActivityAction } from '../account-activity/schemas/account-activity.schema';
 import { FlightBookingStatus } from '../flight-bookings/flight-bookings.constants';
 import { FlightBooking } from '../flight-bookings/schemas/flight-booking.schema';
 import { HotelBookingStatus } from '../hotel-bookings/hotel-bookings.constants';
@@ -35,6 +37,7 @@ export class AccountDeactivationService {
     private readonly flightBookingModel: Model<FlightBooking>,
     @InjectModel(HotelBooking.name)
     private readonly hotelBookingModel: Model<HotelBooking>,
+    private readonly activity: AccountActivityService,
   ) {}
 
   /**
@@ -103,6 +106,10 @@ export class AccountDeactivationService {
       throw error;
     }
 
+    await this.activity.record(
+      user._id,
+      AccountActivityAction.ACCOUNT_DEACTIVATED,
+    );
     return { message: 'Your account has been deactivated' };
   }
 

@@ -264,6 +264,9 @@ export class FlightBooking {
   @Prop({ type: Date, default: null })
   detailsSubmittedAt!: Date | null;
 
+  @Prop({ type: Date, default: null })
+  paymentStartedAt?: Date | null;
+
   /** Baggage and cancellation policies accepted before payment (6.4). */
   @Prop({ type: Date, default: null })
   policiesAcceptedAt!: Date | null;

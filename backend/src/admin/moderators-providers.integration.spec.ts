@@ -10,6 +10,8 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 
 import { Airline, AirlineSchema } from '../airlines/schemas/airline.schema';
+import { AccountActivityService } from '../account-activity/account-activity.service';
+import { EmailVerificationService } from '../auth/email-verification.service';
 import { AuthService } from '../auth/auth.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -80,6 +82,11 @@ describe('Admin: moderators and providers (ACC-13, ACC-15, MongoDB)', () => {
       controllers: [ModeratorsController, ProvidersController],
       providers: [
         AuthService,
+        { provide: AccountActivityService, useValue: { record: jest.fn() } },
+        {
+          provide: EmailVerificationService,
+          useValue: { createChallenge: () => undefined },
+        },
         JwtAuthGuard,
         RolesGuard,
         AuditLogsService,

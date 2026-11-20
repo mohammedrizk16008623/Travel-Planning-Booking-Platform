@@ -15,6 +15,7 @@ import { ApiCookieAuth, ApiOperation } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 
 import { AuthService } from '../auth/auth.service';
+import { clearSessionCookies } from '../auth/session-cookies';
 import { AccountDeactivationService } from './account-deactivation.service';
 import { DeactivateAccountDto } from './dto/deactivate-account.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -89,13 +90,7 @@ export class UsersController {
       dto.password,
     );
 
-    const options = {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax' as const,
-    };
-    response.clearCookie('access_token', { ...options, path: '/' });
-    response.clearCookie('refresh_token', { ...options, path: '/api/auth' });
+    clearSessionCookies(response);
 
     return result;
   }

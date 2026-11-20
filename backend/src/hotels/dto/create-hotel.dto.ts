@@ -6,10 +6,8 @@ import {
   Min,
   Max,
   IsArray,
-  ArrayMaxSize,
   IsOptional,
   Length,
-  Matches,
 } from 'class-validator';
 
 export class CreateHotelDto {
@@ -48,20 +46,8 @@ export class CreateHotelDto {
   description: string;
 
   // GEN-08: Up to 5 images per hotel (JPG/PNG, <= 5MB)
-  @ApiPropertyOptional({
-    type: [String],
-    example: ['/uploads/hotels/photo1.jpg', '/uploads/hotels/photo2.png'],
-    description: 'Up to 5 JPG/PNG image URLs (GEN-08)',
-  })
-  @IsOptional()
-  @IsArray()
-  @IsString({ each: true }) // Checks that EVERY item inside the array is a string
-  @ArrayMaxSize(5, { message: 'A hotel can have at most 5 photos (GEN-08)' })
-  @Matches(/\.(jpg|jpeg|png)$/i, {
-    each: true,
-    message: 'Only JPG and PNG image formats are allowed (GEN-08)',
-  })
-  photos?: string[];
+  // GEN-08: photos are added and removed only through the upload routes
+  // (POST/DELETE /api/hotels/:id/photos), which check type, size and count.
 
   @ApiProperty({
     example: 5,

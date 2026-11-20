@@ -90,6 +90,11 @@ export class PaymentsController {
     } catch {
       throw new BadRequestException('Invalid Stripe webhook signature');
     }
+    if (event.livemode) {
+      throw new BadRequestException(
+        'Only Stripe test-mode events are accepted',
+      );
+    }
 
     return this.paymentsService.processStripeWebhook(event);
   }

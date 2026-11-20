@@ -11,6 +11,8 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { FlightNotifier } from './flight-notifier';
 import { sessionUsers } from './testing/session-users';
 import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
+import { AccountActivityService } from '../account-activity/account-activity.service';
+import { EmailVerificationService } from '../auth/email-verification.service';
 import { AuthService } from '../auth/auth.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -29,7 +31,7 @@ import { FlightBooking } from './schemas/flight-booking.schema';
 import type { BookedSegment } from './schemas/flight-booking.schema';
 import { CAI, DXB, fakeCatalog, flight, HRG } from './testing/flight-fixtures';
 import { memoryConnection, memoryModel } from './testing/memory-model';
-import type { detailView } from './flight-booking.view';
+import type { detailView, FlightTicket } from './flight-booking.view';
 
 type Detail = ReturnType<typeof detailView>;
 interface ChangeResult {
@@ -131,6 +133,11 @@ describe('Change a booked flight over HTTP (FLT-27)', () => {
         MyFlightBookingsService,
         FlightChangeService,
         AuthService,
+        { provide: AccountActivityService, useValue: { record: jest.fn() } },
+        {
+          provide: EmailVerificationService,
+          useValue: { createChallenge: () => undefined },
+        },
         JwtAuthGuard,
         RolesGuard,
         { provide: FLIGHT_CATALOG_PORT, useValue: catalog.port },
@@ -281,6 +288,8 @@ describe('Change a booked flight over HTTP (FLT-27)', () => {
         bookingId: id,
         userId: MONA.toString(),
         amount: 800,
+        // PAY-03: separate from a later cancellation refund.
+        reason: 'change:0',
       });
       expect(notifications.notify).toHaveBeenLastCalledWith(
         MONA.toString(),
@@ -301,15 +310,13 @@ describe('Change a booked flight over HTTP (FLT-27)', () => {
       expect(await seats(old)).toBe(0);
       expect(await seats(cheaper)).toBe(1);
 
-      // The e-ticket and the airline's view follow the new flight.
-      const ticket = await http()
-        .get(`/api/flight-bookings/${id}/e-ticket`)
+      // The confirmation and PDF use these ticket details.
+      const confirmation = await http()
+        .get(`/api/flight-bookings/${id}/confirmation`)
         .set('Cookie', await as(MONA))
         .expect(200);
-      expect(
-        (ticket.body as { flights: { flightNumber: string }[] }).flights[0]
-          .flightNumber,
-      ).toBe('NP103');
+      const { ticket } = confirmation.body as { ticket: FlightTicket };
+      expect(ticket.flights[0].flightNumber).toBe('NP103');
       expect(store.rows()[0].flightIds).toEqual([
         new Types.ObjectId(cheaper.id),
       ]);

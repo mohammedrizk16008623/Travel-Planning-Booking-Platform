@@ -17,6 +17,7 @@ import { Hotel } from '../hotels/schemas/hotel.schema';
 
 import {
   BookingConfirmationOutcome,
+  BookingPaymentTerms,
   BookingPaymentProvider,
 } from './interfaces/booking-payment.interface';
 import { PayableBooking } from './payment-eligibility';
@@ -57,7 +58,7 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
   ): boolean {
     return (
       Types.ObjectId.isValid(bookingId) &&
-      (!userId || Types.ObjectId.isValid(userId))
+      (userId === undefined || Types.ObjectId.isValid(userId))
     );
   }
 
@@ -79,8 +80,8 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
     // require the booking to remain Pending Payment.
     const booking = await this.bookingModel
       .findOne({
-        _id: bookingId,
-        userId,
+        _id: new Types.ObjectId(bookingId),
+        userId: new Types.ObjectId(userId),
       })
       .exec();
 
@@ -96,9 +97,14 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
     bookingType: SupportedBookingType,
     bookingId: string,
     userId: string,
+    lockForPayment = false,
   ): Promise<PayableBooking | null> {
     if (bookingType === 'flight') {
-      return this.flightBookings.getPayableBooking(bookingId, userId);
+      return this.flightBookings.getPayableBooking(
+        bookingId,
+        userId,
+        lockForPayment,
+      );
     }
     this.assertHotelBooking(bookingType);
 
@@ -108,8 +114,8 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
 
     const booking = await this.bookingModel
       .findOne({
-        _id: bookingId,
-        userId,
+        _id: new Types.ObjectId(bookingId),
+        userId: new Types.ObjectId(userId),
       })
       .exec();
 
@@ -231,11 +237,13 @@ async expireBookingHold(
     bookingType: SupportedBookingType,
     bookingId: string,
     stripePaymentIntentId: string,
+    terms?: BookingPaymentTerms,
   ): Promise<BookingConfirmationOutcome> {
     if (bookingType === 'flight') {
       return this.flightBookings.confirmPaidBookingAtomically(
         bookingId,
         stripePaymentIntentId,
+        terms,
       );
     }
     this.assertHotelBooking(bookingType);

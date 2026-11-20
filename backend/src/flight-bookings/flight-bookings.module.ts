@@ -13,6 +13,9 @@ import {
   RefCitySchema,
 } from '../itineraries/schemas/reference-data.schema';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { BookingRefundsService } from '../payments/refunds/booking-refunds.service';
+import { RefundsModule } from '../payments/refunds/refunds.module';
+import { BookingType } from '../payments/schemas/payment.schema';
 import { FlightBookingPayments } from './flight-booking-payments';
 import { AirlineFlightBookingsService } from './airline-flight-bookings.service';
 import { AirlineFlightsController } from './airline-flights.controller';
@@ -21,6 +24,7 @@ import { FlightBookingsService } from './flight-bookings.service';
 import { FLIGHT_CATALOG_PORT } from './flight-catalog.port';
 import { FlightNotifier } from './flight-notifier';
 import { FlightsCatalogAdapter } from './flights-catalog.adapter';
+import { FLIGHT_REFUND_PORT } from './flight-bookings.constants';
 import { FlightChangeService } from './flight-change.service';
 import { MyFlightBookingsService } from './my-flight-bookings.service';
 import {
@@ -46,11 +50,13 @@ import {
  * - flights (schedule changes): FLIGHT_SCHEDULE_BOOKING_READER (exported).
  * - payments, dearer flight change (FLT-27): FlightChangeService (exported)
  *   getChangePayable, confirmChangePayment and releaseChange.
- * Still open: FLIGHT_REFUND_PORT (flight-bookings.constants.ts), the
- * payments module's refunds. Without it, refunds are recorded as 'Pending'.
+ * - payments (PAY-03): FLIGHT_REFUND_PORT is filled by RefundsModule's
+ *   BookingRefundsService, which refunds through Stripe.
  */
 @Module({
   imports: [
+    // PAY-03: refunds of cancellations and cheaper flight changes.
+    RefundsModule,
     // Shared JwtAuthGuard and RolesGuard (and the AuthService they use).
     AuthModule,
     NotificationsModule,
@@ -72,6 +78,12 @@ import {
     AirlineFlightBookingsService,
     FlightsCatalogAdapter,
     { provide: FLIGHT_CATALOG_PORT, useExisting: FlightsCatalogAdapter },
+    {
+      provide: FLIGHT_REFUND_PORT,
+      inject: [BookingRefundsService],
+      useFactory: (refunds: BookingRefundsService) =>
+        refunds.forBookingType(BookingType.FLIGHT),
+    },
     FlightBookingPayments,
     { provide: FLIGHT_BOOKINGS_PORT, useClass: ItineraryFlightBookingsReader },
     {

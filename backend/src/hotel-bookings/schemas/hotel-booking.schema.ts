@@ -72,7 +72,6 @@ export class HotelBooking {
   @Prop({ required: true, min: 0.01 })
   totalPrice!: number;
 
-
   // Currency snapshot for the price stored on this booking.
   // Existing reservations without a currency are not payable.
   @Prop({
@@ -94,8 +93,6 @@ export class HotelBooking {
   @Prop({ type: String, index: true })
   stripePaymentIntentId?: string;
 
-
-
   @Prop({
     // Explicit type required for Mongoose schema initialization in Jest.
     type: String,
@@ -104,9 +101,6 @@ export class HotelBooking {
     default: HotelBookingStatus.PENDING_PAYMENT,
   })
   status!: HotelBookingStatus;
-
-
-
 
   // HTL-18: 10-minute hold while Pending Payment
   @Prop({ type: Date, default: null })

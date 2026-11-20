@@ -6,7 +6,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { ClientSession, Model, Types } from 'mongoose';
+import { PLATFORM_CURRENCY } from '../itineraries/common/platform-currency';
 import { Hotel, HotelDocument } from './schemas/hotel.schema';
 import { Room, RoomDocument, RoomType } from './schemas/room.schema';
 import {
@@ -22,16 +23,64 @@ import {
   UpdateRoomAvailabilityDto,
 } from './dto/room-availability.dto';
 import { SearchHotelsQueryDto } from './dto/search-hotel.dto';
+import {
+  coversStay,
+  RoomAvailabilityService,
+} from './room-availability.service';
 
-type HotelBookingRecord = {
-  _id: Types.ObjectId;
-  bookingReference?: string;
-  status: string;
-  checkInDate: Date;
-  checkOutDate: Date;
-  holdExpiresAt?: Date;
-  rooms: { roomId: Types.ObjectId }[];
+/** Strict calendar date (no time part), as every date in this module. */
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A free room as offered for a stay, with the price for the whole stay. */
+type FreeRoom = {
+  roomId: Types.ObjectId;
+  roomNumber: string;
+  type: RoomType;
+  beds: number;
+  maxOccupancy: number;
+  pricePerNight: number;
 };
+
+/**
+ * HTL-11 / HTL-12: the cheapest room that can be part of a booking of
+ * `roomsRequested` free rooms for `guests` people: the room plus the
+ * largest other free rooms must hold everyone. For 1 room and 4 guests that
+ * is the cheapest room for at least 4; a 2-person room is left out.
+ * Returns null if no combination of free rooms holds the guests.
+ */
+export function cheapestQualifyingPrice(
+  freeRooms: { maxOccupancy: number; pricePerNight: number }[],
+  roomsRequested: number,
+  guests: number,
+): number | null {
+  if (freeRooms.length < roomsRequested) return null;
+  let cheapest: number | null = null;
+  freeRooms.forEach((room, index) => {
+    const others = freeRooms
+      .filter((_, i) => i !== index)
+      .map((other) => other.maxOccupancy)
+      .sort((a, b) => b - a)
+      .slice(0, roomsRequested - 1)
+      .reduce((sum, occupancy) => sum + occupancy, 0);
+    if (
+      room.maxOccupancy + others >= guests &&
+      (cheapest === null || room.pricePerNight < cheapest)
+    ) {
+      cheapest = room.pricePerNight;
+    }
+  });
+  return cheapest;
+}
+
+/**
+ * What the public sees of a hotel: everything except internal fields (the
+ * assigned moderator's account id).
+ */
+function publicHotel<T extends { moderatorId?: unknown }>(hotel: T) {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { moderatorId, ...rest } = hotel;
+  return rest;
+}
 
 type AvailableRoom = {
   roomId: Types.ObjectId;
@@ -42,6 +91,13 @@ type AvailableRoom = {
   pricePerNight: number;
   nights: number;
   totalStayPrice: number;
+  currency: typeof PLATFORM_CURRENCY;
+};
+
+export type HotelDetails = Omit<Hotel, 'moderatorId'> & {
+  _id: Types.ObjectId;
+  currency: typeof PLATFORM_CURRENCY;
+  availableRooms?: AvailableRoom[];
 };
 
 type RoomCalendarEntry = {
@@ -61,6 +117,7 @@ export class HotelsService {
     @InjectModel(Room.name) private readonly roomModel: Model<RoomDocument>,
     @InjectModel(RoomAvailability.name)
     private readonly availabilityModel: Model<RoomAvailabilityDocument>,
+    private readonly roomAvailability: RoomAvailabilityService,
   ) {}
 
   // ============================================================================
@@ -68,14 +125,22 @@ export class HotelsService {
   // ============================================================================
 
   /**
-   * Normalizes a date string (YYYY-MM-DD) to UTC Midnight (00:00:00.000Z)
-   * so date comparisons across time zones are 100% consistent.
+   * Parses a calendar date 'YYYY-MM-DD' to UTC midnight. Anything else
+   * (other formats, impossible dates like 2026-02-30, a missing value) is a
+   * 400, never a 500.
    */
-  private toUtcMidnight(dateStr: string): Date {
-    const d = new Date(dateStr);
-    return new Date(
-      Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()),
-    );
+  private parseDate(value: unknown, field: string): Date {
+    if (typeof value !== 'string' || !DATE_ONLY.test(value)) {
+      throw new BadRequestException(`${field} must be a date (YYYY-MM-DD).`);
+    }
+    const date = new Date(`${value}T00:00:00.000Z`);
+    if (
+      Number.isNaN(date.getTime()) ||
+      date.toISOString().slice(0, 10) !== value
+    ) {
+      throw new BadRequestException(`${field} is not a valid date.`);
+    }
+    return date;
   }
 
   /**
@@ -86,8 +151,8 @@ export class HotelsService {
     checkOutStr: string,
     disallowPast = true,
   ) {
-    const checkIn = this.toUtcMidnight(checkInStr);
-    const checkOut = this.toUtcMidnight(checkOutStr);
+    const checkIn = this.parseDate(checkInStr, 'checkIn');
+    const checkOut = this.parseDate(checkOutStr, 'checkOut');
 
     if (checkOut <= checkIn) {
       throw new BadRequestException(
@@ -182,36 +247,22 @@ export class HotelsService {
     }
   }
 
-  /**
-   * Checks if a room has any active reservation overlapping [startDate, endDate].
-   * Queries Alaa's 'hotelbookings' collection directly via Mongoose connection
-   * so your code works even before Alaa finishes her module!
-   */
-  private async findOverlappingReservations(
-    roomId: Types.ObjectId,
-    startDate: Date,
-    endDate: Date,
-    includePendingHolds = true,
-  ) {
-    const now = new Date();
-    const statusFilter: any[] = [{ status: 'Confirmed' }];
-    if (includePendingHolds) {
-      statusFilter.push({
-        status: 'Pending Payment',
-        holdExpiresAt: { $gt: now },
-      });
-    }
-
-    const bookingsCollection =
-      this.hotelModel.db.collection<HotelBookingRecord>('hotelbookings');
-    return bookingsCollection
-      .find({
-        'rooms.roomId': roomId,
-        checkInDate: { $lt: endDate },
-        checkOutDate: { $gt: startDate },
-        $or: statusFilter,
+  /** A room of the hotel, or 404 (malformed ids are 400). */
+  private async getRoomOfHotel(
+    hotelId: string,
+    roomId: string,
+    session?: ClientSession,
+  ): Promise<RoomDocument> {
+    const room = await this.roomModel
+      .findOne({
+        _id: this.toObjectId(roomId, 'room'),
+        hotelId: new Types.ObjectId(hotelId),
       })
-      .toArray();
+      .session(session ?? null);
+    if (!room) {
+      throw new NotFoundException('Room not found in this hotel.');
+    }
+    return room;
   }
 
   // ============================================================================
@@ -264,28 +315,34 @@ export class HotelsService {
   }
 
   /**
-   * GET /api/hotels/:id (HTL-02 - Public hotel details + optional available rooms when dates provided)
+   * GET /api/hotels/:id (HTL-02 - Public hotel details + optional available
+   * rooms when dates are provided). A deactivated hotel is hidden (ACC-15).
    */
-  async getHotelDetails(hotelId: string, checkIn?: string, checkOut?: string) {
-    if (!Types.ObjectId.isValid(hotelId)) {
-      throw new BadRequestException('Invalid hotel ID.');
+  async getHotelDetails(
+    hotelId: string,
+    checkIn?: string,
+    checkOut?: string,
+  ): Promise<HotelDetails> {
+    if ((checkIn === undefined) !== (checkOut === undefined)) {
+      throw new BadRequestException(
+        'Provide both checkIn and checkOut, or neither.',
+      );
     }
-    const hotel = await this.hotelModel.findById(hotelId).lean();
-    if (!hotel) {
+    const hotel = await this.hotelModel
+      .findById(this.toObjectId(hotelId, 'hotel'))
+      .lean();
+    if (!hotel || !hotel.isActive) {
       throw new NotFoundException('Hotel not found.');
     }
 
-    let availableRooms: AvailableRoom[] | undefined = undefined;
-    if (checkIn && checkOut) {
-      availableRooms = await this.getAvailableRoomsForHotel(
-        hotelId,
-        checkIn,
-        checkOut,
-      );
-    }
+    const availableRooms =
+      checkIn !== undefined && checkOut !== undefined
+        ? await this.getAvailableRoomsForHotel(hotelId, checkIn, checkOut)
+        : undefined;
 
     return {
-      ...hotel,
+      ...publicHotel(hotel),
+      currency: PLATFORM_CURRENCY,
       ...(availableRooms !== undefined ? { availableRooms } : {}),
     };
   }
@@ -303,27 +360,36 @@ export class HotelsService {
     moderatorId: string,
   ): Promise<RoomDocument> {
     await this.getHotelAndVerifyModerator(hotelId, moderatorId);
+    const roomNumber = dto.roomNumber.trim();
+    const duplicate = () =>
+      new ConflictException(
+        `Room "${roomNumber}" already exists in this hotel (HTL-03).`,
+      );
 
     const existing = await this.roomModel.findOne({
       hotelId: new Types.ObjectId(hotelId),
-      roomNumber: dto.roomNumber.trim(),
+      roomNumber,
     });
-    if (existing) {
-      throw new ConflictException(
-        `Room "${dto.roomNumber}" already exists in this hotel (HTL-03).`,
-      );
-    }
+    if (existing) throw duplicate();
 
-    const room = new this.roomModel({
-      ...dto,
-      roomNumber: dto.roomNumber.trim(),
-      hotelId: new Types.ObjectId(hotelId),
-    });
-    return room.save();
+    try {
+      const room = new this.roomModel({
+        ...dto,
+        roomNumber,
+        hotelId: new Types.ObjectId(hotelId),
+      });
+      return await room.save();
+    } catch (error) {
+      // The unique index decides between two requests at the same moment.
+      if ((error as { code?: number }).code === 11000) throw duplicate();
+      throw error;
+    }
   }
 
   /**
-   * PATCH /api/hotels/:id/rooms/:roomId (HTL-05 & HTL-06 - Edit room or deactivate)
+   * PATCH /api/hotels/:id/rooms/:roomId (HTL-05 & HTL-06 - Edit room or
+   * deactivate). Runs under the room's lock, so a hold cannot slip in
+   * between the reservation check and the deactivation.
    */
   async updateRoom(
     hotelId: string,
@@ -332,34 +398,30 @@ export class HotelsService {
     moderatorId: string,
   ): Promise<RoomDocument> {
     await this.getHotelAndVerifyModerator(hotelId, moderatorId);
+    const { _id } = await this.getRoomOfHotel(hotelId, roomId);
 
-    const room = await this.roomModel.findOne({
-      _id: this.toObjectId(roomId, 'room'),
-      hotelId: new Types.ObjectId(hotelId),
-    });
-    if (!room) {
-      throw new NotFoundException('Room not found in this hotel.');
-    }
+    return this.roomAvailability.withRoomLocks([_id], async (session) => {
+      const room = await this.getRoomOfHotel(hotelId, roomId, session);
 
-    // HTL-06: Deactivation is rejected if it overlaps any Confirmed or Pending Payment reservation
-    if (dto.isActive === false && room.isActive === true) {
-      const today = new Date();
-      const farFuture = new Date('2099-12-31T00:00:00.000Z');
-      const activeBookings = await this.findOverlappingReservations(
-        room._id,
-        today,
-        farFuture,
-        true,
-      );
-      if (activeBookings.length > 0) {
-        throw new ConflictException(
-          'Cannot deactivate room while it has active Confirmed or Pending Payment reservations (HTL-06).',
+      // HTL-06: Deactivation is rejected if it overlaps any Confirmed or
+      // Pending Payment reservation (from today on).
+      if (dto.isActive === false && room.isActive === true) {
+        const active = await this.roomAvailability.overlappingReservations(
+          [room._id],
+          this.today(),
+          new Date('2099-12-31T00:00:00.000Z'),
+          { session },
         );
+        if (active.length > 0) {
+          throw new ConflictException(
+            'Cannot deactivate room while it has active Confirmed or Pending Payment reservations (HTL-06).',
+          );
+        }
       }
-    }
 
-    Object.assign(room, dto);
-    return room.save();
+      Object.assign(room, dto);
+      return room.save({ session });
+    });
   }
 
   /**
@@ -367,29 +429,29 @@ export class HotelsService {
    */
   async deleteRoom(hotelId: string, roomId: string, moderatorId: string) {
     await this.getHotelAndVerifyModerator(hotelId, moderatorId);
+    const { _id } = await this.getRoomOfHotel(hotelId, roomId);
 
-    const room = await this.roomModel.findOne({
-      _id: this.toObjectId(roomId, 'room'),
-      hotelId: new Types.ObjectId(hotelId),
-    });
-    if (!room) {
-      throw new NotFoundException('Room not found in this hotel.');
-    }
+    await this.roomAvailability.withRoomLocks([_id], async (session) => {
+      const room = await this.getRoomOfHotel(hotelId, roomId, session);
 
-    // Check both the flag and the hotelbookings collection for any historical reservation
-    const bookingsCollection = this.hotelModel.db.collection('hotelbookings');
-    const anyReservation = await bookingsCollection.findOne({
-      'rooms.roomId': room._id,
-    });
+      // Check both the flag and the hotelbookings collection for any
+      // historical reservation.
+      const anyReservation = await this.hotelModel.db
+        .collection('hotelbookings')
+        .findOne({ 'rooms.roomId': room._id }, { session });
 
-    if (room.hasBeenReserved || anyReservation) {
-      throw new ConflictException(
-        'Deletion is only allowed for rooms that have never been reserved. Deactivate the room instead (HTL-06).',
+      if (room.hasBeenReserved || anyReservation) {
+        throw new ConflictException(
+          'Deletion is only allowed for rooms that have never been reserved. Deactivate the room instead (HTL-06).',
+        );
+      }
+
+      await this.availabilityModel.deleteMany(
+        { roomId: room._id },
+        { session },
       );
-    }
-
-    await this.availabilityModel.deleteMany({ roomId: room._id });
-    await room.deleteOne();
+      await room.deleteOne({ session });
+    });
     return { message: 'Room deleted successfully.' };
   }
 
@@ -398,7 +460,8 @@ export class HotelsService {
   // ============================================================================
 
   /**
-   * POST /api/hotels/:id/rooms/:roomId/availability (HTL-04 - Define non-overlapping bookable ranges)
+   * POST /api/hotels/:id/rooms/:roomId/availability (HTL-04 - Define
+   * non-overlapping bookable ranges). Adjacent ranges are allowed.
    */
   async addRoomAvailability(
     hotelId: string,
@@ -407,46 +470,52 @@ export class HotelsService {
     moderatorId: string,
   ): Promise<RoomAvailabilityDocument> {
     await this.getHotelAndVerifyModerator(hotelId, moderatorId);
-
-    const room = await this.roomModel.findOne({
-      _id: this.toObjectId(roomId, 'room'),
-      hotelId: new Types.ObjectId(hotelId),
-    });
-    if (!room) {
-      throw new NotFoundException('Room not found in this hotel.');
-    }
-
+    const { _id } = await this.getRoomOfHotel(hotelId, roomId);
     const { checkIn: startDate, checkOut: endDate } = this.validateDateRange(
       dto.startDate,
       dto.endDate,
       false,
     );
 
-    // HTL-04: Must not overlap an existing BOOKABLE range for this room
-    const overlapping = await this.availabilityModel.findOne({
-      roomId: room._id,
-      type: AvailabilityRangeType.BOOKABLE,
-      startDate: { $lt: endDate },
-      endDate: { $gt: startDate },
-    });
+    // Under the room's lock: two overlapping ranges added at the same moment
+    // cannot both pass the overlap check.
+    return this.roomAvailability.withRoomLocks([_id], async (session) => {
+      const overlapping = await this.availabilityModel
+        .findOne({
+          roomId: _id,
+          type: AvailabilityRangeType.BOOKABLE,
+          startDate: { $lt: endDate },
+          endDate: { $gt: startDate },
+        })
+        .session(session);
 
-    if (overlapping) {
-      throw new ConflictException(
-        'Bookable date range overlaps with an existing availability range for this room (HTL-04).',
+      if (overlapping) {
+        throw new ConflictException(
+          'Bookable date range overlaps with an existing availability range for this room (HTL-04).',
+        );
+      }
+
+      const [created] = await this.availabilityModel.create(
+        [
+          {
+            hotelId: new Types.ObjectId(hotelId),
+            roomId: _id,
+            type: AvailabilityRangeType.BOOKABLE,
+            startDate,
+            endDate,
+          },
+        ],
+        { session },
       );
-    }
-
-    return this.availabilityModel.create({
-      hotelId: new Types.ObjectId(hotelId),
-      roomId: room._id,
-      type: AvailabilityRangeType.BOOKABLE,
-      startDate,
-      endDate,
+      return created;
     });
   }
 
   /**
-   * PATCH /api/hotels/:id/rooms/:roomId/availability (HTL-05 & HTL-06 - Block dates or update availability)
+   * PATCH /api/hotels/:id/rooms/:roomId/availability (HTL-05 & HTL-06 -
+   * Block dates or update availability). Runs under the room's lock and in
+   * ONE transaction: a hold cannot slip in between the reservation check and
+   * the change, and a failed replacement keeps the old ranges.
    */
   async updateRoomAvailability(
     hotelId: string,
@@ -455,94 +524,112 @@ export class HotelsService {
     moderatorId: string,
   ) {
     await this.getHotelAndVerifyModerator(hotelId, moderatorId);
-
-    const room = await this.roomModel.findOne({
-      _id: this.toObjectId(roomId, 'room'),
-      hotelId: new Types.ObjectId(hotelId),
-    });
-    if (!room) {
-      throw new NotFoundException('Room not found in this hotel.');
-    }
-
+    const { _id } = await this.getRoomOfHotel(hotelId, roomId);
     const { checkIn: startDate, checkOut: endDate } = this.validateDateRange(
       dto.startDate,
       dto.endDate,
       false,
     );
 
-    if (dto.type === AvailabilityRangeType.BLOCKED) {
-      // HTL-06: Blocking is rejected if it overlaps any Confirmed or Pending Payment reservation
-      const conflicts = await this.findOverlappingReservations(
-        room._id,
-        startDate,
-        endDate,
-        true,
-      );
-      if (conflicts.length > 0) {
-        throw new ConflictException(
-          'Cannot block date range because it overlaps a Confirmed or Pending Payment reservation (HTL-06).',
+    return this.roomAvailability.withRoomLocks([_id], async (session) => {
+      if (dto.type === AvailabilityRangeType.BLOCKED) {
+        // HTL-06: Blocking is rejected if it overlaps any Confirmed or
+        // Pending Payment reservation.
+        const conflicts = await this.roomAvailability.overlappingReservations(
+          [_id],
+          startDate,
+          endDate,
+          { session },
+        );
+        if (conflicts.length > 0) {
+          throw new ConflictException(
+            'Cannot block date range because it overlaps a Confirmed or Pending Payment reservation (HTL-06).',
+          );
+        }
+
+        const [blocked] = await this.availabilityModel.create(
+          [
+            {
+              hotelId: new Types.ObjectId(hotelId),
+              roomId: _id,
+              type: AvailabilityRangeType.BLOCKED,
+              startDate,
+              endDate,
+              reason: dto.reason,
+            },
+          ],
+          { session },
+        );
+        return blocked;
+      }
+
+      // HTL-05: the new range replaces only the BOOKABLE ranges it
+      // overlaps; the room's other ranges (HTL-04 allows several) are kept.
+      const replacedRanges = await this.availabilityModel
+        .find({
+          roomId: _id,
+          type: AvailabilityRangeType.BOOKABLE,
+          startDate: { $lt: endDate },
+          endDate: { $gt: startDate },
+        })
+        .session(session)
+        .lean();
+
+      // HTL-05: availability cannot be removed for dates with Confirmed
+      // reservations: every night of a Confirmed reservation inside a
+      // replaced range must still be bookable afterwards.
+      const remaining = await this.availabilityModel
+        .find({
+          roomId: _id,
+          type: AvailabilityRangeType.BOOKABLE,
+          _id: { $nin: replacedRanges.map((range) => range._id) },
+        })
+        .session(session)
+        .lean();
+      const after = [...remaining, { startDate, endDate }];
+      for (const range of replacedRanges) {
+        const confirmed = await this.roomAvailability.overlappingReservations(
+          [_id],
+          range.startDate,
+          range.endDate,
+          { holds: false, session },
+        );
+        for (const booking of confirmed) {
+          if (!coversStay(after, booking.checkInDate, booking.checkOutDate)) {
+            throw new ConflictException(
+              'Cannot update availability because existing Confirmed reservations fall outside the new bookable window (HTL-05).',
+            );
+          }
+        }
+      }
+
+      if (replacedRanges.length > 0) {
+        await this.availabilityModel.deleteMany(
+          { _id: { $in: replacedRanges.map((range) => range._id) } },
+          { session },
         );
       }
 
-      return this.availabilityModel.create({
-        hotelId: new Types.ObjectId(hotelId),
-        roomId: room._id,
-        type: AvailabilityRangeType.BLOCKED,
-        startDate,
-        endDate,
-        reason: dto.reason,
-      });
-    }
-
-    // HTL-05: the new range replaces only the BOOKABLE ranges it overlaps;
-    // the room's other ranges (HTL-04 allows several) are kept as they are.
-    const replacedRanges = await this.availabilityModel
-      .find({
-        roomId: room._id,
-        type: AvailabilityRangeType.BOOKABLE,
-        startDate: { $lt: endDate },
-        endDate: { $gt: startDate },
-      })
-      .lean();
-
-    // HTL-05: availability cannot be removed for dates with Confirmed
-    // reservations, so every Confirmed booking inside a replaced range must
-    // still fall entirely within the new range.
-    for (const range of replacedRanges) {
-      const confirmedBookings = await this.findOverlappingReservations(
-        room._id,
-        range.startDate,
-        range.endDate,
-        false, // only Confirmed
+      const [created] = await this.availabilityModel.create(
+        [
+          {
+            hotelId: new Types.ObjectId(hotelId),
+            roomId: _id,
+            type: AvailabilityRangeType.BOOKABLE,
+            startDate,
+            endDate,
+          },
+        ],
+        { session },
       );
-      for (const booking of confirmedBookings) {
-        const bStart = new Date(booking.checkInDate);
-        const bEnd = new Date(booking.checkOutDate);
-        if (bStart < startDate || bEnd > endDate) {
-          throw new ConflictException(
-            'Cannot update availability because existing Confirmed reservations fall outside the new bookable window (HTL-05).',
-          );
-        }
-      }
-    }
-
-    if (replacedRanges.length > 0) {
-      await this.availabilityModel.deleteMany({
-        _id: { $in: replacedRanges.map((range) => range._id) },
-      });
-    }
-
-    return this.availabilityModel.create({
-      hotelId: new Types.ObjectId(hotelId),
-      roomId: room._id,
-      type: AvailabilityRangeType.BOOKABLE,
-      startDate,
-      endDate,
+      return created;
     });
   }
 
   /**
-   * GET /api/hotels/:id/availability (HTL-08 - View each room's status as Available, Booked with ref, or Blocked)
+   * GET /api/hotels/:id/availability (HTL-08 - View each room's status as
+   * Available, Booked with ref, or Blocked). Past dates included: a room
+   * occupied by a Completed stay shows as Booked with its reference.
    */
   async getHotelAvailabilityCalendar(
     hotelId: string,
@@ -559,63 +646,62 @@ export class HotelsService {
 
     const rooms = await this.roomModel
       .find({ hotelId: new Types.ObjectId(hotelId) })
+      .sort({ roomNumber: 1 })
       .lean();
+    const roomIds = rooms.map((room) => room._id);
 
-    const results: RoomCalendarEntry[] = [];
-    for (const room of rooms) {
-      const overlappingBookings = await this.findOverlappingReservations(
-        room._id,
+    const [reservations, ranges] = await Promise.all([
+      this.roomAvailability.overlappingReservations(
+        roomIds,
         startDate,
         endDate,
-        true,
-      );
-
-      const blockedRanges = await this.availabilityModel
+        { completed: true },
+      ),
+      this.availabilityModel
         .find({
-          roomId: room._id,
-          type: AvailabilityRangeType.BLOCKED,
+          roomId: { $in: roomIds },
           startDate: { $lt: endDate },
           endDate: { $gt: startDate },
         })
-        .lean();
+        .lean(),
+    ]);
 
-      const bookableWindow = await this.availabilityModel
-        .findOne({
-          roomId: room._id,
-          type: AvailabilityRangeType.BOOKABLE,
-          startDate: { $lte: startDate },
-          endDate: { $gte: endDate },
-        })
-        .lean();
+    return rooms.map((room): RoomCalendarEntry => {
+      const id = room._id.toString();
+      const bookings = reservations.filter((booking) =>
+        booking.rooms.some((r) => r.roomId.toString() === id),
+      );
+      const own = ranges.filter((range) => range.roomId.toString() === id);
+      const blockedRanges = own.filter(
+        (range) => range.type === AvailabilityRangeType.BLOCKED,
+      );
+      const bookable = own.filter(
+        (range) => range.type === AvailabilityRangeType.BOOKABLE,
+      );
 
-      let status: 'Available' | 'Booked' | 'Blocked' = 'Available';
-      let reservationReferences: string[] = [];
-
-      if (overlappingBookings.length > 0) {
+      let status: RoomCalendarEntry['status'] = 'Available';
+      if (bookings.length > 0) {
         status = 'Booked';
-        reservationReferences = overlappingBookings.map(
-          (b) => b.bookingReference || b._id.toString(),
-        );
       } else if (
         blockedRanges.length > 0 ||
-        !bookableWindow ||
+        !coversStay(bookable, startDate, endDate) ||
         !room.isActive
       ) {
         status = 'Blocked';
       }
 
-      results.push({
+      return {
         roomId: room._id,
         roomNumber: room.roomNumber,
         type: room.type,
         isActive: room.isActive,
         status,
-        reservationReferences,
+        reservationReferences: bookings.map(
+          (b) => b.bookingReference || b._id.toString(),
+        ),
         blockedRanges,
-      });
-    }
-
-    return results;
+      };
+    });
   }
 
   // ============================================================================
@@ -670,13 +756,14 @@ export class HotelsService {
 
   /**
    * GET /api/hotels/:id/rooms/available (HTL-15)
-   * Returns all active rooms in the hotel that are completely free for [checkIn, checkOut].
+   * All active rooms of an active hotel that are free for the whole stay,
+   * cheapest first, with the total stay price.
    */
   async getAvailableRoomsForHotel(
     hotelId: string,
     checkInStr: string,
     checkOutStr: string,
-  ) {
+  ): Promise<AvailableRoom[]> {
     const { checkIn, checkOut, nights } = this.validateDateRange(
       checkInStr,
       checkOutStr,
@@ -690,54 +777,13 @@ export class HotelsService {
       throw new NotFoundException('Active hotel not found.');
     }
 
-    const activeRooms = await this.roomModel
-      .find({ hotelId: new Types.ObjectId(hotelId), isActive: true })
-      .sort({ pricePerNight: 1 })
-      .lean();
-
-    const freeRooms: AvailableRoom[] = [];
-
-    for (const room of activeRooms) {
-      // 1. Must have a BOOKABLE window covering the entire stay [checkIn, checkOut]
-      const isBookable = await this.availabilityModel.exists({
-        roomId: room._id,
-        type: AvailabilityRangeType.BOOKABLE,
-        startDate: { $lte: checkIn },
-        endDate: { $gte: checkOut },
-      });
-      if (!isBookable) continue;
-
-      // 2. Must NOT have any BLOCKED range overlapping [checkIn, checkOut]
-      const isBlocked = await this.availabilityModel.exists({
-        roomId: room._id,
-        type: AvailabilityRangeType.BLOCKED,
-        startDate: { $lt: checkOut },
-        endDate: { $gt: checkIn },
-      });
-      if (isBlocked) continue;
-
-      // 3. Must NOT have any Confirmed or unexpired Pending Payment reservation overlapping [checkIn, checkOut]
-      const conflicts = await this.findOverlappingReservations(
-        room._id,
-        checkIn,
-        checkOut,
-        true,
-      );
-      if (conflicts.length > 0) continue;
-
-      freeRooms.push({
-        roomId: room._id,
-        roomNumber: room.roomNumber,
-        type: room.type,
-        beds: room.beds,
-        maxOccupancy: room.maxOccupancy,
-        pricePerNight: room.pricePerNight,
-        nights,
-        totalStayPrice: Number((room.pricePerNight * nights).toFixed(2)),
-      });
-    }
-
-    return freeRooms;
+    const free = await this.freeRoomsByHotel([hotel._id], checkIn, checkOut);
+    return (free.get(hotel._id.toString()) ?? []).map((room) => ({
+      ...room,
+      nights,
+      totalStayPrice: Number((room.pricePerNight * nights).toFixed(2)),
+      currency: PLATFORM_CURRENCY,
+    }));
   }
 
   /**
@@ -745,11 +791,25 @@ export class HotelsService {
    * Reused by Yassin's Itinerary Hotel Search (ITN-09 / ITN-25)!
    */
   async searchHotels(query: SearchHotelsQueryDto) {
-    const { nights } = this.validateDateRange(
+    const { checkIn, checkOut, nights } = this.validateDateRange(
       query.checkIn,
       query.checkOut,
       true,
     );
+    if (!query.cityId && !query.countryCode) {
+      throw new BadRequestException(
+        'Search by city (cityId) or by country (countryCode) (HTL-11).',
+      );
+    }
+    if (
+      query.minPrice !== undefined &&
+      query.maxPrice !== undefined &&
+      query.minPrice > query.maxPrice
+    ) {
+      throw new BadRequestException(
+        'minPrice cannot be greater than maxPrice.',
+      );
+    }
     const roomsRequested = query.rooms ?? 1;
     const guestsRequested = query.guests;
 
@@ -768,37 +828,36 @@ export class HotelsService {
     }
 
     const candidateHotels = await this.hotelModel.find(hotelFilter).lean();
+    // All free rooms of all candidate hotels in a few queries (not per room).
+    const freeByHotel = await this.freeRoomsByHotel(
+      candidateHotels.map((hotel) => hotel._id),
+      checkIn,
+      checkOut,
+    );
+
     const matchingHotels: Array<
-      Hotel & {
+      ReturnType<typeof publicHotel<Hotel>> & {
+        _id: Types.ObjectId;
+        averageRating: number | null;
         cheapestRoomPricePerNight: number;
+        currency: typeof PLATFORM_CURRENCY;
         availableRoomCount: number;
         nights: number;
       }
     > = [];
 
     for (const hotel of candidateHotels) {
-      const freeRooms = await this.getAvailableRoomsForHotel(
-        hotel._id.toString(),
-        query.checkIn,
-        query.checkOut,
+      const freeRooms = freeByHotel.get(hotel._id.toString()) ?? [];
+
+      // HTL-11: at least `roomsRequested` free rooms whose combined maximum
+      // occupancy covers the guests. HTL-12: the price is that of the
+      // cheapest room that can be part of such a booking.
+      const cheapestRoomPricePerNight = cheapestQualifyingPrice(
+        freeRooms,
+        roomsRequested,
+        guestsRequested,
       );
-
-      // HTL-11: Must have at least `roomsRequested` free rooms
-      if (freeRooms.length < roomsRequested) continue;
-
-      // HTL-11: `roomsRequested` of the free rooms must together hold
-      // `guestsRequested`. Only that many rooms will be booked, so take the
-      // largest ones; summing every free room would let e.g. two 2-person
-      // rooms match a search for 1 room and 4 guests.
-      const bestOccupancy = freeRooms
-        .map((r) => r.maxOccupancy)
-        .sort((a, b) => b - a)
-        .slice(0, roomsRequested)
-        .reduce((sum, occupancy) => sum + occupancy, 0);
-      if (bestOccupancy < guestsRequested) continue;
-
-      // HTL-12: Price of the cheapest qualifying room per night
-      const cheapestRoomPricePerNight = freeRooms[0].pricePerNight; // freeRooms is already sorted ascending by pricePerNight
+      if (cheapestRoomPricePerNight === null) continue;
 
       if (
         query.minPrice !== undefined &&
@@ -814,8 +873,10 @@ export class HotelsService {
       }
 
       matchingHotels.push({
-        ...hotel,
+        ...publicHotel(hotel),
+        averageRating: hotel.averageRating,
         cheapestRoomPricePerNight,
+        currency: PLATFORM_CURRENCY,
         availableRoomCount: freeRooms.length,
         nights,
       });
@@ -851,5 +912,50 @@ export class HotelsService {
         totalPages,
       },
     };
+  }
+
+  /**
+   * The active rooms of the given hotels that are free for the stay, per
+   * hotel, cheapest first (one shared availability check, HTL-11/15/18).
+   */
+  private async freeRoomsByHotel(
+    hotelIds: Types.ObjectId[],
+    checkIn: Date,
+    checkOut: Date,
+  ): Promise<Map<string, FreeRoom[]>> {
+    const rooms = await this.roomModel
+      .find({ hotelId: { $in: hotelIds }, isActive: true })
+      .sort({ pricePerNight: 1, roomNumber: 1 })
+      .lean();
+    const free = await this.roomAvailability.freeRoomIds(
+      rooms.map((room) => room._id),
+      checkIn,
+      checkOut,
+    );
+
+    const byHotel = new Map<string, FreeRoom[]>();
+    for (const room of rooms) {
+      if (!free.has(room._id.toString())) continue;
+      const key = room.hotelId.toString();
+      byHotel.set(key, [
+        ...(byHotel.get(key) ?? []),
+        {
+          roomId: room._id,
+          roomNumber: room.roomNumber,
+          type: room.type,
+          beds: room.beds,
+          maxOccupancy: room.maxOccupancy,
+          pricePerNight: room.pricePerNight,
+        },
+      ]);
+    }
+    return byHotel;
+  }
+
+  private today(): Date {
+    const now = new Date();
+    return new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+    );
   }
 }

@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';
 import { UnauthorizedException } from '@nestjs/common';
 
+import { AccountActivityService } from '../account-activity/account-activity.service';
 import { UsersService } from './users.service';
 import { User, UserStatus } from './schemas/user.schema';
 
@@ -29,6 +30,7 @@ describe('UsersService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         UsersService,
+        { provide: AccountActivityService, useValue: { record: jest.fn() } },
         {
           provide: getModelToken(User.name),
           useValue: mockUserModel,

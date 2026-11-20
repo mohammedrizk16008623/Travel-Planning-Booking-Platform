@@ -9,6 +9,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { randomUUID } from 'node:crypto';
 import { Model, Types } from 'mongoose';
 import type Stripe from 'stripe';
+import { PLATFORM_CURRENCY } from '../itineraries/common/platform-currency';
 import { BOOKING_PAYMENT_PROVIDER } from './interfaces/booking-payment.interface';
 import type { BookingPaymentProvider } from './interfaces/booking-payment.interface';
 import {
@@ -35,6 +36,15 @@ import {
 
 const MAX_RECOVERY_AGE_MS = 60 * 60 * 1000;
 const RECOVERY_LEASE_MS = 60_000;
+
+function isDuplicateKeyError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === 11000
+  );
+}
 
 export type WebhookClaimResult =
   | { outcome: 'claimed'; processingToken: string }
@@ -167,6 +177,7 @@ export class PaymentsService {
     if (!intent.client_secret) {
       throw new ConflictException('Stripe PaymentIntent has no client secret');
     }
+    assertPaymentEligible(booking, userId);
 
     return {
       paymentId: payment.id,
@@ -381,6 +392,7 @@ export class PaymentsService {
     if (!completed) {
       throw new ConflictException('Payment recovery ownership expired');
     }
+    assertPaymentEligible(booking, booking.userId);
 
     return this.paymentResponse(claim.payment.id, intent);
   }
@@ -394,6 +406,7 @@ export class PaymentsService {
       bookingType,
       bookingId,
       authenticatedUserId,
+      true,
     );
 
     assertPaymentEligible(booking, authenticatedUserId);
@@ -408,12 +421,17 @@ export class PaymentsService {
             PaymentStatus.PROCESSING,
             PaymentStatus.RECONCILIATION_REQUIRED,
             PaymentStatus.RECONCILING,
+            PaymentStatus.FAILED,
+            PaymentStatus.SUCCEEDED,
           ],
         },
       })
       .exec();
 
     if (existing) {
+      if (existing.status === PaymentStatus.FAILED) {
+        return this.retryPayment(existing.id, authenticatedUserId);
+      }
       if (
         existing.status === PaymentStatus.RECONCILIATION_REQUIRED ||
         existing.status === PaymentStatus.RECONCILING
@@ -426,13 +444,30 @@ export class PaymentsService {
       );
     }
 
-    const payment = await this.paymentModel.create({
-      bookingType,
-      bookingId,
-      amountMinor: booking.amountMinor,
-      currency: booking.currency,
-      status: PaymentStatus.PENDING,
-    });
+    if (booking.currency !== PLATFORM_CURRENCY) {
+      throw new ConflictException(
+        `New booking payments must use ${PLATFORM_CURRENCY}`,
+      );
+    }
+
+    let payment: PaymentDocument;
+    try {
+      payment = await this.paymentModel.create({
+        bookingType,
+        bookingId,
+        amountMinor: booking.amountMinor,
+        currency: booking.currency,
+        holdExpiresAt: booking.holdExpiresAt,
+        status: PaymentStatus.PENDING,
+      });
+    } catch (error) {
+      if (isDuplicateKeyError(error)) {
+        throw new ConflictException(
+          'An active payment already exists for this booking',
+        );
+      }
+      throw error;
+    }
 
     let intent: Stripe.PaymentIntent;
 
@@ -460,6 +495,7 @@ export class PaymentsService {
     payment.stripePaymentIntentId = intent.id;
     payment.status = PaymentStatus.PROCESSING;
     await payment.save();
+    assertPaymentEligible(booking, authenticatedUserId);
 
     return this.paymentResponse(payment.id, intent);
   }
@@ -757,13 +793,7 @@ if (decision === 'attempt_cancellation') {
         return { outcome: 'claimed', processingToken };
       }
     } catch (error: unknown) {
-      const isDuplicateKey =
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        error.code === 11000;
-
-      if (!isDuplicateKey) {
+      if (!isDuplicateKeyError(error)) {
         throw error;
       }
     }
@@ -1026,6 +1056,14 @@ if (decision === 'attempt_cancellation') {
         'Stripe webhook event type does not match PaymentIntent status',
       );
     }
+    if (
+      intent.status === 'succeeded' &&
+      intent.amount_received !== payment.amountMinor
+    ) {
+      throw new ConflictException(
+        'Stripe received a different amount than the booking total',
+      );
+    }
 
     const claim = await this.claimWebhookEvent(event.id, event.type, intent.id);
 
@@ -1147,6 +1185,10 @@ if (decision === 'attempt_cancellation') {
               currentPayment.bookingType,
               currentPayment.bookingId,
               intent.id,
+              {
+                amountMinor: currentPayment.amountMinor,
+                currency: currentPayment.currency,
+              },
             );
 
           if (confirmationOutcome === 'expired') {

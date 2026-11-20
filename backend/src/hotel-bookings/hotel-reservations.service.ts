@@ -18,15 +18,13 @@ import {
   HotelBookingStatus,
   PAGE_SIZE,
 } from './hotel-bookings.constants';
-import type {
-  NotificationsPort,
-  RefundPort,
-} from './hotel-bookings.constants';
+import type { NotificationsPort, RefundPort } from './hotel-bookings.constants';
 import { HotelBookingsService } from './hotel-bookings.service';
 import {
   HotelBooking,
   HotelBookingDocument,
 } from './schemas/hotel-booking.schema';
+import { Review } from './schemas/review.schema';
 
 /** Hotel fields we join onto a reservation. */
 type PopulatedHotel = {
@@ -67,6 +65,7 @@ export class HotelReservationsService {
     @InjectModel(HotelBooking.name)
     private readonly bookingModel: Model<HotelBookingDocument>,
     @InjectModel(Hotel.name) private readonly hotelModel: Model<HotelDocument>,
+    @InjectModel(Review.name) private readonly reviewModel: Model<Review>,
     private readonly bookings: HotelBookingsService,
     @Optional()
     @Inject(HOTEL_REFUND_PORT)
@@ -118,10 +117,32 @@ export class HotelReservationsService {
     };
   }
 
-  /** GET /api/hotel-bookings/:id */
+  /**
+   * GET /api/hotel-bookings/:id. Includes my review of this stay, if any,
+   * also when an admin hid it (GEN-10: hidden content stays visible to its
+   * author), so the author can see, edit or delete it.
+   */
   async getMine(userId: string, bookingId: string) {
     await this.syncLifecycle();
-    return this.toDetail(await this.loadPopulated(userId, bookingId));
+    const booking = await this.loadPopulated(userId, bookingId);
+    const review = await this.reviewModel
+      .findOne({ bookingId: booking._id })
+      .lean();
+    return {
+      ...this.toDetail(booking),
+      review: review
+        ? {
+            id: review._id.toString(),
+            rating: review.rating,
+            comment: review.comment ?? null,
+            isHidden: review.isHidden,
+            moderatorReply: review.moderatorReply ?? null,
+            moderatorRepliedAt: review.moderatorRepliedAt ?? null,
+            createdAt: review.createdAt,
+            updatedAt: review.updatedAt,
+          }
+        : null,
+    };
   }
 
   // ==========================================================================
@@ -255,8 +276,10 @@ export class HotelReservationsService {
       (booking.checkInDate.getTime() - startOfTodayUTC().getTime()) / DAY_MS,
     );
 
-    let applied: { daysBeforeCheckIn: number; refundPercentage: number } | null =
-      null;
+    let applied: {
+      daysBeforeCheckIn: number;
+      refundPercentage: number;
+    } | null = null;
     for (const tier of tiers) {
       if (
         tier.daysBeforeCheckIn <= daysBeforeCheckIn &&
@@ -269,6 +292,7 @@ export class HotelReservationsService {
     const refundPercentage = applied?.refundPercentage ?? 0;
     return {
       totalPrice: booking.totalPrice,
+      currency: booking.currency ?? null,
       daysBeforeCheckIn,
       appliedTier: applied
         ? {
@@ -329,7 +353,10 @@ export class HotelReservationsService {
   private guestTotals(booking: PopulatedBooking) {
     return {
       adults: booking.rooms.reduce((sum, r) => sum + r.adults, 0),
-      children: booking.rooms.reduce((sum, r) => sum + r.childrenAges.length, 0),
+      children: booking.rooms.reduce(
+        (sum, r) => sum + r.childrenAges.length,
+        0,
+      ),
     };
   }
 
@@ -355,6 +382,7 @@ export class HotelReservationsService {
       nights: booking.nights,
       guests: this.guestTotals(booking),
       totalPrice: booking.totalPrice,
+      currency: booking.currency ?? null,
     };
   }
 
@@ -391,6 +419,7 @@ export class HotelReservationsService {
       nights: booking.nights,
       guests: this.guestTotals(booking),
       totalPrice: booking.totalPrice,
+      currency: booking.currency ?? null,
       holdExpiresAt:
         booking.status === HotelBookingStatus.PENDING_PAYMENT
           ? booking.holdExpiresAt

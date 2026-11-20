@@ -2,11 +2,13 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   Param,
   Patch,
   Post,
   Query,
+  StreamableFile,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -18,6 +20,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiProduces,
   ApiServiceUnavailableResponse,
   ApiTags,
   ApiUnauthorizedResponse,
@@ -37,6 +40,7 @@ import { HOLD_MINUTES } from './flight-bookings.constants';
 import { FlightBookingsService } from './flight-bookings.service';
 import { FlightChangeService } from './flight-change.service';
 import { MyFlightBookingsService } from './my-flight-bookings.service';
+import { renderFlightTicket } from './render-flight-ticket';
 
 /*
  * Booking flights belongs to the "Registered User" actor; admins and
@@ -113,21 +117,47 @@ export class FlightBookingsController {
     return this.myBookings.listMine(userId, query);
   }
 
-  @Get(':id/e-ticket')
-  @ApiOperation({
-    summary: 'E-ticket of a paid booking (FLT-23)',
-    description:
-      'Booking reference, one ticket number per passenger, flights with local airport times, baggage allowance.',
-  })
-  @ApiOkResponse({ description: 'The e-ticket' })
+  @Get(':id/confirmation')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Show the status of my flight booking (FLT-23)' })
+  @ApiOkResponse({ description: 'The status and ticket details once paid' })
   @ApiBadRequestResponse({ description: 'Invalid id format' })
   @ApiNotFoundResponse({ description: 'No such booking of mine' })
-  @ApiConflictResponse({ description: 'The booking is not paid' })
-  eTicket(
+  confirmation(
     @CurrentUserId() userId: string,
     @Param('id', ParseObjectIdPipe) id: string,
   ) {
-    return this.myBookings.eTicket(userId, id);
+    return this.myBookings.confirmation(userId, id);
+  }
+
+  @Get(':id/e-ticket')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({
+    summary: 'Download the e-ticket for a paid booking (FLT-23)',
+    description:
+      'Booking reference, one ticket number per passenger, flights with local airport times, baggage allowance.',
+  })
+  @ApiProduces('application/pdf')
+  @ApiOkResponse({
+    description: 'E-ticket PDF attachment',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiBadRequestResponse({ description: 'Invalid id format' })
+  @ApiNotFoundResponse({ description: 'No such booking of mine' })
+  @ApiConflictResponse({ description: 'The booking is not paid' })
+  async eTicket(
+    @CurrentUserId() userId: string,
+    @Param('id', ParseObjectIdPipe) id: string,
+  ) {
+    const ticket = await this.myBookings.eTicket(userId, id);
+    const reference =
+      ticket.bookingReference?.replace(/[^A-Z0-9-]/gi, '') || id;
+    const pdf = await renderFlightTicket(ticket);
+    return new StreamableFile(pdf, {
+      type: 'application/pdf',
+      disposition: `attachment; filename="e-ticket-${reference}.pdf"`,
+      length: pdf.length,
+    });
   }
 
   @Get(':id/cancellation-preview')

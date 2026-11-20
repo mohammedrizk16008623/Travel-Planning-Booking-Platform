@@ -2,7 +2,12 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
-import type { PayableBooking } from '../payments/payment-eligibility';
+import { PLATFORM_CURRENCY } from '../itineraries/common/platform-currency';
+import type { BookingPaymentTerms } from '../payments/interfaces/booking-payment.interface';
+import {
+  assertPaymentEligible,
+  type PayableBooking,
+} from '../payments/payment-eligibility';
 import {
   normalizeBookingCurrency,
   toStripeMinorUnits,
@@ -37,12 +42,13 @@ export class FlightBookingPayments {
   async getPayableBooking(
     bookingId: string,
     userId: string,
+    lockForPayment = false,
   ): Promise<PayableBooking | null> {
     const booking = await this.findForUser(bookingId, userId);
     if (!booking) return null;
     // Same conversion and currency check as hotel bookings (PAY-01).
     const currency = normalizeBookingCurrency(booking.currency);
-    return {
+    const payable: PayableBooking = {
       bookingId: booking._id.toString(),
       userId: booking.userId.toString(),
       status: booking.status,
@@ -53,6 +59,33 @@ export class FlightBookingPayments {
       amountMinor: toStripeMinorUnits(booking.totalPrice, currency),
       currency,
     };
+    // Only platform-currency bookings can start a new checkout.
+    if (lockForPayment && currency === PLATFORM_CURRENCY) {
+      assertPaymentEligible(payable, userId);
+      // Compare the terms read above in the same write that locks checkout.
+      // A concurrent passenger edit either commits first or sees the lock.
+      const result = await this.bookingModel
+        .updateOne(
+          {
+            _id: booking._id,
+            userId: booking.userId,
+            status: FlightBookingStatus.PENDING_PAYMENT,
+            holdExpiresAt: { $gt: new Date() },
+            detailsSubmittedAt: booking.detailsSubmittedAt,
+            policiesAcceptedAt: booking.policiesAcceptedAt,
+            totalPrice: booking.totalPrice,
+            currency: booking.currency,
+          },
+          {
+            $set: { paymentStartedAt: booking.paymentStartedAt ?? new Date() },
+          },
+        )
+        .exec();
+      if (result.matchedCount !== 1) {
+        throw new ConflictException('Booking payment details have changed');
+      }
+    }
+    return payable;
   }
 
   /** Ownership only, whatever the booking's status. */
@@ -108,16 +141,17 @@ export class FlightBookingPayments {
   }
 
   /**
-   * Confirms the booking for a verified Stripe payment. 'expired' when it
-   * can no longer be confirmed (hold ended or released): payments must then
-   * refund the charge. Calling it again for a confirmed booking is safe.
+   * Confirms the booking for a verified Stripe payment. The existing
+   * 'expired' outcome also covers a charge whose terms no longer match.
+   * Payments refunds a charge when the booking cannot be confirmed.
    */
   async confirmPaidBookingAtomically(
     bookingId: string,
     paymentIntentId: string,
+    terms?: BookingPaymentTerms,
   ): Promise<'confirmed' | 'expired'> {
     try {
-      await this.bookings.confirmPayment(bookingId, paymentIntentId);
+      await this.bookings.confirmPayment(bookingId, paymentIntentId, terms);
       return 'confirmed';
     } catch (error) {
       if (error instanceof ConflictException) return 'expired';

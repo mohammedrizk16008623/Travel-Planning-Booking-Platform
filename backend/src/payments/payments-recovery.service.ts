@@ -15,7 +15,7 @@ import {
 } from './schemas/payment.schema';
 
 /**
- * Optional reconciliation worker. Disabled unless explicitly configured.
+ * Cancels expired checkout intents and recovers late-payment refunds.
  *
  * A page is processed serially to limit Stripe rate pressure. Payment-level
  * leases in PaymentsService serialize this worker with webhook processing.
@@ -36,16 +36,19 @@ export class PaymentsRecoveryService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
-    if (this.configService.get<string>('PAYMENTS_RECOVERY_ENABLED') !== 'true') {
+    if (
+      this.configService.get<string>('PAYMENTS_RECOVERY_ENABLED') === 'false'
+    ) {
       return;
     }
 
     const configured = Number(
-      this.configService.get<string>('PAYMENTS_RECOVERY_INTERVAL_MS') ?? '300000',
+      this.configService.get<string>('PAYMENTS_RECOVERY_INTERVAL_MS') ??
+        '60000',
     );
     const interval = Number.isFinite(configured)
       ? Math.max(60_000, Math.floor(configured))
-      : 300_000;
+      : 60_000;
 
     this.logger.log(`Payment recovery enabled; interval ${interval}ms`);
     this.timer = setInterval(() => {
@@ -109,12 +112,16 @@ export class PaymentsRecoveryService implements OnModuleInit, OnModuleDestroy {
         stats,
       );
 
-      // Cancellation remains fail-closed until actual booking providers
-      // supply authoritative expired/confirmed lifecycle state.
+      // The stored deadline narrows the scan. Legacy payments without a
+      // deadline still use the booking provider's authoritative state.
       await this.scan(
         {
           status: { $in: [PaymentStatus.PENDING, PaymentStatus.PROCESSING, PaymentStatus.FAILED] },
           stripePaymentIntentId: { $exists: true, $ne: null },
+          $or: [
+            { holdExpiresAt: { $lte: new Date() } },
+            { holdExpiresAt: null },
+          ],
         },
         async (id) => {
           stats.cancellationsExamined++;

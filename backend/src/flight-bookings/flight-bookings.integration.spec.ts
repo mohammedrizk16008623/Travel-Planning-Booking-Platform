@@ -11,6 +11,8 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { FlightNotifier } from './flight-notifier';
 import { sessionUsers } from './testing/session-users';
 import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
+import { AccountActivityService } from '../account-activity/account-activity.service';
+import { EmailVerificationService } from '../auth/email-verification.service';
 import { AuthService } from '../auth/auth.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -143,6 +145,11 @@ describe('Flight bookings over HTTP', () => {
         MyFlightBookingsService,
         FlightChangeService,
         AuthService,
+        { provide: AccountActivityService, useValue: { record: jest.fn() } },
+        {
+          provide: EmailVerificationService,
+          useValue: { createChallenge: () => undefined },
+        },
         JwtAuthGuard,
         RolesGuard,
         { provide: FLIGHT_CATALOG_PORT, useValue: catalog.port },
@@ -422,6 +429,7 @@ describe('Flight bookings over HTTP', () => {
       const cancelled = catalog.add(
         flight({ bookable: false, status: 'Cancelled' }),
       );
+      const nonPlatformFare = catalog.add(flight({ currency: 'USD' }));
       const wrongWay = catalog.add(
         flight({ origin: CAI, destination: HRG, departsInHours: 24 * 40 }),
       );
@@ -433,6 +441,7 @@ describe('Flight bookings over HTTP', () => {
         [[{ flightId: new Types.ObjectId().toString(), cabinClass: E }], 404],
         [[{ flightId: soon.id, cabinClass: E }], 400],
         [[{ flightId: cancelled.id, cabinClass: E }], 409],
+        [[{ flightId: nonPlatformFare.id, cabinClass: E }], 400],
         [[{ flightId: ok.id, cabinClass: CabinClass.FIRST }], 400],
         [
           [
@@ -610,7 +619,14 @@ describe('Flight bookings over HTTP', () => {
       expect(store.rows()[0].paymentId).toBe('pi_1');
       expect(notifications.notify).toHaveBeenCalledWith(
         MONA.toString(),
-        expect.objectContaining({ type: 'flight_booking_confirmed' }),
+        expect.objectContaining({
+          type: 'flight_booking_confirmed',
+          data: {
+            bookingId: id,
+            bookingReference: confirmed.bookingReference,
+            confirmationPath: `/flight-bookings/${id}/confirmation`,
+          },
+        }),
         expect.objectContaining({
           dedupeKey: expect.stringMatching(
             /^flight_booking_confirmed:/,
@@ -769,27 +785,36 @@ describe('Flight bookings over HTTP', () => {
   });
 
   // ==========================================================================
-  describe('GET /api/flight-bookings/:id/e-ticket (FLT-23)', () => {
-    it('shows local airport times and ticket numbers', async () => {
-      // 2030-03-10 20:00 UTC = 22:00 in Cairo; lands 23:30 UTC = 03:30 in Dubai.
+  describe('flight confirmation and e-ticket (FLT-23)', () => {
+    it('shows current local airport times and passenger ticket numbers', async () => {
       const f = catalog.add(
         flight({
-          departureTime: new Date('2030-03-10T20:00:00Z'),
-          arrivalTime: new Date('2030-03-10T23:30:00Z'),
+          departureTime: new Date('2030-03-10T19:00:00Z'),
+          arrivalTime: new Date('2030-03-10T22:30:00Z'),
         }),
       );
       const id = await confirmedBooking(f);
+      catalog.add({
+        ...f,
+        departureTime: new Date('2030-03-10T20:00:00Z'),
+        arrivalTime: new Date('2030-03-10T23:30:00Z'),
+      });
 
       const response = await http()
-        .get(`/api/flight-bookings/${id}/e-ticket`)
+        .get(`/api/flight-bookings/${id}/confirmation`)
         .set('Cookie', await as(MONA))
         .expect(200);
-      const body = response.body as ETicket;
+      const { status, ticket: body } = response.body as {
+        status: FlightBookingStatus;
+        ticket: ETicket;
+      };
+      expect(status).toBe(FlightBookingStatus.CONFIRMED);
       expect(body.bookingReference).toMatch(/^[A-Z2-9]{6}$/);
       expect(body.passengers[0]).toMatchObject({
-        name: 'HASSAN/MONA',
+        name: 'Mona Hassan',
         ticketNumber: expect.stringMatching(/^\d{13}$/) as string,
       });
+      expect(body.passengers[0]).not.toHaveProperty('passportNumber');
       expect(body.flights[0].departureLocal).toEqual({
         date: '2030-03-10',
         time: '22:00',
@@ -808,13 +833,53 @@ describe('Flight bookings over HTTP', () => {
       });
     });
 
-    it('is not issued before payment', async () => {
+    it('downloads a private PDF attachment for the booking owner', async () => {
+      const id = await confirmedBooking();
+      const response = await http()
+        .get(`/api/flight-bookings/${id}/e-ticket`)
+        .set('Cookie', await as(MONA))
+        .buffer(true)
+        .parse((response, callback) => {
+          const chunks: Buffer[] = [];
+          response.on('data', (chunk: Buffer) => chunks.push(chunk));
+          response.on('end', () => callback(null, Buffer.concat(chunks)));
+        })
+        .expect(200)
+        .expect('Content-Type', 'application/pdf')
+        .expect('Cache-Control', 'private, no-store')
+        .expect(
+          'Content-Disposition',
+          /^attachment; filename="e-ticket-[A-Z2-9]{6}\.pdf"$/,
+        );
+      const pdf = response.body as Buffer;
+      expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+      expect(pdf.subarray(-10).toString()).toContain('%%EOF');
+    });
+
+    it('shows the hold without a ticket before payment', async () => {
       const { id } = await heldBooking();
+      await http()
+        .get(`/api/flight-bookings/${id}/confirmation`)
+        .set('Cookie', await as(MONA))
+        .expect(200, { status: 'Pending Payment', ticket: null });
       await http()
         .get(`/api/flight-bookings/${id}/e-ticket`)
         .set('Cookie', await as(MONA))
         .expect(409);
     });
+
+    it.each(['confirmation', 'e-ticket'])(
+      'requires the booking owner on %s',
+      async (endpoint) => {
+        const id = await confirmedBooking();
+        const path = `/api/flight-bookings/${id}/${endpoint}`;
+        await http().get(path).expect(401);
+        await http()
+          .get(path)
+          .set('Cookie', await as(OMAR))
+          .expect(404);
+      },
+    );
   });
 
   // ==========================================================================
