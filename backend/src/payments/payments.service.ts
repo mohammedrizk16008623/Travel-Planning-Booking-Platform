@@ -21,12 +21,17 @@ import {
   Payment,
   PaymentDocument,
   PaymentStatus,
+  PaymentRefundStatus,
 } from './schemas/payment.schema';
 import { StripeClient } from './stripe.config';
 import {
   StripeWebhookEvent,
   WebhookEventStatus,
 } from './schemas/stripe-webhook-event.schema';
+import {
+  classifyPaymentIntentForExpiration,
+  isBookingSafelyExpired,
+} from './payment-expiration';
 
 const MAX_RECOVERY_AGE_MS = 60 * 60 * 1000;
 const RECOVERY_LEASE_MS = 60_000;
@@ -65,15 +70,17 @@ export class PaymentsService {
       throw new NotFoundException('Payment not found');
     }
 
-    const booking = await this.bookingProvider.getPayableBooking(
+
+  const booking = await this.bookingProvider.getBookingForUser(
       payment.bookingType,
       payment.bookingId,
       userId,
-    );
+  );
 
     if (!booking || booking.userId !== userId) {
       throw new NotFoundException('Payment not found');
     }
+
 
     return {
       paymentId: payment.id,
@@ -83,6 +90,7 @@ export class PaymentsService {
       currency: payment.currency,
       status: payment.status,
       bookingConfirmationStatus: payment.bookingConfirmationStatus,
+      refundStatus: payment.refundStatus ?? PaymentRefundStatus.NOT_REQUIRED,
     };
   }
 
@@ -106,6 +114,8 @@ export class PaymentsService {
     }
 
     // Verify ownership and booking eligibility using trusted data.
+
+    // Verify ownership and booking eligibility using trusted data.
     const booking = await this.bookingProvider.getPayableBooking(
       payment.bookingType,
       payment.bookingId,
@@ -117,6 +127,7 @@ export class PaymentsService {
     }
 
     assertPaymentEligible(booking, userId);
+
 
     // Do not retry when the amount or currency has changed.
     if (
@@ -471,6 +482,191 @@ export class PaymentsService {
     }
   }
 
+
+  async cancelPaymentForExpiredBooking(
+    paymentId: string,
+  ): Promise<
+    'canceled' | 'already_canceled' | 'not_expired' | 'reconciliation_required'
+  > {
+    if (!Types.ObjectId.isValid(paymentId)) {
+      throw new NotFoundException('Payment not found');
+    }
+
+    const payment = await this.findById(paymentId);
+
+    if (!payment) {
+      throw new NotFoundException('Payment not found');
+    }
+
+    if (
+      payment.status === PaymentStatus.SUCCEEDED ||
+      payment.bookingConfirmationStatus ===
+        BookingConfirmationStatus.CONFIRMED
+    ) {
+      return 'reconciliation_required';
+    }
+
+    // Serialize cancellation with payment webhook processing.
+    const token = await this.claimPaymentWebhook(payment._id);
+
+    if (!token) {
+      throw new ServiceUnavailableException(
+        'Payment is currently being processed',
+      );
+    }
+
+    try {
+      // Reload the payment after acquiring the lock.
+      const current = await this.paymentModel
+        .findById(payment._id)
+        .exec();
+
+      if (!current) {
+        throw new NotFoundException('Payment not found');
+      }
+
+      if (
+        current.status === PaymentStatus.SUCCEEDED ||
+        current.bookingConfirmationStatus ===
+          BookingConfirmationStatus.CONFIRMED
+      ) {
+        return 'reconciliation_required';
+      }
+
+      // Authoritative booking state is required.
+      const booking =
+        await this.bookingProvider.getBookingExpirationState(
+          current.bookingType,
+          current.bookingId,
+        );
+
+      if (
+        !isBookingSafelyExpired(
+          booking,
+          current.bookingId,
+        )
+      ) {
+        return 'not_expired';
+      }
+
+      if (!current.stripePaymentIntentId) {
+        // There may be an unresolved Stripe creation request.
+        return 'reconciliation_required';
+      }
+
+      const stripe = this.stripeClient.client;
+
+      const intent = await stripe.paymentIntents.retrieve(
+        current.stripePaymentIntentId,
+      );
+
+      this.assertWebhookPaymentMatches(intent, current);
+
+      const decision = classifyPaymentIntentForExpiration(
+        intent.status,
+      );
+
+      if (
+        decision === 'payment_succeeded' ||
+        decision === 'reconciliation_required'
+      ) {
+        // Do not mark a paid or uncertain intent as canceled.
+        return 'reconciliation_required';
+      }
+
+      let canceledIntent: Stripe.PaymentIntent = intent;
+
+
+if (decision === 'attempt_cancellation') {
+  try {
+    canceledIntent = await stripe.paymentIntents.cancel(
+      intent.id,
+    );
+  } catch (cancellationError) {
+    // The cancellation may have succeeded at Stripe
+    // even though its response never reached us.
+    let latestIntent: Stripe.PaymentIntent;
+
+    try {
+      latestIntent = await stripe.paymentIntents.retrieve(
+        intent.id,
+      );
+    } catch {
+      // Stripe's state is still unknown.
+      // Preserve the original failure for retry/reconciliation.
+      throw cancellationError;
+    }
+
+    this.assertWebhookPaymentMatches(latestIntent, current);
+
+    if (
+      latestIntent.status === 'succeeded' ||
+      latestIntent.status === 'processing'
+    ) {
+      return 'reconciliation_required';
+    }
+
+    if (latestIntent.status !== 'canceled') {
+      // The cancellation was not confirmed.
+      throw cancellationError;
+    }
+
+    canceledIntent = latestIntent;
+  }
+
+  this.assertWebhookPaymentMatches(
+    canceledIntent,
+    current,
+  );
+
+  if (canceledIntent.status !== 'canceled') {
+    return 'reconciliation_required';
+  }
+}
+
+
+      // Persist only while this worker still owns the lock.
+      const result = await this.paymentModel.updateOne(
+        {
+          _id: current._id,
+          webhookProcessingToken: token,
+          webhookProcessingLeaseExpiresAt: {
+            $gt: new Date(),
+          },
+          status: {
+            $nin: [PaymentStatus.SUCCEEDED],
+          },
+          bookingConfirmationStatus: {
+            $ne: BookingConfirmationStatus.CONFIRMED,
+          },
+        },
+        {
+          $set: {
+            status: PaymentStatus.CANCELED,
+          },
+        },
+      );
+
+      if (result.modifiedCount !== 1) {
+        // Stripe may already be canceled while local state
+        // still requires recovery.
+        throw new ServiceUnavailableException(
+          'Cancellation requires payment reconciliation',
+        );
+      }
+
+      return decision === 'already_canceled'
+        ? 'already_canceled'
+        : 'canceled';
+    } finally {
+      await this.releasePaymentWebhook(
+        payment._id,
+        token,
+      );
+    }
+  }
+
+
   async claimPaymentWebhook(paymentId: Types.ObjectId): Promise<string | null> {
     const now = new Date();
     const token = randomUUID();
@@ -637,6 +833,161 @@ export class PaymentsService {
     return result.modifiedCount === 1;
   }
 
+  /**
+   * Resume a refund for a payment whose booking was atomically found expired.
+   * Can also be invoked by a future recovery worker; never exposed to customers.
+   */
+  async recoverExpiredBookingRefund(paymentId: string): Promise<PaymentRefundStatus> {
+    if (!Types.ObjectId.isValid(paymentId)) {
+      throw new NotFoundException('Payment not found');
+    }
+    const payment = await this.findById(paymentId);
+    if (!payment) {
+      throw new NotFoundException('Payment not found');
+    }
+    const token = await this.claimPaymentWebhook(payment._id);
+    if (!token) {
+      throw new ServiceUnavailableException('Payment is currently being processed');
+    }
+    try {
+      const locked = await this.paymentModel.findById(payment._id).exec();
+      if (!locked) {
+        throw new NotFoundException('Payment not found');
+      }
+      if (locked.refundStatus === PaymentRefundStatus.NOT_REQUIRED || !locked.refundStatus) {
+        // A recovery invocation must not manufacture a refund authorization.
+        throw new ConflictException('Refund has not been authorized');
+      }
+      return await this.processExpiredRefundWhileLocked(locked, token);
+    } finally {
+      await this.releasePaymentWebhook(payment._id, token);
+    }
+  }
+
+  private async processExpiredRefundWhileLocked(
+    payment: PaymentDocument,
+    token: string,
+  ): Promise<PaymentRefundStatus> {
+    if (payment.status !== PaymentStatus.SUCCEEDED ||
+        payment.bookingConfirmationStatus === BookingConfirmationStatus.CONFIRMED ||
+        !payment.stripePaymentIntentId) {
+      throw new ConflictException('Payment is not eligible for expired-booking refund');
+    }
+    if (payment.refundStatus === PaymentRefundStatus.SUCCEEDED) {
+      return PaymentRefundStatus.SUCCEEDED;
+    }
+    if (payment.refundStatus === PaymentRefundStatus.FAILED) {
+      throw new ServiceUnavailableException('Failed refund requires manual reconciliation');
+    }
+
+    const filter = {
+      _id: payment._id,
+      status: PaymentStatus.SUCCEEDED,
+      bookingConfirmationStatus: { $ne: BookingConfirmationStatus.CONFIRMED },
+      webhookProcessingToken: token,
+      webhookProcessingLeaseExpiresAt: { $gt: new Date() },
+    };
+    const stripe = this.stripeClient.client;
+    // An existing refund is always preferred over a new one, even after the
+    // Stripe idempotency retention window or a process restart.
+    let refund: Stripe.Refund | undefined;
+    let foundUnrelatedRefund = false;
+    if (payment.stripeRefundId) {
+      refund = await stripe.refunds.retrieve(payment.stripeRefundId);
+    } else {
+      let startingAfter: string | undefined;
+      do {
+        const page = await stripe.refunds.list({
+          payment_intent: payment.stripePaymentIntentId,
+          limit: 100,
+          ...(startingAfter ? { starting_after: startingAfter } : {}),
+        });
+        const matching = page.data.filter((item) =>
+          item.metadata?.paymentId === payment.id &&
+          item.metadata?.purpose === 'expired_booking',
+        );
+        if (matching.length > 1) {
+          throw new ConflictException('Multiple matching Stripe refunds need reconciliation');
+        }
+        if (matching.length === 1) {
+          if (refund) {
+            throw new ConflictException('Multiple matching Stripe refunds need reconciliation');
+          }
+          refund = matching[0];
+        }
+        // Other refunds may have consumed some or all refundable funds.
+        // Refuse to initiate a new full refund if ownership is ambiguous.
+        if (page.data.some((item) => !matching.includes(item))) {
+          foundUnrelatedRefund = true;
+        }
+        if (!page.has_more) break;
+        if (!page.data.length) {
+          throw new ConflictException('Stripe refund pagination is inconsistent');
+        }
+        startingAfter = page.data[page.data.length - 1].id;
+      } while (true);
+    }
+
+    if (foundUnrelatedRefund) {
+      throw new ConflictException('Unrecognized Stripe refunds require reconciliation');
+    }
+
+    if (!refund && payment.refundStatus === PaymentRefundStatus.REQUESTING) {
+      // A past request may have reached Stripe; never issue another POST
+      // after an unknown outcome merely because a list is temporarily empty.
+      throw new ServiceUnavailableException('Uncertain refund requires reconciliation');
+    }
+    if (!refund) {
+      const claimed = await this.paymentModel.updateOne(
+        { ...filter,
+          refundStatus: {
+            $in: [PaymentRefundStatus.REQUIRED],
+          },
+        },
+        { $set: { refundStatus: PaymentRefundStatus.REQUESTING,
+          refundRequestedAt: payment.refundRequestedAt ?? new Date() } },
+      );
+      if (claimed.matchedCount !== 1) {
+        throw new ServiceUnavailableException('Refund processing ownership was lost');
+      }
+      refund = await stripe.refunds.create(
+        {
+          payment_intent: payment.stripePaymentIntentId,
+          amount: payment.amountMinor,
+          metadata: { paymentId: payment.id, purpose: 'expired_booking' },
+        },
+        { idempotencyKey: `expired-booking-refund-${payment.id}` },
+      );
+    }
+
+    const intentRef = typeof refund.payment_intent === 'string'
+      ? refund.payment_intent : refund.payment_intent?.id;
+    if (intentRef !== payment.stripePaymentIntentId ||
+        refund.amount !== payment.amountMinor ||
+        refund.currency.toUpperCase() !== payment.currency ||
+        refund.metadata?.paymentId !== payment.id ||
+        refund.metadata?.purpose !== 'expired_booking') {
+      throw new ConflictException('Stripe refund does not match payment');
+    }
+
+    const status = refund.status === 'succeeded'
+      ? PaymentRefundStatus.SUCCEEDED
+      : refund.status === 'pending'
+        ? PaymentRefundStatus.PENDING
+        : refund.status === 'failed' || refund.status === 'canceled'
+          ? PaymentRefundStatus.FAILED
+          : PaymentRefundStatus.RECONCILIATION_REQUIRED;
+
+    const saved = await this.paymentModel.updateOne(
+      filter,
+      { $set: { refundStatus: status, stripeRefundId: refund.id } },
+    );
+    if (saved.matchedCount !== 1) {
+      throw new ServiceUnavailableException('Refund persistence requires reconciliation');
+    }
+    return status;
+  }
+
   async processStripeWebhook(
     event: Stripe.Event,
   ): Promise<{ received: true; processed: boolean }> {
@@ -790,12 +1141,64 @@ export class PaymentsService {
         ) {
           // The real booking provider must implement idempotency
           // using the Stripe PaymentIntent ID.
-          await this.bookingProvider.confirmPaidBooking(
-            currentPayment.bookingType,
-            currentPayment.bookingId,
-            intent.id,
-          );
 
+          const confirmationOutcome =
+            await this.bookingProvider.confirmPaidBookingAtomically(
+              currentPayment.bookingType,
+              currentPayment.bookingId,
+              intent.id,
+            );
+
+          if (confirmationOutcome === 'expired') {
+            // Persist authorization before any external refund operation.
+            const required = await this.paymentModel.updateOne(
+              {
+                _id: currentPayment._id,
+                status: PaymentStatus.SUCCEEDED,
+                bookingConfirmationStatus: {
+                  $ne: BookingConfirmationStatus.CONFIRMED,
+                },
+                $or: [
+                  { refundStatus: PaymentRefundStatus.NOT_REQUIRED },
+                  { refundStatus: { $exists: false } },
+                ],
+              },
+              { $set: { refundStatus: PaymentRefundStatus.REQUIRED } },
+            );
+            if (required.matchedCount !== 1) {
+              const latest = await this.paymentModel
+                .findById(currentPayment._id)
+                .exec();
+              if (
+                !latest ||
+                !latest.refundStatus ||
+                latest.refundStatus === PaymentRefundStatus.NOT_REQUIRED
+              ) {
+                throw new ServiceUnavailableException(
+                  'Refund authorization persistence failed',
+                );
+              }
+              currentPayment.refundStatus = latest.refundStatus;
+              currentPayment.stripeRefundId = latest.stripeRefundId;
+            } else {
+              currentPayment.refundStatus = PaymentRefundStatus.REQUIRED;
+            }
+
+            const refundStatus = await this.processExpiredRefundWhileLocked(
+              currentPayment,
+              paymentToken!,
+            );
+            if (
+              refundStatus === PaymentRefundStatus.RECONCILIATION_REQUIRED ||
+              refundStatus === PaymentRefundStatus.FAILED
+            ) {
+              throw new ServiceUnavailableException('Refund requires reconciliation');
+            }
+          } else if (confirmationOutcome !== 'confirmed') {
+            throw new ServiceUnavailableException(
+              'Booking confirmation outcome requires reconciliation',
+            );
+          } else {
           const confirmationResult = await this.paymentModel.updateOne(
             {
               _id: currentPayment._id,
@@ -825,6 +1228,7 @@ export class PaymentsService {
                 'Booking confirmation state requires reconciliation',
               );
             }
+          }
           }
         }
       } else if (event.type === 'payment_intent.payment_failed') {

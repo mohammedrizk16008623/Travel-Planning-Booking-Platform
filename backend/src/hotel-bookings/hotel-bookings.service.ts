@@ -160,6 +160,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
           checkIn,
           checkOut,
           nights,
+          acceptPolicies: dto.acceptPolicies,
         });
       });
       return this.toHoldResponse(booking);
@@ -178,6 +179,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
       checkIn: Date;
       checkOut: Date;
       nights: number;
+      acceptPolicies?: boolean;
     },
   ): Promise<HotelBookingDocument> {
     const { roomIds, checkIn, checkOut, nights } = p;
@@ -304,6 +306,31 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
       bookedRooms.reduce((sum, room) => sum + room.subtotal, 0),
     );
 
+
+    // Currency is trusted server configuration, not client input.
+    // If unconfigured, legacy hotel holds can still be created,
+    // but PAY-01 will reject them as unpayable.
+    const bookingCurrency = process.env.PAYMENT_BOOKING_CURRENCY
+      ?.trim()
+      .toUpperCase();
+
+    // Explicit acceptance applies to the policy version
+    // that was loaded in this booking transaction.
+    const acceptedAt = p.acceptPolicies === true ? new Date() : null;
+
+    const policyVersion = hotel.policy?.updatedAt ?? null;
+
+    if (
+      acceptedAt &&
+      (!(policyVersion instanceof Date) ||
+        Number.isNaN(policyVersion.getTime()))
+    ) {
+      throw new ConflictException(
+        'Hotel policy version is unavailable',
+      );
+    }
+
+
     const [booking] = await this.bookingModel.create(
       [
         {
@@ -316,6 +343,13 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
           totalPrice,
           status: HotelBookingStatus.PENDING_PAYMENT,
           holdExpiresAt: new Date(Date.now() + HOLD_MINUTES * 60 * 1000),
+
+          currency: bookingCurrency,
+          policiesAcceptedAt: acceptedAt,
+          acceptedPolicyUpdatedAt: acceptedAt
+            ? policyVersion
+            : null,
+
         },
       ],
       { session },
@@ -382,6 +416,101 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
       'Could not generate a unique booking reference. Please retry.',
     );
   }
+
+
+  /**
+   * PAY-01: Confirm a hotel booking using an authenticated
+   * Stripe webhook's PaymentIntent ID.
+   *
+   * A single conditional MongoDB update decides whether
+   * confirmation or expiry wins.
+   */
+  async confirmPaymentForStripe(
+    bookingId: string,
+    stripePaymentIntentId: string,
+  ): Promise<'confirmed' | 'expired'> {
+    const _id = toObjectId(bookingId, 'booking id');
+
+    if (
+      !/^pi_[A-Za-z0-9_]+$/.test(stripePaymentIntentId)
+    ) {
+      throw new BadRequestException(
+        'Invalid Stripe PaymentIntent ID',
+      );
+    }
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        const now = new Date();
+
+        const confirmed =
+          await this.bookingModel.findOneAndUpdate(
+            {
+              _id,
+              status: HotelBookingStatus.PENDING_PAYMENT,
+              holdExpiresAt: { $gt: now },
+              stripePaymentIntentId: { $exists: false },
+            },
+            {
+              $set: {
+                status: HotelBookingStatus.CONFIRMED,
+                stripePaymentIntentId,
+                bookingReference: this.generateReference(),
+                confirmedAt: now,
+              },
+            },
+            { new: true },
+          );
+
+        if (confirmed) {
+          await this.notifyConfirmed(confirmed);
+          return 'confirmed';
+        }
+
+        const existing = await this.bookingModel.findById(_id);
+
+        if (!existing) {
+          throw new NotFoundException(
+            'Hotel booking not found',
+          );
+        }
+
+        // A duplicate webhook for the same payment is safe.
+        if (
+          existing.status === HotelBookingStatus.CONFIRMED ||
+          existing.status === HotelBookingStatus.COMPLETED
+        ) {
+          if (
+            existing.stripePaymentIntentId ===
+            stripePaymentIntentId
+          ) {
+            return 'confirmed';
+          }
+
+          // Never confirm two different payments for
+          // the same booking.
+          throw new ConflictException(
+            'Booking was confirmed using another payment',
+          );
+        }
+
+        // Expired, cancelled, or an elapsed pending hold.
+        // PAY-01 will initiate its late-payment refund flow.
+        return 'expired';
+      } catch (error) {
+        if (isDuplicateKeyError(error)) {
+          continue;
+        }
+
+        throw error;
+      }
+    }
+
+    throw new ConflictException(
+      'Unable to allocate unique booking reference',
+    );
+  }
+
 
   // Helpers
 

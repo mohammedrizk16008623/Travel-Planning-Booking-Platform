@@ -1,30 +1,245 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { BookingPaymentProvider } from './interfaces/booking-payment.interface';
+
+import {
+  ConflictException,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+
+import { HotelBookingsService } from '../hotel-bookings/hotel-bookings.service';
+import {
+  HotelBooking,
+  HotelBookingDocument,
+} from '../hotel-bookings/schemas/hotel-booking.schema';
+import { Hotel } from '../hotels/schemas/hotel.schema';
+
+import {
+  BookingConfirmationOutcome,
+  BookingPaymentProvider,
+} from './interfaces/booking-payment.interface';
 import { PayableBooking } from './payment-eligibility';
+import {
+  normalizeBookingCurrency,
+  toStripeMinorUnits,
+} from './stripe-booking-money';
+import { HotelBookingStatus } from '../hotel-bookings/hotel-bookings.constants';
+
+type SupportedBookingType = 'hotel' | 'flight';
 
 @Injectable()
 export class BookingPaymentAdapter implements BookingPaymentProvider {
-  getPayableBooking(): Promise<PayableBooking | null> {
-    return Promise.reject(
-      new ServiceUnavailableException(
-        'Booking payment integration is not configured',
-      ),
+  constructor(
+    @InjectModel(HotelBooking.name)
+    private readonly bookingModel: Model<HotelBookingDocument>,
+
+    @InjectModel(Hotel.name)
+    private readonly hotelModel: Model<Hotel>,
+
+    private readonly hotelBookingsService: HotelBookingsService,
+  ) {}
+
+  private assertHotelBooking(type: SupportedBookingType): void {
+    if (type !== 'hotel') {
+      throw new ServiceUnavailableException(
+        'Flight booking payments are not integrated yet',
+      );
+    }
+  }
+
+  private validIds(
+    bookingId: string,
+    userId?: string,
+  ): boolean {
+    return (
+      Types.ObjectId.isValid(bookingId) &&
+      (!userId || Types.ObjectId.isValid(userId))
     );
   }
 
-  confirmPaidBooking(): Promise<void> {
-    return Promise.reject(
-      new ServiceUnavailableException(
-        'Booking payment integration is not configured',
+  async getBookingForUser(
+    bookingType: SupportedBookingType,
+    bookingId: string,
+    userId: string,
+  ): Promise<{ bookingId: string; userId: string } | null> {
+    this.assertHotelBooking(bookingType);
+
+    if (!this.validIds(bookingId, userId)) {
+      return null;
+    }
+
+    // Historical ownership lookup intentionally does not
+    // require the booking to remain Pending Payment.
+    const booking = await this.bookingModel
+      .findOne({
+        _id: bookingId,
+        userId,
+      })
+      .exec();
+
+    if (!booking) return null;
+
+    return {
+      bookingId: booking._id.toString(),
+      userId: booking.userId.toString(),
+    };
+  }
+
+  async getPayableBooking(
+    bookingType: SupportedBookingType,
+    bookingId: string,
+    userId: string,
+  ): Promise<PayableBooking | null> {
+    this.assertHotelBooking(bookingType);
+
+    if (!this.validIds(bookingId, userId)) {
+      return null;
+    }
+
+    const booking = await this.bookingModel
+      .findOne({
+        _id: bookingId,
+        userId,
+      })
+      .exec();
+
+    if (!booking) return null;
+
+    const currency = normalizeBookingCurrency(
+      booking.currency,
+    );
+
+    // Ensure the customer accepted the same policy version
+    // associated with this hotel booking.
+    if (booking.policiesAcceptedAt) {
+      const hotel = await this.hotelModel
+        .findById(booking.hotelId)
+        .exec();
+
+      if (!hotel) {
+        throw new ConflictException(
+          'Booking hotel no longer exists',
+        );
+      }
+
+      const currentVersion = hotel.policy?.updatedAt;
+      const acceptedVersion =
+        booking.acceptedPolicyUpdatedAt;
+
+      if (
+        !(currentVersion instanceof Date) ||
+        !(acceptedVersion instanceof Date) ||
+        currentVersion.getTime() !==
+          acceptedVersion.getTime()
+      ) {
+        throw new ConflictException(
+          'Hotel policies changed; create a new booking',
+        );
+      }
+    }
+
+    return {
+      bookingId: booking._id.toString(),
+      userId: booking.userId.toString(),
+      status: booking.status,
+      holdExpiresAt: booking.holdExpiresAt as Date,
+      policiesAcceptedAt:
+        booking.policiesAcceptedAt ?? null,
+      amountMinor: toStripeMinorUnits(
+        booking.totalPrice,
+        currency,
       ),
+      currency,
+    };
+  }
+
+  async getBookingExpirationState(
+    bookingType: SupportedBookingType,
+    bookingId: string,
+  ): Promise<{
+    bookingId: string;
+    status: string;
+    holdExpiresAt: Date;
+  } | null> {
+    this.assertHotelBooking(bookingType);
+
+    if (!this.validIds(bookingId)) {
+      return null;
+    }
+
+    // Resolve an elapsed pending hold before returning its state.
+    await this.expireBookingHold(bookingType, bookingId);
+
+    const booking = await this.bookingModel
+      .findById(bookingId)
+      .exec();
+
+    if (!booking || !booking.holdExpiresAt) {
+      return null;
+    }
+
+    return {
+      bookingId: booking._id.toString(),
+      status: booking.status,
+      holdExpiresAt: booking.holdExpiresAt,
+    };
+  }
+
+
+async expireBookingHold(
+  bookingType: SupportedBookingType,
+  bookingId: string,
+): Promise<void> {
+  this.assertHotelBooking(bookingType);
+
+  if (!this.validIds(bookingId)) {
+    return;
+  }
+
+  await this.bookingModel.updateOne(
+    {
+      _id: bookingId,
+      status: HotelBookingStatus.PENDING_PAYMENT,
+      holdExpiresAt: { $lte: new Date() },
+    },
+    {
+      $set: {
+        status: HotelBookingStatus.EXPIRED,
+      },
+    },
+  );
+}
+
+
+  async confirmPaidBookingAtomically(
+    bookingType: SupportedBookingType,
+    bookingId: string,
+    stripePaymentIntentId: string,
+  ): Promise<BookingConfirmationOutcome> {
+    this.assertHotelBooking(bookingType);
+
+    return this.hotelBookingsService.confirmPaymentForStripe(
+      bookingId,
+      stripePaymentIntentId,
     );
   }
 
-  expireBookingHold(): Promise<void> {
-    return Promise.reject(
-      new ServiceUnavailableException(
-        'Booking payment integration is not configured',
-      ),
+  async confirmPaidBooking(
+    bookingType: SupportedBookingType,
+    bookingId: string,
+    paymentReference: string,
+  ): Promise<void> {
+    const result = await this.confirmPaidBookingAtomically(
+      bookingType,
+      bookingId,
+      paymentReference,
     );
+
+    if (result !== 'confirmed') {
+      throw new ConflictException(
+        'Booking cannot be confirmed',
+      );
+    }
   }
+
 }
