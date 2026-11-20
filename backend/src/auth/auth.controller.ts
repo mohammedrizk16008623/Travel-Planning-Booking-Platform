@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Patch,
@@ -11,29 +12,18 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ApiOperation } from '@nestjs/swagger';
-import type { CookieOptions, Request, Response } from 'express';
-import { AuthService, IssuedSession } from './auth.service';
+import type { Request, Response } from 'express';
+import { AuthService } from './auth.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ChangeTemporaryPasswordDto } from './dto/change-temporary-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
-
-/** ACC-19: both tokens live only in httpOnly cookies. */
-const ACCESS_COOKIE = 'access_token';
-const REFRESH_COOKIE = 'refresh_token';
-
-function baseCookieOptions(path: string): CookieOptions {
-  return {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path,
-  };
-}
-
-const ACCESS_COOKIE_OPTIONS = baseCookieOptions('/');
-// The refresh token is sent only to the auth routes that use it.
-const REFRESH_COOKIE_OPTIONS = baseCookieOptions('/api/auth');
+import {
+  ACCESS_COOKIE,
+  clearSessionCookies,
+  REFRESH_COOKIE,
+  setSessionCookies,
+} from './session-cookies';
 
 @Controller('api/auth')
 export class AuthController {
@@ -116,6 +106,8 @@ export class AuthController {
   }
 
   @Get('me')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Get the current signed-in user (ACC-19)' })
   async getMe(@Req() request: Request) {
     const accessToken = readCookie(request, ACCESS_COOKIE);
 
@@ -193,21 +185,4 @@ export class AuthController {
 function readCookie(request: Request, name: string): string | undefined {
   const cookies = request.cookies as Record<string, string> | undefined;
   return cookies?.[name];
-}
-
-function setSessionCookies(response: Response, session: IssuedSession): void {
-  response.cookie(ACCESS_COOKIE, session.accessToken, {
-    ...ACCESS_COOKIE_OPTIONS,
-    maxAge: 60 * 60 * 1000,
-  });
-
-  response.cookie(REFRESH_COOKIE, session.refreshToken, {
-    ...REFRESH_COOKIE_OPTIONS,
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-  });
-}
-
-function clearSessionCookies(response: Response): void {
-  response.clearCookie(ACCESS_COOKIE, ACCESS_COOKIE_OPTIONS);
-  response.clearCookie(REFRESH_COOKIE, REFRESH_COOKIE_OPTIONS);
 }

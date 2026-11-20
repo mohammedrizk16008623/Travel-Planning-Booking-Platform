@@ -13,7 +13,7 @@ import { AuthController } from './auth.controller';
 import { AuthService, PASSWORD_CHANGE_REQUIRED } from './auth.service';
 
 /**
- * ACC-06 / ACC-07a / ACC-13 routes over HTTP with the real controller,
+ * ACC-06 / ACC-07a / ACC-13 / ACC-19 routes over HTTP with the real controller,
  * ValidationPipe and cookie handling (AuthService is faked).
  */
 describe('Auth routes (HTTP)', () => {
@@ -23,6 +23,8 @@ describe('Auth routes (HTTP)', () => {
     login: jest.fn(),
     changeTemporaryPassword: jest.fn(),
     refreshSession: jest.fn(),
+    verifyAccessToken: jest.fn(),
+    getAuthenticatedUser: jest.fn(),
   };
 
   const tokens = { accessToken: 'new-access', refreshToken: 'new-refresh' };
@@ -60,7 +62,44 @@ describe('Auth routes (HTTP)', () => {
   const cookies = (res: request.Response): string[] =>
     ([] as string[]).concat(res.headers['set-cookie'] ?? []);
 
+  function expectSessionCookies(res: request.Response, issued = true) {
+    const setCookies = cookies(res);
+    expect(setCookies).toHaveLength(2);
+    const expected = [
+      { name: 'access_token', token: tokens.accessToken, path: '/' },
+      { name: 'refresh_token', token: tokens.refreshToken, path: '/api/auth' },
+    ];
+    for (const { name, token, path } of expected) {
+      const cookie = setCookies.find((header) => header.startsWith(`${name}=`));
+      const [value, ...attributes] = cookie?.split('; ') ?? [];
+      expect(value).toBe(`${name}=${issued ? token : ''}`);
+      expect(attributes).toEqual(
+        expect.arrayContaining([
+          `Path=${path}`,
+          'HttpOnly',
+          'Secure',
+          'SameSite=Lax',
+        ]),
+      );
+    }
+  }
+
   describe('POST /api/auth/login', () => {
+    it('sets secure session cookies and returns only the user and message (ACC-19)', async () => {
+      authService.login.mockResolvedValue({
+        message: 'Login successful',
+        ...tokens,
+        user,
+      });
+
+      const res = await http()
+        .post('/api/auth/login')
+        .send({ email: 'm@x.com', password: 'TestPass123' })
+        .expect(201, { message: 'Login successful', user });
+
+      expectSessionCookies(res);
+    });
+
     it('a temporary password gets 403 PASSWORD_CHANGE_REQUIRED and no cookies', async () => {
       authService.login.mockRejectedValue(
         new ForbiddenException({
@@ -104,11 +143,7 @@ describe('Auth routes (HTTP)', () => {
         message: 'Password changed successfully',
         user,
       });
-      const set = cookies(res).join('\n');
-      expect(set).toMatch(/access_token=new-access;.*HttpOnly/);
-      expect(set).toMatch(/refresh_token=new-refresh;.*Path=\/api\/auth/);
-      // The tokens never appear in the JSON body (ACC-19).
-      expect(JSON.stringify(res.body)).not.toContain('new-access');
+      expectSessionCookies(res);
     });
 
     it.each([
@@ -139,12 +174,10 @@ describe('Auth routes (HTTP)', () => {
       const res = await http()
         .post('/api/auth/refresh')
         .set('Cookie', 'refresh_token=old-refresh')
-        .expect(200);
+        .expect(200, { message: 'Session refreshed' });
 
       expect(authService.refreshSession).toHaveBeenCalledWith('old-refresh');
-      const set = cookies(res).join('\n');
-      expect(set).toContain('access_token=new-access');
-      expect(set).toContain('refresh_token=new-refresh');
+      expectSessionCookies(res);
     });
 
     it('without a refresh cookie is 401', async () => {
@@ -162,9 +195,29 @@ describe('Auth routes (HTTP)', () => {
         .set('Cookie', 'refresh_token=old-refresh')
         .expect(401);
 
-      const set = cookies(res).join('\n');
-      expect(set).toMatch(/access_token=;/);
-      expect(set).toMatch(/refresh_token=;/);
+      expectSessionCookies(res, false);
+    });
+  });
+
+  describe('GET /api/auth/me (ACC-19)', () => {
+    it('uses the access cookie and returns a non-cacheable profile', async () => {
+      authService.verifyAccessToken.mockResolvedValue({ userId: user.id });
+      authService.getAuthenticatedUser.mockResolvedValue(user);
+
+      await http()
+        .get('/api/auth/me')
+        .set('Cookie', 'access_token=new-access')
+        .expect('Cache-Control', 'private, no-store')
+        .expect(200, user);
+
+      expect(authService.verifyAccessToken).toHaveBeenCalledWith('new-access');
+      expect(authService.getAuthenticatedUser).toHaveBeenCalledWith(user.id);
+    });
+
+    it('requires an access cookie', async () => {
+      await http().get('/api/auth/me').expect(401);
+
+      expect(authService.verifyAccessToken).not.toHaveBeenCalled();
     });
   });
 });
