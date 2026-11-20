@@ -1625,3 +1625,29 @@ fix was also broken on purpose to check a test fails, and the HTL audit was
 run again against the real app.
 
 ================================================
+
+================================================
+Date: 2026-11-20
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: HTL-16, HTL-17, HTL-20, HTL-21, HTL-23, HTL-24, GEN-10
+
+Prompt:
+(Same request: fix the problems found in the HTL audit.)
+
+How the output was used:
+Claude fixed the smaller problems in the hotel bookings and reviews code:
+- Editing a review with "rating": null (or "comment": null) is now a 400
+  instead of a server crash (500).
+- The confirmation notification (HTL-17) now includes the hotel, dates,
+  nights, rooms and total, not only the reference.
+- The reservation details now include my review of that stay, also when an
+  admin hid it (GEN-10: hidden content stays visible to its author).
+- Removed an unused leftover confirmPayment method and fixed the formatting
+  and lint errors in these files.
+- Added integration tests against an in-memory MongoDB for the booking
+  flows that had none: hold, payment confirmation (duplicate webhook,
+  second payment), expiry, completion, the three reservation groups,
+  cancellation with each refund tier, and reviews with the hotel rating.
+
+================================================

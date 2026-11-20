@@ -1,4 +1,3 @@
-
 import {
   BadRequestException,
   ConflictException,
@@ -11,12 +10,6 @@ import { validate } from 'class-validator';
 
 import { ReplyToReviewDto } from './dto/reply-to-review.dto';
 import { ReviewsService } from './reviews.service';
-
-import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
-import { CurrentUserId } from '../hotels/current-user-id.decorator';
-
 
 describe('HTL-26: Hotel moderator replies', () => {
   const moderatorId = new Types.ObjectId();
@@ -92,11 +85,9 @@ describe('HTL-26: Hotel moderator replies', () => {
   });
 
   it('checks the moderator assignment', async () => {
-    await service.replyToReview(
-      moderatorId.toString(),
-      reviewId.toString(),
-      { reply: 'Thank you!' },
-    );
+    await service.replyToReview(moderatorId.toString(), reviewId.toString(), {
+      reply: 'Thank you!',
+    });
 
     expect(hotelModel.findOne).toHaveBeenCalledWith({
       _id: hotelId,
@@ -105,28 +96,21 @@ describe('HTL-26: Hotel moderator replies', () => {
   });
 
   it('stores the reply using a conditional MongoDB update', async () => {
-    await service.replyToReview(
-      moderatorId.toString(),
-      reviewId.toString(),
-      { reply: 'Thank you!' },
-    );
+    await service.replyToReview(moderatorId.toString(), reviewId.toString(), {
+      reply: 'Thank you!',
+    });
 
-    expect(
-      reviewModel.findOneAndUpdate,
-    ).toHaveBeenCalledWith(
+    expect(reviewModel.findOneAndUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         _id: reviewId,
         hotelId,
         isHidden: false,
-        $or: [
-          { moderatorReply: { $exists: false } },
-          { moderatorReply: null },
-        ],
+        $or: [{ moderatorReply: { $exists: false } }, { moderatorReply: null }],
       }),
       {
         $set: {
           moderatorReply: 'Thank you!',
-          moderatorRepliedAt: expect.any(Date),
+          moderatorRepliedAt: expect.any(Date) as Date,
           moderatorReplyBy: moderatorId,
         },
       },
@@ -138,39 +122,27 @@ describe('HTL-26: Hotel moderator replies', () => {
   });
 
   it('rejects a review that does not exist', async () => {
-    reviewModel.findById.mockReturnValue(
-      query(null),
-    );
+    reviewModel.findById.mockReturnValue(query(null));
 
     await expect(
-      service.replyToReview(
-        moderatorId.toString(),
-        reviewId.toString(),
-        { reply: 'Hello' },
-      ),
+      service.replyToReview(moderatorId.toString(), reviewId.toString(), {
+        reply: 'Hello',
+      }),
     ).rejects.toThrow(NotFoundException);
 
-    expect(
-      reviewModel.findOneAndUpdate,
-    ).not.toHaveBeenCalled();
+    expect(reviewModel.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   it('rejects a moderator assigned to another hotel', async () => {
-    hotelModel.findOne.mockReturnValue(
-      query(null),
-    );
+    hotelModel.findOne.mockReturnValue(query(null));
 
     await expect(
-      service.replyToReview(
-        moderatorId.toString(),
-        reviewId.toString(),
-        { reply: 'Hello' },
-      ),
+      service.replyToReview(moderatorId.toString(), reviewId.toString(), {
+        reply: 'Hello',
+      }),
     ).rejects.toThrow(ForbiddenException);
 
-    expect(
-      reviewModel.findOneAndUpdate,
-    ).not.toHaveBeenCalled();
+    expect(reviewModel.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   it('rejects hidden reviews', async () => {
@@ -183,58 +155,45 @@ describe('HTL-26: Hotel moderator replies', () => {
     );
 
     await expect(
-      service.replyToReview(
-        moderatorId.toString(),
-        reviewId.toString(),
-        { reply: 'Hello' },
-      ),
+      service.replyToReview(moderatorId.toString(), reviewId.toString(), {
+        reply: 'Hello',
+      }),
     ).rejects.toThrow(ConflictException);
 
-    expect(
-      reviewModel.findOneAndUpdate,
-    ).not.toHaveBeenCalled();
+    expect(reviewModel.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   it('rejects duplicate replies', async () => {
-    reviewModel.findOneAndUpdate.mockReturnValue(
-      query(null),
-    );
+    reviewModel.findOneAndUpdate.mockReturnValue(query(null));
 
     await expect(
-      service.replyToReview(
-        moderatorId.toString(),
-        reviewId.toString(),
-        { reply: 'Another reply' },
-      ),
+      service.replyToReview(moderatorId.toString(), reviewId.toString(), {
+        reply: 'Another reply',
+      }),
     ).rejects.toThrow(ConflictException);
   });
 
   it('rejects empty replies in the service', async () => {
     await expect(
-      service.replyToReview(
-        moderatorId.toString(),
-        reviewId.toString(),
-        { reply: '   ' },
-      ),
+      service.replyToReview(moderatorId.toString(), reviewId.toString(), {
+        reply: '   ',
+      }),
     ).rejects.toThrow(BadRequestException);
   });
 
   it('rejects replies longer than 1000 characters', async () => {
     await expect(
-      service.replyToReview(
-        moderatorId.toString(),
-        reviewId.toString(),
-        { reply: 'x'.repeat(1001) },
-      ),
+      service.replyToReview(moderatorId.toString(), reviewId.toString(), {
+        reply: 'x'.repeat(1001),
+      }),
     ).rejects.toThrow(BadRequestException);
   });
 
   describe('ReplyToReviewDto validation', () => {
     it('accepts a valid trimmed reply', async () => {
-      const dto = plainToInstance(
-        ReplyToReviewDto,
-        { reply: '  Thank you!  ' },
-      );
+      const dto = plainToInstance(ReplyToReviewDto, {
+        reply: '  Thank you!  ',
+      });
 
       expect(dto.reply).toBe('Thank you!');
       expect(await validate(dto)).toHaveLength(0);
@@ -247,10 +206,7 @@ describe('HTL-26: Hotel moderator replies', () => {
       ['non-string', { reply: 123 }],
       ['too long', { reply: 'x'.repeat(1001) }],
     ])('rejects %s replies', async (_name, payload) => {
-      const dto = plainToInstance(
-        ReplyToReviewDto,
-        payload,
-      );
+      const dto = plainToInstance(ReplyToReviewDto, payload);
 
       expect((await validate(dto)).length).toBeGreaterThan(0);
     });

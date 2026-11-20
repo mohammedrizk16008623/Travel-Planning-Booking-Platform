@@ -72,7 +72,9 @@ export class ReviewsService {
   /** PATCH /api/reviews/:id */
   async update(userId: string, reviewId: string, dto: UpdateReviewDto) {
     if (dto.rating === undefined && dto.comment === undefined) {
-      throw new BadRequestException('Send a rating and/or a comment to change.');
+      throw new BadRequestException(
+        'Send a rating and/or a comment to change.',
+      );
     }
     const review = await this.findOwnReview(userId, reviewId);
 
@@ -93,7 +95,6 @@ export class ReviewsService {
     await this.recalculateHotelRating(review.hotelId);
     return { message: 'Review deleted.' };
   }
-
 
   // ==========================================================================
   // GEN-09 / GEN-10: hooks for the admin moderation flow (admin module)
@@ -159,22 +160,13 @@ export class ReviewsService {
     reviewId: string,
     dto: ReplyToReviewDto,
   ) {
-    const moderatorObjectId = toObjectId(
-      moderatorId,
-      'moderator id',
-    );
+    const moderatorObjectId = toObjectId(moderatorId, 'moderator id');
 
-    const reviewObjectId = toObjectId(
-      reviewId,
-      'review id',
-    );
+    const reviewObjectId = toObjectId(reviewId, 'review id');
 
     // Defensive validation even when called outside the
     // HTTP controller's ValidationPipe.
-    const reply =
-      typeof dto.reply === 'string'
-        ? dto.reply.trim()
-        : '';
+    const reply = typeof dto.reply === 'string' ? dto.reply.trim() : '';
 
     if (reply.length === 0 || reply.length > 1000) {
       throw new BadRequestException(
@@ -183,14 +175,10 @@ export class ReviewsService {
     }
 
     // Step 1: Verify that the review exists.
-    const review = await this.reviewModel
-      .findById(reviewObjectId)
-      .exec();
+    const review = await this.reviewModel.findById(reviewObjectId).exec();
 
     if (!review) {
-      throw new NotFoundException(
-        'Review not found.',
-      );
+      throw new NotFoundException('Review not found.');
     }
 
     // Step 2: Verify the moderator is assigned
@@ -210,9 +198,7 @@ export class ReviewsService {
 
     // Step 3: Hidden reviews cannot receive new replies.
     if (review.isHidden) {
-      throw new ConflictException(
-        'Cannot reply to a hidden review.',
-      );
+      throw new ConflictException('Cannot reply to a hidden review.');
     }
 
     // Step 4: Atomically create the first reply.
@@ -254,11 +240,9 @@ export class ReviewsService {
       hotelId: updated.hotelId.toString(),
       moderatorReply: updated.moderatorReply,
       moderatorRepliedAt: updated.moderatorRepliedAt,
-      moderatorId:
-        updated.moderatorReplyBy?.toString() ?? null,
+      moderatorId: updated.moderatorReplyBy?.toString() ?? null,
     };
   }
-
 
   // ==========================================================================
   // HTL-24
@@ -289,7 +273,6 @@ export class ReviewsService {
       averageRating: stats.averageRating,
       ratingsCount: stats.ratingsCount,
 
-
       items: (rows as unknown as ReviewWithAuthor[]).map((r) => ({
         id: r._id.toString(),
         rating: r.rating,
@@ -301,13 +284,11 @@ export class ReviewsService {
 
         // HTL-26: Public moderator reply.
         moderatorReply: r.moderatorReply ?? null,
-        moderatorRepliedAt:
-          r.moderatorRepliedAt ?? null,
+        moderatorRepliedAt: r.moderatorRepliedAt ?? null,
 
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
       })),
-
 
       meta: {
         page,
@@ -365,7 +346,9 @@ export class ReviewsService {
       count: number;
     }>([
       { $match: { hotelId, isHidden: false } },
-      { $group: { _id: null, average: { $avg: '$rating' }, count: { $sum: 1 } } },
+      {
+        $group: { _id: null, average: { $avg: '$rating' }, count: { $sum: 1 } },
+      },
     ]);
     return {
       averageRating: result ? round2(result.average) : null,
@@ -386,7 +369,6 @@ export class ReviewsService {
     );
   }
 
-
   private toResponse(review: ReviewDocument) {
     return {
       id: review._id.toString(),
@@ -397,14 +379,11 @@ export class ReviewsService {
       comment: review.comment ?? null,
 
       // HTL-26
-      moderatorReply:
-        review.moderatorReply ?? null,
-      moderatorRepliedAt:
-        review.moderatorRepliedAt ?? null,
+      moderatorReply: review.moderatorReply ?? null,
+      moderatorRepliedAt: review.moderatorRepliedAt ?? null,
 
       createdAt: review.createdAt,
       updatedAt: review.updatedAt,
     };
   }
-
 }

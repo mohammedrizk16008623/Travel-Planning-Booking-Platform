@@ -45,7 +45,8 @@ import { Review, ReviewSchema } from './schemas/review.schema';
     // NotificationsPort that the booking services already call.
     { provide: HOTEL_NOTIFICATIONS_PORT, useExisting: NotificationsService },
   ],
-  // The payments module calls confirmPayment(); later controllers reuse these.
+  // The payments module calls confirmPaymentForStripe(); other modules
+  // reuse the rest.
   exports: [
     HotelBookingsService,
     HotelReservationsService,
