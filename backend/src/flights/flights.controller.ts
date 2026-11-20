@@ -41,9 +41,9 @@ export class FlightsController {
 
   @Get('search')
   @ApiOperation({
-    summary: 'Search one-way or round-trip flights (FLT-11, FLT-12)',
+    summary: 'Search one-way or round-trip flights (FLT-11, FLT-12, FLT-15)',
     description:
-      'Use a return date for independently paginated outbound and return options. A selected return must depart after the selected outbound arrives in UTC.',
+      'Optional price bounds include both endpoints and apply to eligible cabin fares per seat. Each leg can be sorted by price, duration, or departure time. A selected return must depart after the selected outbound arrives in UTC.',
   })
   @ApiOkResponse({ description: 'Paginated flights and selectable cabins' })
   @ApiBadRequestResponse({

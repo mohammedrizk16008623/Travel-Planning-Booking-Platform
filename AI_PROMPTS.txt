@@ -113,6 +113,25 @@ whole-trip cancellation still need the flight booking workflow.
 
 ================================================
 ================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-15
+
+Prompt:
+After opening the FLT-12 pull request, add price filtering and sorting
+to flight search. Keep the route, dates, passenger counts, and cabin
+filter. Include fares at either price limit, reject an inverted range,
+and let the user sort by price, duration, or departure time.
+
+How the output was used:
+Codex added inclusive bounds on eligible cabin fares per seat and the
+three sort options before pagination. It kept the same criteria for
+both round-trip legs. The backend build, flight-module lint, 109
+focused tests, and local aggregation fixtures passed.
+
+================================================
+================================================
 Date: 2026-11-01
 Student: Sam Shady Bostawros
 Tool: ChatGPT

@@ -578,6 +578,81 @@ describe('POST /api/flights', () => {
       });
     });
 
+    it('applies an inclusive price range to the same cabin as the seat and class filters', async () => {
+      searchResults.mockResolvedValueOnce([
+        { items: [outboundItem], totals: [{ count: 1 }] },
+      ]);
+      const response = await search()
+        .query({
+          ...typedQuery,
+          cabinClass: 'Economy',
+          minPrice: '17.40',
+          maxPrice: '17.4',
+        })
+        .expect(200);
+      expect(response.body).toMatchObject({
+        items: [{ cabins: [{ cabinClass: 'Economy', price: 17.4 }] }],
+        total: 1,
+      });
+      expect(flightModel.aggregate.mock.calls[0][0]).toContainEqual({
+        $set: {
+          cabins: {
+            $filter: {
+              input: '$cabins',
+              as: 'cabin',
+              cond: {
+                $and: [
+                  { $gte: ['$$cabin.availableSeats', 2] },
+                  { $eq: ['$$cabin.cabinClass', 'Economy'] },
+                  { $gte: ['$$cabin.price', 17.4] },
+                  { $lte: ['$$cabin.price', 17.4] },
+                ],
+              },
+            },
+          },
+        },
+      });
+    });
+
+    it.each([
+      ['price', { $min: '$cabins.price' }],
+      ['duration', { $subtract: ['$arrivalTimeUtc', '$departureTimeUtc'] }],
+    ])('sorts by %s before selecting a page', async (sortBy, expression) => {
+      searchResults.mockResolvedValueOnce([{ items: [], totals: [] }]);
+      await search()
+        .query({ ...query, page: 2, sortBy })
+        .expect(200);
+
+      const stages = flightModel.aggregate.mock.calls[0][0];
+      expect(stages.slice(-3, -1)).toEqual([
+        { $set: { sortValue: expression } },
+        { $sort: { sortValue: 1, departureTimeUtc: 1, _id: 1 } },
+      ]);
+      expect(
+        stages.find((stage) => '$facet' in stage)?.$facet.items[0],
+      ).toEqual({ $skip: 10 });
+    });
+
+    it('supports explicitly sorting by departure time', async () => {
+      searchResults.mockResolvedValueOnce([{ items: [], totals: [] }]);
+      await search()
+        .query({ ...query, sortBy: 'departureTime' })
+        .expect(200);
+      expect(flightModel.aggregate.mock.calls[0][0][1]).toEqual({
+        $sort: { departureTimeUtc: 1, _id: 1 },
+      });
+    });
+
+    it('rejects a reversed price range before querying flights', async () => {
+      await search()
+        .query({ ...query, minPrice: 100, maxPrice: 50 })
+        .expect(400)
+        .expect(({ body }: { body: { message: string } }) => {
+          expect(body.message).toBe('minPrice cannot exceed maxPrice');
+        });
+      expect(flightModel.aggregate).not.toHaveBeenCalled();
+    });
+
     it('returns both directions with reversed airports, compatible times, and separate pagination', async () => {
       const returnDeparture = new Date('2027-11-22T15:00:00Z');
       const returnArrival = new Date('2027-11-22T20:00:00Z');
@@ -610,7 +685,14 @@ describe('POST /api/flights', () => {
         ]);
 
       const response = await search()
-        .query({ ...typedQuery, returnDate: '2027-11-22', returnPage: 2 })
+        .query({
+          ...typedQuery,
+          returnDate: '2027-11-22',
+          returnPage: 2,
+          minPrice: 5,
+          maxPrice: 50,
+          sortBy: 'price',
+        })
         .expect(200);
       expect(response.body).toMatchObject({
         tripType: 'round-trip',
@@ -647,6 +729,30 @@ describe('POST /api/flights', () => {
       expect(
         returnStages.find((stage) => '$facet' in stage)?.$facet.items[0],
       ).toEqual({ $skip: 10 });
+      for (const [stages] of flightModel.aggregate.mock.calls) {
+        expect(stages).toContainEqual({
+          $set: {
+            cabins: {
+              $filter: {
+                input: '$cabins',
+                as: 'cabin',
+                cond: {
+                  $and: [
+                    { $gte: ['$$cabin.availableSeats', 2] },
+                    { $gte: ['$$cabin.price', 5] },
+                    { $lte: ['$$cabin.price', 50] },
+                  ],
+                },
+              },
+            },
+          },
+        });
+      }
+      for (const stages of [outboundStages, returnStages]) {
+        expect(stages).toContainEqual({
+          $sort: { sortValue: 1, departureTimeUtc: 1, _id: 1 },
+        });
+      }
     });
 
     it('reports no round trip when the latest return leaves before the earliest arrival', async () => {
@@ -702,6 +808,10 @@ describe('POST /api/flights', () => {
       ['an invalid return date', { returnDate: '2027-02-30' }],
       ['a return page without a return date', { returnPage: 2 }],
       ['an unsupported cabin class', { cabinClass: 'Luxury' }],
+      ['a negative minimum price', { minPrice: -1 }],
+      ['a nonnumeric maximum price', { maxPrice: 'free' }],
+      ['a blank price', { maxPrice: '' }],
+      ['an unsupported sort field', { sortBy: 'arrivalTime' }],
     ])('rejects %s without querying flights', async (_label, params) => {
       await search()
         .query({ ...query, ...params })

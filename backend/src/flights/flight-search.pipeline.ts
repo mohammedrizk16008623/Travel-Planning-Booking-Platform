@@ -1,6 +1,9 @@
 import type { PipelineStage, Types } from 'mongoose';
 import type { CabinClass } from '../itineraries/flight-search.port';
-import { FLIGHT_SEARCH_PAGE_SIZE } from './dto/search-flights-query.dto';
+import {
+  FLIGHT_SEARCH_PAGE_SIZE,
+  type FlightSearchSort,
+} from './dto/search-flights-query.dto';
 import { FlightStatus } from './schemas/flight.schema';
 
 export interface FlightSearchPage {
@@ -33,6 +36,9 @@ export interface FlightSearchLeg {
   passengers: number;
   page: number;
   cabinClass?: CabinClass;
+  minPrice?: number;
+  maxPrice?: number;
+  sortBy?: FlightSearchSort;
 }
 
 export interface FlightSearchBounds {
@@ -50,6 +56,12 @@ function eligibleFlights(
     ...(query.cabinClass
       ? [{ $eq: ['$$cabin.cabinClass', query.cabinClass] }]
       : []),
+    ...(query.minPrice === undefined
+      ? []
+      : [{ $gte: ['$$cabin.price', query.minPrice] }]),
+    ...(query.maxPrice === undefined
+      ? []
+      : [{ $lte: ['$$cabin.price', query.maxPrice] }]),
   ];
 
   return [
@@ -114,6 +126,31 @@ function eligibleFlights(
   ];
 }
 
+const departureOrder: PipelineStage.Sort = {
+  $sort: { departureTimeUtc: 1, _id: 1 },
+};
+
+function computedOrder(sortBy: FlightSearchSort | undefined): PipelineStage[] {
+  switch (sortBy) {
+    case 'price':
+      return [
+        { $set: { sortValue: { $min: '$cabins.price' } } },
+        { $sort: { sortValue: 1, departureTimeUtc: 1, _id: 1 } },
+      ];
+    case 'duration':
+      return [
+        {
+          $set: {
+            sortValue: { $subtract: ['$arrivalTimeUtc', '$departureTimeUtc'] },
+          },
+        },
+        { $sort: { sortValue: 1, departureTimeUtc: 1, _id: 1 } },
+      ];
+    default:
+      return [];
+  }
+}
+
 export function flightSearchBoundsPipeline(
   query: FlightSearchLeg,
   now: Date,
@@ -136,10 +173,12 @@ export function flightSearchPipeline(
   arrivalBefore?: Date,
 ): PipelineStage[] {
   const [match, ...remaining] = eligibleFlights(query, now, arrivalBefore);
+  const order = computedOrder(query.sortBy);
   return [
     match,
-    { $sort: { departureTimeUtc: 1, _id: 1 } },
+    ...(order.length ? [] : [departureOrder]),
     ...remaining,
+    ...order,
     {
       $facet: {
         items: [

@@ -62,6 +62,13 @@ export class FlightsService implements OnModuleInit {
 
   async search(query: SearchFlightsQueryDto) {
     const passengers = searchPassengers(query);
+    if (
+      query.minPrice !== undefined &&
+      query.maxPrice !== undefined &&
+      query.minPrice > query.maxPrice
+    ) {
+      throw new BadRequestException('minPrice cannot exceed maxPrice');
+    }
     if (query.returnPage !== undefined && query.returnDate === undefined) {
       throw new BadRequestException('Return page requires a return date');
     }
@@ -78,6 +85,9 @@ export class FlightsService implements OnModuleInit {
       passengers: passengers.seatsRequired,
       page: query.page,
       cabinClass: query.cabinClass,
+      minPrice: query.minPrice,
+      maxPrice: query.maxPrice,
+      sortBy: query.sortBy,
     };
     if (query.returnDate !== undefined) {
       const inbound: FlightSearchLeg = {

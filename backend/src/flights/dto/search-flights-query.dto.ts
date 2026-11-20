@@ -1,11 +1,21 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsDateString, IsIn, IsInt, Matches, Max, Min } from 'class-validator';
+import {
+  IsDateString,
+  IsIn,
+  IsInt,
+  IsNumber,
+  Matches,
+  Max,
+  Min,
+} from 'class-validator';
 import { OptionalButNotNull } from '../../itineraries/common/optional-but-not-null.decorator';
 import { CABIN_CLASSES } from '../../itineraries/dto/itinerary-flights-query.dto';
 import type { CabinClass } from '../../itineraries/flight-search.port';
 
 export const FLIGHT_SEARCH_PAGE_SIZE = 10;
+const SORT_FIELDS = ['price', 'duration', 'departureTime'] as const;
+export type FlightSearchSort = (typeof SORT_FIELDS)[number];
 const MAX_PAGE = Math.floor(Number.MAX_SAFE_INTEGER / FLIGHT_SEARCH_PAGE_SIZE);
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -15,6 +25,12 @@ function normalizeAirport({ value }: { value: unknown }) {
 
 function parseInteger({ value }: { value: unknown }) {
   return typeof value === 'string' && /^(0|[1-9]\d*)$/.test(value)
+    ? Number(value)
+    : value;
+}
+
+function parsePrice({ value }: { value: unknown }) {
+  return typeof value === 'string' && /^(0|[1-9]\d*)(\.\d+)?$/.test(value)
     ? Number(value)
     : value;
 }
@@ -92,6 +108,38 @@ export class SearchFlightsQueryDto {
   @OptionalButNotNull()
   @IsIn(CABIN_CLASSES)
   cabinClass?: CabinClass;
+
+  @ApiPropertyOptional({
+    example: 3000,
+    minimum: 0,
+    description: 'Inclusive minimum cabin fare per seat, applied to each leg',
+  })
+  @OptionalButNotNull()
+  @Transform(parsePrice)
+  @IsNumber()
+  @Min(0)
+  minPrice?: number;
+
+  @ApiPropertyOptional({
+    example: 5000,
+    minimum: 0,
+    description: 'Inclusive maximum cabin fare per seat, applied to each leg',
+  })
+  @OptionalButNotNull()
+  @Transform(parsePrice)
+  @IsNumber()
+  @Min(0)
+  maxPrice?: number;
+
+  @ApiPropertyOptional({
+    enum: SORT_FIELDS,
+    default: 'departureTime',
+    description:
+      'Cheapest eligible cabin, shortest duration, or earliest departure first',
+  })
+  @OptionalButNotNull()
+  @IsIn(SORT_FIELDS)
+  sortBy?: FlightSearchSort;
 
   @ApiPropertyOptional({ example: 1, default: 1, minimum: 1 })
   @Transform(parseInteger)
