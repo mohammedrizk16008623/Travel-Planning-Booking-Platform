@@ -21,7 +21,6 @@ import { Roles } from '../auth/decorators/roles.decorator';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.ADMIN)
 @Controller('api/admin')
-@Controller('api/admin')
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 
