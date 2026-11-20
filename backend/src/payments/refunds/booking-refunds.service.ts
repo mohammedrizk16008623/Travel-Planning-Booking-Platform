@@ -1,7 +1,15 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { randomUUID } from 'node:crypto';
 import { Model, Types } from 'mongoose';
 import type Stripe from 'stripe';
+
 import {
   BookingType,
   Payment,
@@ -9,61 +17,204 @@ import {
   PaymentStatus,
 } from '../schemas/payment.schema';
 import { toStripeMinorUnits } from '../stripe-booking-money';
-import { BookingRefund, BookingRefundStatus } from './booking-refund.schema';
+import {
+  BookingRefund,
+  BookingRefundDocument,
+  BookingRefundStatus,
+} from './booking-refund.schema';
+import { RefundAuthorizationService } from './refund-authorization.service';
 
-/** Gives the Stripe client when a refund is actually sent (tests fake it). */
 export const REFUNDS_STRIPE = 'REFUNDS_STRIPE';
 export type StripeProvider = () => Stripe;
 
-/** The refund hook shape both booking modules already call (PAY-03). */
 export interface RefundRequest {
   bookingId: string;
   userId: string;
-  /** In the booking's currency, e.g. 150 or 99.5. */
   amount: number;
-  /** One refund per booking and reason; defaults to 'cancellation'. */
   reason?: string;
 }
+
 export interface RefundOutcome {
   status: 'Pending' | 'Refunded' | 'Failed';
+  // The application's BookingRefund ID, not Stripe's re_... ID.
   refundId?: string;
 }
+
 export interface RefundPortImpl {
   issueRefund(input: RefundRequest): Promise<RefundOutcome>;
 }
 
-const OUTCOME: Record<BookingRefundStatus, RefundOutcome['status']> = {
-  [BookingRefundStatus.REQUESTING]: 'Pending',
-  [BookingRefundStatus.PENDING]: 'Pending',
-  [BookingRefundStatus.SUCCEEDED]: 'Refunded',
-  [BookingRefundStatus.FAILED]: 'Failed',
-};
+const LOCK_MS = 30_000;
 
-/**
- * PAY-03: refunds a cancelled (or changed) booking through the Stripe
- * Refunds API and records it. Used by the hotel and flight booking modules
- * through their refund ports.
- *
- * - The refund goes back to the PaymentIntent that paid the booking.
- * - Never more than what is left of that payment after earlier refunds.
- * - Each (booking, reason) is refunded at most once; a retry returns the
- *   recorded result, and Stripe's idempotency key covers a crash between
- *   the Stripe call and saving its result.
- */
+function publicStatus(
+  status: BookingRefundStatus,
+): RefundOutcome['status'] {
+  if (status === BookingRefundStatus.SUCCEEDED) return 'Refunded';
+  if (status === BookingRefundStatus.FAILED) return 'Failed';
+  return 'Pending';
+}
+
 @Injectable()
 export class BookingRefundsService {
   private readonly logger = new Logger(BookingRefundsService.name);
 
   constructor(
-    @InjectModel(Payment.name) private readonly paymentModel: Model<Payment>,
+    @InjectModel(Payment.name)
+    private readonly payments: Model<Payment>,
     @InjectModel(BookingRefund.name)
-    private readonly refundModel: Model<BookingRefund>,
-    @Inject(REFUNDS_STRIPE) private readonly stripe: StripeProvider,
+    private readonly refunds: Model<BookingRefund>,
+    @Inject(REFUNDS_STRIPE)
+    private readonly stripe: StripeProvider,
+    private readonly authorization: RefundAuthorizationService,
   ) {}
 
-  /** The refund port of one booking type. */
   forBookingType(bookingType: BookingType): RefundPortImpl {
-    return { issueRefund: (input) => this.issueRefund(bookingType, input) };
+    return {
+      issueRefund: (input) => this.issueRefund(bookingType, input),
+    };
+  }
+
+  private result(refund: BookingRefundDocument): RefundOutcome {
+    return {
+      status: publicStatus(refund.status),
+      refundId: refund._id.toString(),
+    };
+  }
+
+  private async acquirePaymentLock(paymentId: Types.ObjectId) {
+    const token = randomUUID();
+    const now = new Date();
+
+    const payment = await this.payments.findOneAndUpdate(
+      {
+        _id: paymentId,
+        $or: [
+          { refundAllocationLockToken: { $exists: false } },
+          { refundAllocationLockToken: null },
+          { refundAllocationLockUntil: { $lte: now } },
+        ],
+      },
+      {
+        $set: {
+          refundAllocationLockToken: token,
+          refundAllocationLockUntil: new Date(
+            now.getTime() + LOCK_MS,
+          ),
+        },
+      },
+      { new: true },
+    ).exec();
+
+    if (!payment) {
+      throw new ConflictException(
+        'Another refund allocation is in progress',
+      );
+    }
+
+    return token;
+  }
+
+  private async releasePaymentLock(
+    paymentId: Types.ObjectId,
+    token: string,
+  ) {
+    await this.payments.updateOne(
+      {
+        _id: paymentId,
+        refundAllocationLockToken: token,
+      },
+      {
+        $unset: {
+          refundAllocationLockToken: '',
+          refundAllocationLockUntil: '',
+        },
+      },
+    ).exec();
+  }
+
+  private async allocatedAmount(
+    paymentId: Types.ObjectId,
+  ): Promise<number> {
+    const rows = await this.refunds.aggregate<{ total: number }>([
+      {
+        $match: {
+          paymentId,
+          status: { $ne: BookingRefundStatus.FAILED },
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: '$amountMinor' },
+        },
+      },
+    ]).exec();
+
+    return rows[0]?.total ?? 0;
+  }
+
+  private async reserveRefund(
+    payment: Payment & { _id: Types.ObjectId },
+    bookingType: BookingType,
+    input: RefundRequest,
+    reason: string,
+    amountMinor: number,
+  ): Promise<BookingRefundDocument> {
+    const token = await this.acquirePaymentLock(payment._id);
+
+    try {
+      const key = {
+        bookingType,
+        bookingId: input.bookingId,
+        reason,
+      };
+
+      const previous = await this.refunds.findOne(key).exec();
+
+      if (previous) {
+        if (
+          previous.paymentId.toString() !== payment._id.toString() ||
+          previous.amountMinor !== amountMinor ||
+          previous.currency !== payment.currency
+        ) {
+          throw new ConflictException(
+            'Refund operation does not match the existing record',
+          );
+        }
+
+        return previous;
+      }
+
+      const allocated = await this.allocatedAmount(payment._id);
+
+      if (allocated + amountMinor > payment.amountMinor) {
+        throw new ConflictException(
+          'Refund exceeds the remaining refundable balance',
+        );
+      }
+
+      try {
+        return await this.refunds.create({
+          ...key,
+          paymentId: payment._id,
+          amountMinor,
+          currency: payment.currency,
+          status: BookingRefundStatus.READY,
+        });
+      } catch (error) {
+        if ((error as { code?: number }).code !== 11000) {
+          throw error;
+        }
+
+        const concurrent = await this.refunds.findOne(key).exec();
+
+        if (!concurrent) throw error;
+
+        return concurrent;
+      }
+    } finally {
+      await this.releasePaymentLock(payment._id, token);
+    }
   }
 
   async issueRefund(
@@ -71,142 +222,173 @@ export class BookingRefundsService {
     input: RefundRequest,
   ): Promise<RefundOutcome> {
     const reason = input.reason ?? 'cancellation';
-    const key = { bookingType, bookingId: input.bookingId, reason };
+    const key = {
+      bookingType,
+      bookingId: input.bookingId,
+      reason,
+    };
 
-    // Already requested for this reason: never twice.
-    const existing = await this.refundModel.findOne(key).lean();
-    if (
-      existing?.stripeRefundId ||
-      existing?.status === BookingRefundStatus.FAILED
-    ) {
-      return this.outcome(existing);
+    const existing = await this.refunds.findOne(key).exec();
+
+    // Existing attempts are never sent again directly.
+    // A recovery service must first establish the Stripe outcome.
+    if (existing) {
+      return this.result(existing);
     }
 
-    const payment = await this.paymentModel
-      .findOne({
-        bookingType,
-        bookingId: input.bookingId,
-        status: PaymentStatus.SUCCEEDED,
-        stripePaymentIntentId: { $exists: true },
-      })
-      .sort({ createdAt: -1 })
-      .lean();
+    const payment = await this.payments.findOne({
+      bookingType,
+      bookingId: input.bookingId,
+      status: PaymentStatus.SUCCEEDED,
+      stripePaymentIntentId: { $type: 'string' },
+    }).sort({ createdAt: -1 }).exec();
+
     if (!payment?.stripePaymentIntentId) {
-      return this.fail(key, existing, 'No successful payment for this booking');
+      this.logger.warn(
+        `Refund ineligible: no successful payment for ${bookingType}:${input.bookingId}`,
+      );
+      return { status: 'Failed' };
+    }
+
+    if (
+      payment.refundStatus &&
+      payment.refundStatus !== PaymentRefundStatus.NOT_REQUIRED
+    ) {
+      return { status: 'Failed' };
     }
 
     let amountMinor: number;
+
     try {
-      amountMinor = toStripeMinorUnits(input.amount, payment.currency);
+      amountMinor = toStripeMinorUnits(
+        input.amount,
+        payment.currency,
+      );
     } catch {
-      return this.fail(key, existing, `Invalid refund amount ${input.amount}`);
+      return { status: 'Failed' };
     }
 
-    let record = existing;
-    if (!record) {
-      // A late-payment refund (expired hold) already returned everything.
-      if (payment.refundStatus !== PaymentRefundStatus.NOT_REQUIRED) {
-        return this.fail(key, null, 'The payment was already refunded');
-      }
-      const refunded = await this.refundedSoFar(payment._id);
-      if (refunded + amountMinor > payment.amountMinor) {
-        return this.fail(
-          key,
-          null,
-          `Refund ${amountMinor} exceeds what is left of the payment (${payment.amountMinor - refunded})`,
-        );
-      }
-      try {
-        record = (
-          await this.refundModel.create({
-            ...key,
-            paymentId: payment._id,
-            amountMinor,
-            currency: payment.currency,
-          })
-        ).toObject();
-      } catch (error) {
-        // The same refund requested at the same moment: the other request
-        // sends it.
-        if ((error as { code?: number }).code === 11000) {
-          return { status: 'Pending' };
-        }
-        throw error;
-      }
+    if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+      return { status: 'Failed' };
     }
 
-    let refund: Stripe.Refund;
+    let record: BookingRefundDocument;
+
+    await this.authorization.assertAuthorized(
+  bookingType,
+  input,
+  payment.currency,
+  amountMinor,
+);
+
     try {
-      refund = await this.stripe().refunds.create(
+      record = await this.reserveRefund(
+        payment,
+        bookingType,
+        input,
+        reason,
+        amountMinor,
+      );
+    } catch (error) {
+      if (error instanceof ConflictException) {
+        this.logger.warn(error.message);
+        return { status: 'Failed' };
+      }
+      throw error;
+    }
+
+    // READY -> REQUESTING is a single atomic claim.
+    // The losing process must not submit a second Stripe operation.
+    const claimed = await this.refunds.findOneAndUpdate(
+      {
+        _id: record._id,
+        status: BookingRefundStatus.READY,
+      },
+      {
+        $set: {
+          status: BookingRefundStatus.REQUESTING,
+        },
+      },
+      { new: true },
+    ).exec();
+
+    if (!claimed) {
+      const current = await this.refunds.findById(record._id).exec();
+      return current ? this.result(current) : { status: 'Pending' };
+    }
+
+    let stripeRefund: Stripe.Refund;
+
+    try {
+      stripeRefund = await this.stripe().refunds.create(
         {
           payment_intent: payment.stripePaymentIntentId,
-          amount: record.amountMinor,
+          amount: claimed.amountMinor,
           metadata: {
+            localRefundId: claimed._id.toString(),
             bookingType,
             bookingId: input.bookingId,
             reason,
             paymentId: payment._id.toString(),
           },
         },
-        { idempotencyKey: `booking-refund-${record._id.toString()}` },
+        {
+          idempotencyKey:
+            `booking-refund-${claimed._id.toString()}`,
+        },
       );
     } catch (error) {
-      // Not recorded as failed: the next attempt reuses the same idempotency
-      // key, so Stripe never refunds twice.
+      // A timeout may occur AFTER Stripe creates the refund.
+      // Keep this operation unresolved, not Failed.
       this.logger.warn(
-        `Stripe refund failed for ${bookingType} booking ${input.bookingId}: ${String(error)}`,
+        `Refund ${claimed._id.toString()} needs reconciliation: ${String(error)}`,
       );
-      throw error;
+
+      await this.refunds.updateOne(
+        { _id: claimed._id },
+        {
+          $set: {
+            status: BookingRefundStatus.RECONCILIATION_REQUIRED,
+            reconciliationError:
+              'Stripe result could not be confirmed',
+          },
+        },
+      ).exec();
+
+      return {
+        status: 'Pending',
+        refundId: claimed._id.toString(),
+      };
     }
+
+    const stripeStatus = stripeRefund.status;
 
     const status =
-      refund.status === 'succeeded'
+      stripeStatus === 'succeeded'
         ? BookingRefundStatus.SUCCEEDED
-        : refund.status === 'failed' || refund.status === 'canceled'
+        : stripeStatus === 'failed' ||
+            stripeStatus === 'canceled'
           ? BookingRefundStatus.FAILED
           : BookingRefundStatus.PENDING;
-    await this.refundModel.updateOne(
-      { _id: record._id },
-      { $set: { status, stripeRefundId: refund.id } },
-    );
-    return { status: OUTCOME[status], refundId: refund.id };
-  }
 
-  private async refundedSoFar(paymentId: Types.ObjectId): Promise<number> {
-    const [result] = await this.refundModel.aggregate<{ total: number }>([
+    await this.refunds.updateOne(
+      { _id: claimed._id },
       {
-        $match: { paymentId, status: { $ne: BookingRefundStatus.FAILED } },
+        $set: {
+          status,
+          stripeRefundId: stripeRefund.id,
+          lastReconciledAt: new Date(),
+          ...(status === BookingRefundStatus.SUCCEEDED ||
+          status === BookingRefundStatus.FAILED
+            ? { resolvedAt: new Date() }
+            : {}),
+        },
       },
-      { $group: { _id: null, total: { $sum: '$amountMinor' } } },
-    ]);
-    return result?.total ?? 0;
-  }
+    ).exec();
 
-  private outcome(record: {
-    status: BookingRefundStatus;
-    stripeRefundId?: string;
-  }) {
     return {
-      status: OUTCOME[record.status],
-      ...(record.stripeRefundId ? { refundId: record.stripeRefundId } : {}),
+      status: publicStatus(status),
+      refundId: claimed._id.toString(),
     };
-  }
-
-  /** Records why a refund cannot be made (for manual follow-up). */
-  private async fail(
-    key: { bookingType: BookingType; bookingId: string; reason: string },
-    existing: { _id: Types.ObjectId } | null,
-    failureReason: string,
-  ): Promise<RefundOutcome> {
-    this.logger.warn(
-      `Refund not possible for ${key.bookingType} booking ${key.bookingId} (${key.reason}): ${failureReason}`,
-    );
-    if (existing) {
-      await this.refundModel.updateOne(
-        { _id: existing._id },
-        { $set: { status: BookingRefundStatus.FAILED, failureReason } },
-      );
-    }
-    return { status: 'Failed' };
   }
 }

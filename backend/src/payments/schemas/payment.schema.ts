@@ -120,6 +120,12 @@ export class Payment {
 
   @Prop({ type: Date })
   webhookProcessingLeaseExpiresAt?: Date;
+
+  @Prop({ type: String })
+refundAllocationLockToken?: string;
+
+@Prop({ type: Date })
+refundAllocationLockUntil?: Date;
 }
 
 export const PaymentSchema = SchemaFactory.createForClass(Payment);

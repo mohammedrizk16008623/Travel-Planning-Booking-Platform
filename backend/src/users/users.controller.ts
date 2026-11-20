@@ -5,7 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Patch,
-  Post,
+  Delete,
   Req,
   Res,
   UnauthorizedException,
@@ -69,7 +69,7 @@ export class UsersController {
    * ACC-12: deactivate my own account. The current password confirms it.
    * The session ends and the cookies are cleared.
    */
-  @Post('me/deactivate')
+  @Delete('me')
   @HttpCode(HttpStatus.OK)
   @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Deactivate my account (ACC-12)' })
