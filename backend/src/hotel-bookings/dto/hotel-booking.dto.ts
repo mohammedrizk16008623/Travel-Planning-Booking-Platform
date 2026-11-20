@@ -12,6 +12,7 @@ import {
   Max,
   Min,
   ValidateNested,
+  IsBoolean,
 } from 'class-validator';
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -62,4 +63,15 @@ export class CreateHotelBookingDto {
   @ValidateNested({ each: true })
   @Type(() => BookingRoomDto)
   rooms!: BookingRoomDto[];
+
+
+  @ApiPropertyOptional({
+    description:
+      'Explicit confirmation that the customer accepts the current hotel policies',
+    example: true,
+  })
+  @IsOptional()
+  @IsBoolean()
+  acceptPolicies?: boolean;
+
 }

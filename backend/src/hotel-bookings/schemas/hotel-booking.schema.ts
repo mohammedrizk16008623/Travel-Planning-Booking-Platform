@@ -62,6 +62,29 @@ export class HotelBooking {
   @Prop({ required: true, min: 0.01 })
   totalPrice!: number;
 
+
+  // Currency snapshot for the price stored on this booking.
+  // Existing reservations without a currency are not payable.
+  @Prop({
+    type: String,
+    uppercase: true,
+    match: /^[A-Z]{3}$/,
+  })
+  currency?: string;
+
+  // Set only when the customer explicitly accepts policies.
+  @Prop({ type: Date, default: null })
+  policiesAcceptedAt!: Date | null;
+
+  // Version of the hotel's policy accepted by the customer.
+  @Prop({ type: Date, default: null })
+  acceptedPolicyUpdatedAt!: Date | null;
+
+  // Set atomically when Stripe payment confirms this booking.
+  @Prop({ type: String, index: true })
+  stripePaymentIntentId?: string;
+
+
   @Prop({
     required: true,
     enum: HotelBookingStatus,

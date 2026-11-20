@@ -19,9 +19,24 @@ import { StripeClient } from './stripe.config';
 import { BookingPaymentAdapter } from './booking-payment.adapter';
 import { BOOKING_PAYMENT_PROVIDER } from './interfaces/booking-payment.interface';
 
+
+import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
+
+import {
+  HotelBooking,
+  HotelBookingSchema,
+} from '../hotel-bookings/schemas/hotel-booking.schema';
+
+import {
+  Hotel,
+  HotelSchema,
+} from '../hotels/schemas/hotel.schema';
+
+
 @Module({
   imports: [
     UsersModule,
+    HotelBookingsModule,
 
     JwtModule.registerAsync({
       inject: [ConfigService],
@@ -45,6 +60,17 @@ import { BOOKING_PAYMENT_PROVIDER } from './interfaces/booking-payment.interface
         name: StripeWebhookEvent.name,
         schema: StripeWebhookEventSchema,
       },
+
+
+      {
+        name: HotelBooking.name,
+        schema: HotelBookingSchema,
+      },
+      {
+        name: Hotel.name,
+        schema: HotelSchema,
+      },
+
     ]),
   ],
 
