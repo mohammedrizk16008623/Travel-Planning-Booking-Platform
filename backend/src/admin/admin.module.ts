@@ -14,6 +14,10 @@ import {
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
 
+import { AuditLog, AuditLogSchema } from './schemas/audit-log.schema';
+import { AuditLogsController } from './audit-logs.controller';
+import { AuditLogsService } from './audit-logs.service';
+
 import { ModeratorsController } from './moderators.controller';
 import { ModeratorsService } from './moderators.service';
 
@@ -30,6 +34,7 @@ import {
     UsersModule,
     AuthModule,
     MongooseModule.forFeature([
+      { name: AuditLog.name, schema: AuditLogSchema },
       { name: Hotel.name, schema: HotelSchema },
       { name: ContentReport.name, schema: ContentReportSchema },
       { name: Itinerary.name, schema: ItinerarySchema },
@@ -37,11 +42,13 @@ import {
   ],
   controllers: [
     AdminController,
+    AuditLogsController,
     ModeratorsController,
     ModerationController,
   ],
   providers: [
     AdminService,
+    AuditLogsService,
     ModeratorsService,
     ModerationService,
   ],
