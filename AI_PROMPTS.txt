@@ -1590,3 +1590,32 @@ Tests run end to end over HTTP against an in-memory MongoDB with the real hooks
 of every module; each protection was also broken on purpose to check a test
 fails. The whole app was started once to check the module wiring.
 
+================================================
+Date: 2026-11-20
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: PAY-03, HTL-21, FLT-09, FLT-27, PAY-01
+
+Prompt:
+(Same request: fix the problems found in the HTL audit.)
+
+How the output was used:
+The audit found that refunds of cancelled bookings never reached Stripe:
+the hotel and flight booking modules both had a refund hook, but nothing
+filled it, so every refund stayed "Pending". Claude added a small
+RefundsModule (BookingRefundsService) that both booking modules use:
+- It refunds the booking's successful Stripe payment through the Stripe
+  Refunds API, in minor units, and records each refund in booking_refunds.
+- Each (booking, reason) is refunded at most once, also when requested twice
+  at the same moment; a Stripe error is retried with the same idempotency
+  key, so the customer is never refunded twice.
+- Never more than what is left of the payment; a payment already refunded
+  after a late payment is not refunded again.
+- A flight change refund (FLT-27) uses its own reason, separate from a later
+  cancellation refund.
+- PAYMENT_BOOKING_CURRENCY added to .env.example (hotel holds cannot be paid
+  without it).
+Tests run against an in-memory MongoDB with a fake Stripe client; the full
+app was started to check the wiring.
+
+================================================

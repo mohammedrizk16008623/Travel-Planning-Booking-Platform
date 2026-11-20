@@ -52,5 +52,7 @@ export interface RefundPort {
     bookingId: string;
     userId: string;
     amount: number;
+    /** One refund per booking and reason; defaults to 'cancellation'. */
+    reason?: string;
   }): Promise<{ status: 'Pending' | 'Refunded' | 'Failed'; refundId?: string }>;
 }

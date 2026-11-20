@@ -1,0 +1,65 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
+import { BookingType } from '../schemas/payment.schema';
+
+export type BookingRefundDocument = HydratedDocument<BookingRefund>;
+
+export enum BookingRefundStatus {
+  REQUESTING = 'requesting',
+  PENDING = 'pending',
+  SUCCEEDED = 'succeeded',
+  FAILED = 'failed',
+}
+
+/**
+ * PAY-03: one refund of a booking's payment through Stripe, for one reason
+ * (a cancellation, or the fare difference of a flight change). The unique
+ * index makes each refund happen at most once, also when it is requested
+ * twice at the same moment or retried later.
+ */
+@Schema({ collection: 'booking_refunds', timestamps: true })
+export class BookingRefund {
+  @Prop({ type: String, required: true, enum: Object.values(BookingType) })
+  bookingType!: BookingType;
+
+  @Prop({ type: String, required: true })
+  bookingId!: string;
+
+  /** 'cancellation', or e.g. 'change:0' for the first flight change. */
+  @Prop({ type: String, required: true })
+  reason!: string;
+
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Payment', required: true })
+  paymentId!: Types.ObjectId;
+
+  @Prop({ type: Number, required: true, min: 1 })
+  amountMinor!: number;
+
+  @Prop({ type: String, required: true, uppercase: true })
+  currency!: string;
+
+  @Prop({
+    type: String,
+    required: true,
+    enum: Object.values(BookingRefundStatus),
+    default: BookingRefundStatus.REQUESTING,
+  })
+  status!: BookingRefundStatus;
+
+  @Prop({ type: String })
+  stripeRefundId?: string;
+
+  @Prop({ type: String })
+  failureReason?: string;
+
+  createdAt!: Date;
+  updatedAt!: Date;
+}
+
+export const BookingRefundSchema = SchemaFactory.createForClass(BookingRefund);
+
+BookingRefundSchema.index(
+  { bookingType: 1, bookingId: 1, reason: 1 },
+  { unique: true, name: 'one_refund_per_booking_reason' },
+);
+BookingRefundSchema.index({ paymentId: 1 });
