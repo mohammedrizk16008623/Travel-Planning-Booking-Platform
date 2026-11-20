@@ -1,4 +1,3 @@
-
 import {
   ConflictException,
   Injectable,
@@ -52,10 +51,7 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
     }
   }
 
-  private validIds(
-    bookingId: string,
-    userId?: string,
-  ): boolean {
+  private validIds(bookingId: string, userId?: string): boolean {
     return (
       Types.ObjectId.isValid(bookingId) &&
       (userId === undefined || Types.ObjectId.isValid(userId))
@@ -121,32 +117,24 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
 
     if (!booking) return null;
 
-    const currency = normalizeBookingCurrency(
-      booking.currency,
-    );
+    const currency = normalizeBookingCurrency(booking.currency);
 
     // Ensure the customer accepted the same policy version
     // associated with this hotel booking.
     if (booking.policiesAcceptedAt) {
-      const hotel = await this.hotelModel
-        .findById(booking.hotelId)
-        .exec();
+      const hotel = await this.hotelModel.findById(booking.hotelId).exec();
 
       if (!hotel) {
-        throw new ConflictException(
-          'Booking hotel no longer exists',
-        );
+        throw new ConflictException('Booking hotel no longer exists');
       }
 
       const currentVersion = hotel.policy?.updatedAt;
-      const acceptedVersion =
-        booking.acceptedPolicyUpdatedAt;
+      const acceptedVersion = booking.acceptedPolicyUpdatedAt;
 
       if (
         !(currentVersion instanceof Date) ||
         !(acceptedVersion instanceof Date) ||
-        currentVersion.getTime() !==
-          acceptedVersion.getTime()
+        currentVersion.getTime() !== acceptedVersion.getTime()
       ) {
         throw new ConflictException(
           'Hotel policies changed; create a new booking',
@@ -159,12 +147,8 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
       userId: booking.userId.toString(),
       status: booking.status,
       holdExpiresAt: booking.holdExpiresAt as Date,
-      policiesAcceptedAt:
-        booking.policiesAcceptedAt ?? null,
-      amountMinor: toStripeMinorUnits(
-        booking.totalPrice,
-        currency,
-      ),
+      policiesAcceptedAt: booking.policiesAcceptedAt ?? null,
+      amountMinor: toStripeMinorUnits(booking.totalPrice, currency),
       currency,
     };
   }
@@ -189,9 +173,7 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
     // Resolve an elapsed pending hold before returning its state.
     await this.expireBookingHold(bookingType, bookingId);
 
-    const booking = await this.bookingModel
-      .findById(bookingId)
-      .exec();
+    const booking = await this.bookingModel.findById(bookingId).exec();
 
     if (!booking || !booking.holdExpiresAt) {
       return null;
@@ -204,34 +186,32 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
     };
   }
 
+  async expireBookingHold(
+    bookingType: SupportedBookingType,
+    bookingId: string,
+  ): Promise<void> {
+    if (bookingType === 'flight') {
+      return this.flightBookings.expireBookingHold(bookingId);
+    }
+    this.assertHotelBooking(bookingType);
 
-async expireBookingHold(
-  bookingType: SupportedBookingType,
-  bookingId: string,
-): Promise<void> {
-  if (bookingType === 'flight') {
-    return this.flightBookings.expireBookingHold(bookingId);
-  }
-  this.assertHotelBooking(bookingType);
+    if (!this.validIds(bookingId)) {
+      return;
+    }
 
-  if (!this.validIds(bookingId)) {
-    return;
-  }
-
-  await this.bookingModel.updateOne(
-    {
-      _id: bookingId,
-      status: HotelBookingStatus.PENDING_PAYMENT,
-      holdExpiresAt: { $lte: new Date() },
-    },
-    {
-      $set: {
-        status: HotelBookingStatus.EXPIRED,
+    await this.bookingModel.updateOne(
+      {
+        _id: bookingId,
+        status: HotelBookingStatus.PENDING_PAYMENT,
+        holdExpiresAt: { $lte: new Date() },
       },
-    },
-  );
-}
-
+      {
+        $set: {
+          status: HotelBookingStatus.EXPIRED,
+        },
+      },
+    );
+  }
 
   async confirmPaidBookingAtomically(
     bookingType: SupportedBookingType,
@@ -266,10 +246,7 @@ async expireBookingHold(
     );
 
     if (result !== 'confirmed') {
-      throw new ConflictException(
-        'Booking cannot be confirmed',
-      );
+      throw new ConflictException('Booking cannot be confirmed');
     }
   }
-
 }

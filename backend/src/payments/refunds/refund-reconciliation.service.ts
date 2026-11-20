@@ -1,21 +1,11 @@
-
-import {
-  Inject,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import type Stripe from 'stripe';
 
 import { NotificationsService } from '../../notifications/notifications.service';
-import {
-  HotelBooking,
-} from '../../hotel-bookings/schemas/hotel-booking.schema';
-import {
-  FlightBooking,
-} from '../../flight-bookings/schemas/flight-booking.schema';
+import { HotelBooking } from '../../hotel-bookings/schemas/hotel-booking.schema';
+import { FlightBooking } from '../../flight-bookings/schemas/flight-booking.schema';
 import { BookingType, Payment } from '../schemas/payment.schema';
 import { toStripeMinorUnits } from '../stripe-booking-money';
 import {
@@ -30,8 +20,7 @@ import { FlightBookingStatus } from '../../flight-bookings/flight-bookings.const
 
 @Injectable()
 export class RefundReconciliationService {
-  private readonly logger =
-    new Logger(RefundReconciliationService.name);
+  private readonly logger = new Logger(RefundReconciliationService.name);
 
   constructor(
     @InjectModel(BookingRefund.name)
@@ -88,9 +77,7 @@ export class RefundReconciliationService {
       return stripe.refunds.retrieve(record.stripeRefundId);
     }
 
-    const payment = await this.payments.findById(
-      record.paymentId,
-    ).exec();
+    const payment = await this.payments.findById(record.paymentId).exec();
 
     if (!payment?.stripePaymentIntentId) {
       return null;
@@ -101,7 +88,7 @@ export class RefundReconciliationService {
     let cursor: string | undefined;
     let match: Stripe.Refund | null = null;
 
-    do {
+    for (;;) {
       const page = await stripe.refunds.list({
         payment_intent: payment.stripePaymentIntentId,
         limit: 100,
@@ -109,10 +96,7 @@ export class RefundReconciliationService {
       });
 
       for (const item of page.data) {
-        if (
-          item.metadata?.localRefundId ===
-          record._id.toString()
-        ) {
+        if (item.metadata?.localRefundId === record._id.toString()) {
           if (match) {
             throw new Error(
               'Multiple Stripe refunds match one local operation',
@@ -132,7 +116,7 @@ export class RefundReconciliationService {
       }
 
       cursor = last.id;
-    } while (true);
+    }
 
     return match;
   }
@@ -154,18 +138,20 @@ export class RefundReconciliationService {
       if (!booking) return null;
 
       if (record.reason === 'cancellation') {
-        await this.hotels.updateOne(
-          {
-            _id: bookingId,
-            status: HotelBookingStatus.CANCELLED,
-          },
-          {
-            $set: {
-              refundStatus: status,
-              refundId: record._id.toString(),
+        await this.hotels
+          .updateOne(
+            {
+              _id: bookingId,
+              status: HotelBookingStatus.CANCELLED,
             },
-          },
-        ).exec();
+            {
+              $set: {
+                refundStatus: status,
+                refundId: record._id.toString(),
+              },
+            },
+          )
+          .exec();
       }
 
       return booking.userId.toString();
@@ -177,18 +163,20 @@ export class RefundReconciliationService {
       if (!booking) return null;
 
       if (record.reason === 'cancellation') {
-        await this.flights.updateOne(
-  {
-    _id: bookingId,
-    status: FlightBookingStatus.CANCELLED,
-  },
-          {
-            $set: {
-              refundStatus: status,
-              refundId: record._id.toString(),
+        await this.flights
+          .updateOne(
+            {
+              _id: bookingId,
+              status: FlightBookingStatus.CANCELLED,
             },
-          },
-        ).exec();
+            {
+              $set: {
+                refundStatus: status,
+                refundId: record._id.toString(),
+              },
+            },
+          )
+          .exec();
       } else {
         const match = /^change:(\d+)$/.exec(record.reason);
 
@@ -200,16 +188,17 @@ export class RefundReconciliationService {
             index >= 0 &&
             index < (booking.changes?.length ?? 0)
           ) {
-            await this.flights.updateOne(
-              { _id: bookingId },
-              {
-                $set: {
-                  [`changes.${index}.refundStatus`]: status,
-                  [`changes.${index}.refundId`]:
-                    record._id.toString(),
+            await this.flights
+              .updateOne(
+                { _id: bookingId },
+                {
+                  $set: {
+                    [`changes.${index}.refundStatus`]: status,
+                    [`changes.${index}.refundId`]: record._id.toString(),
+                  },
                 },
-              },
-            ).exec();
+              )
+              .exec();
           }
         }
       }
@@ -220,10 +209,7 @@ export class RefundReconciliationService {
     return null;
   }
 
-  private async notifyFinal(
-    record: BookingRefundDocument,
-    userId: string,
-  ) {
+  private async notifyFinal(record: BookingRefundDocument, userId: string) {
     if (
       record.status !== BookingRefundStatus.SUCCEEDED &&
       record.status !== BookingRefundStatus.FAILED
@@ -233,17 +219,14 @@ export class RefundReconciliationService {
 
     if (record.notificationSentAt) return;
 
-    const succeeded =
-      record.status === BookingRefundStatus.SUCCEEDED;
+    const succeeded = record.status === BookingRefundStatus.SUCCEEDED;
     const amount = record.amountMinor / toStripeMinorUnits(1, record.currency);
 
     await this.notifications.notify(
       userId,
       {
         type: 'payment_refund_updated',
-        title: succeeded
-          ? 'Refund completed'
-          : 'Refund failed',
+        title: succeeded ? 'Refund completed' : 'Refund failed',
         message: succeeded
           ? `Your refund of ${amount} ${record.currency} has been completed.`
           : `Your refund could not be completed. Please contact support.`,
@@ -257,8 +240,7 @@ export class RefundReconciliationService {
         },
       },
       {
-        dedupeKey:
-          `pay03:refund:${record._id.toString()}:${record.status}`,
+        dedupeKey: `pay03:refund:${record._id.toString()}:${record.status}`,
       },
     );
 
@@ -359,9 +341,7 @@ export class RefundReconciliationService {
           return;
         }
 
-        const payment = await this.payments.findById(
-          record.paymentId,
-        ).exec();
+        const payment = await this.payments.findById(record.paymentId).exec();
 
         const intent =
           typeof stripeRefund.payment_intent === 'string'
@@ -374,9 +354,7 @@ export class RefundReconciliationService {
           stripeRefund.amount !== record.amountMinor ||
           stripeRefund.currency.toUpperCase() !== record.currency
         ) {
-          throw new Error(
-            'Stripe refund does not match the original payment',
-          );
+          throw new Error('Stripe refund does not match the original payment');
         }
 
         const status = this.statusOf(stripeRefund);

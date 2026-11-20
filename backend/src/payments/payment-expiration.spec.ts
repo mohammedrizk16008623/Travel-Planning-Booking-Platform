@@ -16,13 +16,10 @@ describe('PaymentIntent expiration classification', () => {
   ] as const)(
     'classifies %s as %s',
     (status, expected: PaymentExpirationDecision) => {
-      expect(
-        classifyPaymentIntentForExpiration(status),
-      ).toBe(expected);
+      expect(classifyPaymentIntentForExpiration(status)).toBe(expected);
     },
   );
 });
-
 
 describe('Booking expiration safety', () => {
   const now = new Date('2026-11-19T12:00:00Z');
@@ -34,9 +31,9 @@ describe('Booking expiration safety', () => {
   };
 
   it('accepts an expired booking', () => {
-    expect(
-      isBookingSafelyExpired(expiredBooking, 'booking-123', now),
-    ).toBe(true);
+    expect(isBookingSafelyExpired(expiredBooking, 'booking-123', now)).toBe(
+      true,
+    );
   });
 
   it('rejects a confirmed booking', () => {
@@ -73,15 +70,13 @@ describe('Booking expiration safety', () => {
   });
 
   it('rejects a mismatched booking ID', () => {
-    expect(
-      isBookingSafelyExpired(expiredBooking, 'another-booking', now),
-    ).toBe(false);
+    expect(isBookingSafelyExpired(expiredBooking, 'another-booking', now)).toBe(
+      false,
+    );
   });
 
   it('rejects missing booking data', () => {
-    expect(
-      isBookingSafelyExpired(null, 'booking-123', now),
-    ).toBe(false);
+    expect(isBookingSafelyExpired(null, 'booking-123', now)).toBe(false);
   });
 
   it('rejects an invalid expiration timestamp', () => {

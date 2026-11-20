@@ -26,20 +26,19 @@ export interface BookingPaymentProvider {
   ): Promise<void>;
 
   getBookingForUser(
-  bookingType: 'flight' | 'hotel',
-  bookingId: string,
-  userId: string,
+    bookingType: 'flight' | 'hotel',
+    bookingId: string,
+    userId: string,
   ): Promise<{ bookingId: string; userId: string } | null>;
 
-
-getBookingExpirationState(
-  bookingType: 'flight' | 'hotel',
-  bookingId: string,
-): Promise<{
-  bookingId: string;
-  status: string;
-  holdExpiresAt: Date;
-} | null>;
+  getBookingExpirationState(
+    bookingType: 'flight' | 'hotel',
+    bookingId: string,
+  ): Promise<{
+    bookingId: string;
+    status: string;
+    holdExpiresAt: Date;
+  } | null>;
 
   confirmPaidBookingAtomically(
     bookingType: BookingType,
@@ -47,11 +46,8 @@ getBookingExpirationState(
     stripePaymentIntentId: string,
     terms?: BookingPaymentTerms,
   ): Promise<BookingConfirmationOutcome>;
-
 }
 
 export const BOOKING_PAYMENT_PROVIDER = Symbol('BOOKING_PAYMENT_PROVIDER');
 
-export type BookingConfirmationOutcome =
-  | 'confirmed'
-  | 'expired';
+export type BookingConfirmationOutcome = 'confirmed' | 'expired';

@@ -78,11 +78,11 @@ describe('Booking refunds through Stripe (PAY-03)', () => {
         NotificationsService,
         { provide: REFUNDS_STRIPE, useValue: () => stripe },
         {
-  provide: RefundAuthorizationService,
-  useValue: {
-    assertAuthorized: jest.fn().mockResolvedValue(undefined),
-  },
-},
+          provide: RefundAuthorizationService,
+          useValue: {
+            assertAuthorized: jest.fn().mockResolvedValue(undefined),
+          },
+        },
       ],
     }).compile();
     connection = moduleRef.get(getConnectionToken());
@@ -188,19 +188,19 @@ describe('Booking refunds through Stripe (PAY-03)', () => {
     const paymentId = await payment();
 
     await expect(refund(375)).resolves.toEqual({
-  status: 'Refunded',
-  refundId: expect.any(String),
-});
+      status: 'Refunded',
+      refundId: expect.any(String) as string,
+    });
 
-const savedRefund = await col('booking_refunds').findOne({});
+    const savedRefund = await col('booking_refunds').findOne({});
 
-expect(savedRefund).toMatchObject({
-  paymentId,
-  amountMinor: 37500,
-  currency: 'EGP',
-  status: 'succeeded',
-  stripeRefundId: 're_1',
-});
+    expect(savedRefund).toMatchObject({
+      paymentId,
+      amountMinor: 37500,
+      currency: 'EGP',
+      status: 'succeeded',
+      stripeRefundId: 're_1',
+    });
 
     const [params, options] = createRefund.mock.calls[0];
     expect(params).toMatchObject({
@@ -238,14 +238,14 @@ expect(savedRefund).toMatchObject({
     await payment();
 
     const first = await refund(100);
-const second = await refund(100);
+    const second = await refund(100);
 
-expect(first).toEqual({
-  status: 'Refunded',
-  refundId: expect.any(String),
-});
+    expect(first).toEqual({
+      status: 'Refunded',
+      refundId: expect.any(String) as string,
+    });
 
-expect(second).toEqual(first);
+    expect(second).toEqual(first);
     expect(createRefund).toHaveBeenCalledTimes(1);
 
     await col('booking_refunds').deleteMany({});
@@ -271,60 +271,52 @@ expect(second).toEqual(first);
     expect(createRefund).toHaveBeenCalledTimes(2);
   });
 
+  it('does not blindly retry an uncertain Stripe refund', async () => {
+    await payment();
 
-it('does not blindly retry an uncertain Stripe refund', async () => {
-  await payment();
+    createRefund.mockRejectedValueOnce(new Error('Network connection lost'));
 
-  createRefund.mockRejectedValueOnce(
-    new Error('Network connection lost'),
-  );
+    const first = await refund(100);
 
-  const first = await refund(100);
+    expect(first.status).toBe('Pending');
+    expect(first.refundId).toBeDefined();
 
-  expect(first.status).toBe('Pending');
-  expect(first.refundId).toBeDefined();
+    const second = await refund(100);
 
-  const second = await refund(100);
+    expect(second).toEqual(first);
+    expect(createRefund).toHaveBeenCalledTimes(1);
 
-  expect(second).toEqual(first);
-  expect(createRefund).toHaveBeenCalledTimes(1);
+    const record = await col('booking_refunds').findOne({});
 
-  const record = await col('booking_refunds').findOne({});
-
-  expect(record).toMatchObject({
-    status: 'reconciliation_required',
-    amountMinor: 10000,
+    expect(record).toMatchObject({
+      status: 'reconciliation_required',
+      amountMinor: 10000,
+    });
   });
-});
 
+  it('does not allocate two concurrent refunds beyond payment value', async () => {
+    await payment();
 
-it('does not allocate two concurrent refunds beyond payment value', async () => {
-  await payment();
+    const outcomes = await Promise.all([
+      refund(500, 'change:0'),
+      refund(500, 'cancellation'),
+    ]);
 
-  const outcomes = await Promise.all([
-    refund(500, 'change:0'),
-    refund(500, 'cancellation'),
-  ]);
+    const records = await col('booking_refunds')
+      .find<{ status: string; amountMinor: number }>({})
+      .toArray();
 
-  const records = await col('booking_refunds')
-    .find({})
-    .toArray();
+    const allocated = records
+      .filter((r) => r.status !== 'failed')
+      .reduce((sum, r) => sum + r.amountMinor, 0);
 
-  const allocated = records
-    .filter((r) => r.status !== 'failed')
-    .reduce((sum, r) => sum + r.amountMinor, 0);
+    // Original payment is 750.00 EGP.
+    expect(allocated).toBeLessThanOrEqual(75000);
 
-  // Original payment is 750.00 EGP.
-  expect(allocated).toBeLessThanOrEqual(75000);
+    expect(createRefund).toHaveBeenCalledTimes(1);
 
-  expect(createRefund).toHaveBeenCalledTimes(1);
-
-  expect(
-    outcomes.filter((o) => o.status === 'Refunded'),
-  ).toHaveLength(1);
-});
-
-
+    expect(outcomes.filter((o) => o.status === 'Refunded')).toHaveLength(1);
+  });
 
   it("Stripe's pending status is reported as Pending", async () => {
     await payment();

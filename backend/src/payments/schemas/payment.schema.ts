@@ -19,7 +19,6 @@ export enum BookingConfirmationStatus {
   CONFIRMED = 'confirmed',
 }
 
-
 export enum PaymentRefundStatus {
   NOT_REQUIRED = 'not_required',
   REQUIRED = 'required',
@@ -29,7 +28,6 @@ export enum PaymentRefundStatus {
   FAILED = 'failed',
   RECONCILIATION_REQUIRED = 'reconciliation_required',
 }
-
 
 export enum BookingType {
   FLIGHT = 'flight',
@@ -96,7 +94,6 @@ export class Payment {
   })
   bookingConfirmationStatus!: BookingConfirmationStatus;
 
-
   @Prop({
     type: String,
     enum: Object.values(PaymentRefundStatus),
@@ -114,7 +111,6 @@ export class Payment {
   @Prop({ type: Date })
   refundRequestedAt?: Date;
 
-
   @Prop({ type: String })
   webhookProcessingToken?: string;
 
@@ -122,10 +118,10 @@ export class Payment {
   webhookProcessingLeaseExpiresAt?: Date;
 
   @Prop({ type: String })
-refundAllocationLockToken?: string;
+  refundAllocationLockToken?: string;
 
-@Prop({ type: Date })
-refundAllocationLockUntil?: Date;
+  @Prop({ type: Date })
+  refundAllocationLockUntil?: Date;
 }
 
 export const PaymentSchema = SchemaFactory.createForClass(Payment);

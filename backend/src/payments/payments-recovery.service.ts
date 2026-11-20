@@ -116,7 +116,13 @@ export class PaymentsRecoveryService implements OnModuleInit, OnModuleDestroy {
       // deadline still use the booking provider's authoritative state.
       await this.scan(
         {
-          status: { $in: [PaymentStatus.PENDING, PaymentStatus.PROCESSING, PaymentStatus.FAILED] },
+          status: {
+            $in: [
+              PaymentStatus.PENDING,
+              PaymentStatus.PROCESSING,
+              PaymentStatus.FAILED,
+            ],
+          },
           stripePaymentIntentId: { $exists: true, $ne: null },
           $or: [
             { holdExpiresAt: { $lte: new Date() } },
@@ -131,7 +137,9 @@ export class PaymentsRecoveryService implements OnModuleInit, OnModuleDestroy {
       );
 
       if (stats.failures) {
-        this.logger.warn(`Payment recovery completed with ${stats.failures} failures`);
+        this.logger.warn(
+          `Payment recovery completed with ${stats.failures} failures`,
+        );
       }
       return stats;
     } finally {

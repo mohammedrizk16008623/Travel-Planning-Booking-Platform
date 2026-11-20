@@ -1,11 +1,8 @@
-
 import { NotFoundException } from '@nestjs/common';
 import { Types } from 'mongoose';
 
 import { BookingType } from '../schemas/payment.schema';
-import {
-  BookingRefundStatus,
-} from './booking-refund.schema';
+import { BookingRefundStatus } from './booking-refund.schema';
 import { RefundDetailsService } from './refund-details.service';
 
 describe('PAY-03: RefundDetailsService', () => {
@@ -71,10 +68,7 @@ describe('PAY-03: RefundDetailsService', () => {
     });
 
     await expect(
-      service.getForUser(
-        refundId.toString(),
-        userId.toString(),
-      ),
+      service.getForUser(refundId.toString(), userId.toString()),
     ).rejects.toThrow(NotFoundException);
   });
 
@@ -86,10 +80,7 @@ describe('PAY-03: RefundDetailsService', () => {
     });
 
     await expect(
-      service.getForUser(
-        refundId.toString(),
-        userId.toString(),
-      ),
+      service.getForUser(refundId.toString(), userId.toString()),
     ).rejects.toThrow(NotFoundException);
   });
 
@@ -98,34 +89,28 @@ describe('PAY-03: RefundDetailsService', () => {
     [BookingRefundStatus.PENDING, 'Pending'],
     [BookingRefundStatus.SUCCEEDED, 'Refunded'],
     [BookingRefundStatus.FAILED, 'Failed'],
-  ])(
-    'maps %s to %s',
-    async (internalStatus, expectedStatus) => {
-      mockRefund(internalStatus);
+  ])('maps %s to %s', async (internalStatus, expectedStatus) => {
+    mockRefund(internalStatus);
 
-      hotelBookings.findOne.mockReturnValue({
-        exec: jest.fn().mockResolvedValue({
-          _id: bookingId,
-          userId,
-        }),
-      });
+    hotelBookings.findOne.mockReturnValue({
+      exec: jest.fn().mockResolvedValue({
+        _id: bookingId,
+        userId,
+      }),
+    });
 
-      const result = await service.getForUser(
-        refundId.toString(),
-        userId.toString(),
-      );
+    const result = await service.getForUser(
+      refundId.toString(),
+      userId.toString(),
+    );
 
-      expect(result.status).toBe(expectedStatus);
-      expect(result.amountMinor).toBe(5000);
-      expect(result.currency).toBe('EGP');
-    },
-  );
+    expect(result.status).toBe(expectedStatus);
+    expect(result.amountMinor).toBe(5000);
+    expect(result.currency).toBe('EGP');
+  });
 
   it('verifies flight booking ownership', async () => {
-    mockRefund(
-      BookingRefundStatus.SUCCEEDED,
-      BookingType.FLIGHT,
-    );
+    mockRefund(BookingRefundStatus.SUCCEEDED, BookingType.FLIGHT);
 
     flightBookings.findOne.mockReturnValue({
       exec: jest.fn().mockResolvedValue({

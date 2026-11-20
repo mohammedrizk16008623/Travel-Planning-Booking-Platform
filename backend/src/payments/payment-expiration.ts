@@ -1,4 +1,3 @@
-
 import type Stripe from 'stripe';
 
 export type PaymentExpirationDecision =
@@ -33,7 +32,6 @@ export function classifyPaymentIntentForExpiration(
   }
 }
 
-
 export interface BookingExpirationState {
   bookingId: string;
   status: string;
@@ -62,4 +60,3 @@ export function isBookingSafelyExpired(
 
   return booking.holdExpiresAt.getTime() <= now.getTime();
 }
-

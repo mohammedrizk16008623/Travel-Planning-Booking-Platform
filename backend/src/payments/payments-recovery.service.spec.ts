@@ -86,7 +86,7 @@ describe('PaymentsRecoveryService', () => {
     });
     expect(refunds).toHaveBeenCalledWith(refundId.toString());
     expect(cancellations).toHaveBeenCalledWith(cancellationId.toString());
-    expect(find.mock.calls[0][0]).toEqual(
+    expect((find.mock.calls as unknown[][])[0][0]).toEqual(
       expect.objectContaining({
         status: PaymentStatus.SUCCEEDED,
         refundStatus: {
@@ -101,7 +101,8 @@ describe('PaymentsRecoveryService', () => {
 
   it('records a per-payment failure without abandoning the recovery cycle', async () => {
     const refundId = new Types.ObjectId();
-    find.mockReturnValueOnce(query([{ _id: refundId }]))
+    find
+      .mockReturnValueOnce(query([{ _id: refundId }]))
       .mockReturnValueOnce(query([]));
     refunds.mockRejectedValueOnce(new Error('Stripe state uncertain'));
 

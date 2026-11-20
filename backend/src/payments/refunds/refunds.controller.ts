@@ -1,10 +1,4 @@
-
-import {
-  Controller,
-  Get,
-  Param,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Get, Param, UseGuards } from '@nestjs/common';
 import {
   ApiCookieAuth,
   ApiNotFoundResponse,
@@ -22,9 +16,7 @@ import { RefundDetailsService } from './refund-details.service';
 @Controller('api/refunds')
 @UseGuards(JwtAuthGuard)
 export class RefundsController {
-  constructor(
-    private readonly refundDetails: RefundDetailsService,
-  ) {}
+  constructor(private readonly refundDetails: RefundDetailsService) {}
 
   @Get(':id')
   @ApiOperation({
@@ -36,10 +28,7 @@ export class RefundsController {
   @ApiNotFoundResponse({
     description: 'Refund not found',
   })
-  getRefund(
-    @Param('id') refundId: string,
-    @CurrentUserId() userId: string,
-  ) {
+  getRefund(@Param('id') refundId: string, @CurrentUserId() userId: string) {
     return this.refundDetails.getForUser(refundId, userId);
   }
 }
