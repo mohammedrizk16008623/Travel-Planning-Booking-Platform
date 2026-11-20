@@ -104,8 +104,10 @@ function activeChange(booking: StoredBooking) {
 
 function pendingChangeView(booking: StoredBooking) {
   const pending = activeChange(booking);
+
   if (!pending) return null;
   return {
+
     leg: pending.segmentIndex === 1 ? 'return' : 'outbound',
     replaces: booking.segments[pending.segmentIndex].flightNumber,
     newFlight: segmentView(pending.segment),
@@ -136,6 +138,7 @@ function changeView(change: FlightChangeRecord) {
     priceDifference: change.priceDifference,
     refundAmount: change.refundAmount,
     refundStatus: change.refundStatus,
+    refundId: change.refundId ?? null,
   };
 }
 
@@ -200,6 +203,7 @@ export function detailView(booking: StoredBooking) {
             refundPercentage: booking.refundPercentage ?? 0,
             refundAmount: booking.refundAmount ?? 0,
             refundStatus: booking.refundStatus,
+            refundId: booking.refundId ?? null,
           }
         : null,
     createdAt: booking.createdAt,

@@ -15,6 +15,7 @@ import {
   BookingRefundsService,
   REFUNDS_STRIPE,
 } from './booking-refunds.service';
+import { RefundAuthorizationService } from './refund-authorization.service';
 
 /**
  * PAY-03 refunds against a real in-memory MongoDB; only Stripe is faked.
@@ -55,6 +56,12 @@ describe('Booking refunds through Stripe (PAY-03)', () => {
       providers: [
         BookingRefundsService,
         { provide: REFUNDS_STRIPE, useValue: () => stripe },
+        {
+  provide: RefundAuthorizationService,
+  useValue: {
+    assertAuthorized: jest.fn().mockResolvedValue(undefined),
+  },
+},
       ],
     }).compile();
     connection = moduleRef.get(getConnectionToken());
@@ -102,9 +109,19 @@ describe('Booking refunds through Stripe (PAY-03)', () => {
     const paymentId = await payment();
 
     await expect(refund(375)).resolves.toEqual({
-      status: 'Refunded',
-      refundId: 're_1',
-    });
+  status: 'Refunded',
+  refundId: expect.any(String),
+});
+
+const savedRefund = await col('booking_refunds').findOne({});
+
+expect(savedRefund).toMatchObject({
+  paymentId,
+  amountMinor: 37500,
+  currency: 'EGP',
+  status: 'succeeded',
+  stripeRefundId: 're_1',
+});
 
     const [params, options] = createRefund.mock.calls[0];
     expect(params).toMatchObject({
@@ -124,11 +141,15 @@ describe('Booking refunds through Stripe (PAY-03)', () => {
   it('the same refund asked again (or twice at once) is sent to Stripe once', async () => {
     await payment();
 
-    await refund(100);
-    await expect(refund(100)).resolves.toEqual({
-      status: 'Refunded',
-      refundId: 're_1',
-    });
+    const first = await refund(100);
+const second = await refund(100);
+
+expect(first).toEqual({
+  status: 'Refunded',
+  refundId: expect.any(String),
+});
+
+expect(second).toEqual(first);
     expect(createRefund).toHaveBeenCalledTimes(1);
 
     await col('booking_refunds').deleteMany({});
@@ -154,19 +175,60 @@ describe('Booking refunds through Stripe (PAY-03)', () => {
     expect(createRefund).toHaveBeenCalledTimes(2);
   });
 
-  it('a Stripe error is retried later with the same idempotency key', async () => {
-    await payment();
-    createRefund.mockRejectedValueOnce(new Error('Stripe unavailable'));
 
-    await expect(refund(100)).rejects.toThrow('Stripe unavailable');
-    expect((await col('booking_refunds').findOne({}))!.status).toBe(
-      'requesting',
-    );
+it('does not blindly retry an uncertain Stripe refund', async () => {
+  await payment();
 
-    await expect(refund(100)).resolves.toMatchObject({ status: 'Refunded' });
-    const keys = createRefund.mock.calls.map(([, o]) => o.idempotencyKey);
-    expect(new Set(keys).size).toBe(1);
+  createRefund.mockRejectedValueOnce(
+    new Error('Network connection lost'),
+  );
+
+  const first = await refund(100);
+
+  expect(first.status).toBe('Pending');
+  expect(first.refundId).toBeDefined();
+
+  const second = await refund(100);
+
+  expect(second).toEqual(first);
+  expect(createRefund).toHaveBeenCalledTimes(1);
+
+  const record = await col('booking_refunds').findOne({});
+
+  expect(record).toMatchObject({
+    status: 'reconciliation_required',
+    amountMinor: 10000,
   });
+});
+
+
+it('does not allocate two concurrent refunds beyond payment value', async () => {
+  await payment();
+
+  const outcomes = await Promise.all([
+    refund(500, 'change:0'),
+    refund(500, 'cancellation'),
+  ]);
+
+  const records = await col('booking_refunds')
+    .find({})
+    .toArray();
+
+  const allocated = records
+    .filter((r) => r.status !== 'failed')
+    .reduce((sum, r) => sum + r.amountMinor, 0);
+
+  // Original payment is 750.00 EGP.
+  expect(allocated).toBeLessThanOrEqual(75000);
+
+  expect(createRefund).toHaveBeenCalledTimes(1);
+
+  expect(
+    outcomes.filter((o) => o.status === 'Refunded'),
+  ).toHaveLength(1);
+});
+
+
 
   it("Stripe's pending status is reported as Pending", async () => {
     await payment();

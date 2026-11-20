@@ -5,10 +5,12 @@ import { BookingType } from '../schemas/payment.schema';
 export type BookingRefundDocument = HydratedDocument<BookingRefund>;
 
 export enum BookingRefundStatus {
+  READY = 'ready',
   REQUESTING = 'requesting',
   PENDING = 'pending',
   SUCCEEDED = 'succeeded',
   FAILED = 'failed',
+  RECONCILIATION_REQUIRED = 'reconciliation_required',
 }
 
 /**
@@ -42,7 +44,7 @@ export class BookingRefund {
     type: String,
     required: true,
     enum: Object.values(BookingRefundStatus),
-    default: BookingRefundStatus.REQUESTING,
+    default: BookingRefundStatus.READY,
   })
   status!: BookingRefundStatus;
 
@@ -54,6 +56,19 @@ export class BookingRefund {
 
   createdAt!: Date;
   updatedAt!: Date;
+
+  @Prop({ type: Date, default: null })
+lastReconciledAt?: Date | null;
+
+@Prop({ type: Date, default: null })
+resolvedAt?: Date | null;
+
+@Prop({ type: Date, default: null })
+notificationSentAt?: Date | null;
+
+@Prop({ type: String, default: null })
+reconciliationError?: string | null;
+
 }
 
 export const BookingRefundSchema = SchemaFactory.createForClass(BookingRefund);
@@ -63,3 +78,13 @@ BookingRefundSchema.index(
   { unique: true, name: 'one_refund_per_booking_reason' },
 );
 BookingRefundSchema.index({ paymentId: 1 });
+
+BookingRefundSchema.index({
+  status: 1,
+  updatedAt: 1,
+});
+
+BookingRefundSchema.index({
+  notificationSentAt: 1,
+  status: 1,
+});
