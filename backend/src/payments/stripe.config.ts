@@ -12,6 +12,9 @@ export class StripeClient {
     if (!secretKey) {
       throw new Error('STRIPE_SECRET_KEY is not configured');
     }
+    if (!/^(sk|rk)_test_/.test(secretKey)) {
+      throw new Error('STRIPE_SECRET_KEY must be a Stripe test-mode key');
+    }
 
     this.client = new Stripe(secretKey);
   }

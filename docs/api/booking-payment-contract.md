@@ -96,6 +96,9 @@ Payment initiation requires:
 
 Payable booking details must remain consistent while
 an active payment attempt is being processed.
+Starting payment locks the submitted flight details and total for the
+remainder of the hold. The webhook verifies the charged amount and currency
+against those terms before confirming the flight reservation.
 
 ## 6. Payment Response
 
@@ -149,6 +152,10 @@ prevent duplicate transitions and inconsistent inventory.
 - Expired holds must block new payment attempts.
 - Outstanding PaymentIntents must be cancelled when
   their associated booking holds expire.
+- The payment recovery worker checks for expired holds every minute by
+  default. `PAYMENTS_RECOVERY_ENABLED=false` disables it for environments
+  that run recovery separately. `PAYMENTS_RECOVERY_INTERVAL_MS` sets the
+  interval, with a minimum of 60000 milliseconds.
 - Late successful payments must not automatically
   confirm expired bookings.
 - Invalid late successes must be reconciled safely,

@@ -13,6 +13,11 @@ import {
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Connection, Model, Types } from 'mongoose';
 
+import type { BookingPaymentTerms } from '../payments/interfaces/booking-payment.interface';
+import {
+  normalizeBookingCurrency,
+  toStripeMinorUnits,
+} from '../payments/stripe-booking-money';
 import { FlightNotifier } from './flight-notifier';
 import { CreateFlightHoldDto } from './dto/create-flight-hold.dto';
 import {
@@ -466,6 +471,11 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
   async submitDetails(userId: string, dto: SubmitFlightBookingDto) {
     const booking = await this.findOwned(userId, dto.bookingId);
     this.assertHoldActive(booking);
+    if (booking.paymentStartedAt) {
+      throw new ConflictException(
+        'Passenger details are locked once payment starts.',
+      );
+    }
 
     const passengers = this.validatePassengers(booking, dto.passengers);
     const totalExtraBags = passengers.reduce((sum, p) => sum + p.extraBags, 0);
@@ -486,6 +496,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
           userId: booking.userId,
           status: FlightBookingStatus.PENDING_PAYMENT,
           holdExpiresAt: { $gt: now },
+          paymentStartedAt: null,
         },
         {
           $set: {
@@ -503,7 +514,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       .exec();
     if (!updated) {
       throw new ConflictException(
-        'The seat hold has expired. Please search and hold the flight again.',
+        'The seat hold expired or payment started while the details were being edited.',
       );
     }
     return detailView(updated);
@@ -546,18 +557,40 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
    * unchanged. If the hold already expired it throws 409, and the payments
    * module must refund the charge.
    */
-  async confirmPayment(bookingId: string, paymentId?: string) {
+  async confirmPayment(
+    bookingId: string,
+    paymentId?: string,
+    terms?: BookingPaymentTerms,
+  ) {
     const _id = toObjectId(bookingId, 'booking id');
 
     for (let attempt = 0; attempt < 5; attempt++) {
       const booking = await this.bookingModel.findById(_id).lean().exec();
       if (!booking) throw new NotFoundException('Booking not found.');
+      if (paymentId && booking.paymentId === paymentId && booking.confirmedAt) {
+        return detailView(booking);
+      }
       if (booking.status === FlightBookingStatus.CONFIRMED) {
+        if (paymentId) {
+          throw new ConflictException(
+            'Booking was confirmed with another payment.',
+          );
+        }
         return detailView(booking);
       }
       if (!booking.detailsSubmittedAt) {
         throw new ConflictException(
           'The passenger details were never submitted for this booking.',
+        );
+      }
+      if (
+        terms &&
+        (normalizeBookingCurrency(booking.currency) !== terms.currency ||
+          toStripeMinorUnits(booking.totalPrice, booking.currency) !==
+            terms.amountMinor)
+      ) {
+        throw new ConflictException(
+          'The payment does not match the booking total.',
         );
       }
 
@@ -576,6 +609,8 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
                 holdExpiresAt: { $gt: new Date() },
                 // Details not changed since we read them.
                 detailsSubmittedAt: booking.detailsSubmittedAt,
+                totalPrice: booking.totalPrice,
+                currency: booking.currency,
               },
               {
                 $set: {

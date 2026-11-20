@@ -86,6 +86,24 @@ describe('PaymentsController webhook verification', () => {
     expect(mockPaymentsService.processStripeWebhook).not.toHaveBeenCalled();
   });
 
+  it('rejects a signed event from Stripe live mode', async () => {
+    const event = JSON.parse(payload) as Record<string, unknown>;
+    const livePayload = JSON.stringify({ ...event, livemode: true });
+    const signature = stripe.webhooks.generateTestHeaderString({
+      payload: livePayload,
+      secret: webhookSecret,
+    });
+    await expect(
+      controller.handleWebhook(
+        { rawBody: Buffer.from(livePayload) } as Parameters<
+          typeof controller.handleWebhook
+        >[0],
+        signature,
+      ),
+    ).rejects.toThrow('Only Stripe test-mode events are accepted');
+    expect(mockPaymentsService.processStripeWebhook).not.toHaveBeenCalled();
+  });
+
   it('rejects missing raw request bodies', async () => {
     await expect(
       controller.handleWebhook(

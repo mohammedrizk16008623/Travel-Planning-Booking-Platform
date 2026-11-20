@@ -108,6 +108,16 @@ const mockBookingProvider = {
       'user-123',
     );
 
+    expect(mockBookingProvider.getPayableBooking).toHaveBeenCalledWith(
+      BookingType.FLIGHT,
+      'booking-123',
+      'user-123',
+      true,
+    );
+    expect(mockPaymentModel.create).toHaveBeenCalledWith(
+      expect.objectContaining({ holdExpiresAt: booking.holdExpiresAt }),
+    );
+
     expect(mockStripeClient.client.paymentIntents.create).toHaveBeenCalledWith(
       expect.objectContaining({
         amount: 15000,
@@ -158,6 +168,64 @@ const mockBookingProvider = {
     expect(
       mockStripeClient.client.paymentIntents.create,
     ).not.toHaveBeenCalled();
+  });
+
+  it('returns a conflict if another request reserved the payment first', async () => {
+    mockBookingProvider.getPayableBooking.mockResolvedValue({
+      bookingId: 'booking-123',
+      userId: 'user-123',
+      status: 'Pending Payment',
+      holdExpiresAt: new Date(Date.now() + 60_000),
+      policiesAcceptedAt: new Date(),
+      amountMinor: 15000,
+      currency: 'USD',
+    });
+    mockPaymentModel.findOne.mockReturnValue({
+      exec: jest.fn().mockResolvedValue(null),
+    });
+    mockPaymentModel.create.mockRejectedValueOnce({ code: 11000 });
+
+    await expect(
+      service.createPayment(BookingType.FLIGHT, 'booking-123', 'user-123'),
+    ).rejects.toThrow(ConflictException);
+    expect(
+      mockStripeClient.client.paymentIntents.create,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('reuses the existing PaymentIntent when checkout restarts after a failure', async () => {
+    const paymentId = new Types.ObjectId().toString();
+    mockBookingProvider.getPayableBooking.mockResolvedValue({
+      bookingId: 'booking-123',
+      userId: 'user-123',
+      status: 'Pending Payment',
+      holdExpiresAt: new Date(Date.now() + 60_000),
+      policiesAcceptedAt: new Date(),
+      amountMinor: 15000,
+      currency: 'USD',
+    });
+    mockPaymentModel.findOne.mockReturnValue({
+      exec: jest
+        .fn()
+        .mockResolvedValue({ id: paymentId, status: PaymentStatus.FAILED }),
+    });
+    const retry = jest.spyOn(service, 'retryPayment').mockResolvedValue({
+      paymentId,
+      paymentIntentId: 'pi_existing',
+      clientSecret: 'pi_existing_secret',
+      status: 'requires_payment_method',
+    });
+    try {
+      await expect(
+        service.createPayment(BookingType.FLIGHT, 'booking-123', 'user-123'),
+      ).resolves.toMatchObject({ paymentId, paymentIntentId: 'pi_existing' });
+      expect(retry).toHaveBeenCalledWith(paymentId, 'user-123');
+      expect(
+        mockStripeClient.client.paymentIntents.create,
+      ).not.toHaveBeenCalled();
+    } finally {
+      retry.mockRestore();
+    }
   });
 
   it('preserves the payment reservation when Stripe outcome is uncertain', async () => {
@@ -586,7 +654,7 @@ const mockBookingProvider = {
       });
     });
 
-    it('rejects webhook events with a mismatched payment amount', async () => {
+    it('rejects a succeeded webhook when Stripe received less than the booking total', async () => {
       const paymentId = '507f1f77bcf86cd799439011';
 
       const payment = {
@@ -600,14 +668,16 @@ const mockBookingProvider = {
       };
 
       const event = {
-        id: 'evt_wrong_amount',
+        id: 'evt_wrong_received_amount',
         type: 'payment_intent.succeeded',
         data: {
           object: {
             id: 'pi_test_123',
             object: 'payment_intent',
-            amount: 10000,
+            amount: 15000,
+            amount_received: 10000,
             currency: 'usd',
+            status: 'succeeded',
             metadata: {
               paymentId,
               bookingType: BookingType.FLIGHT,
@@ -622,7 +692,7 @@ const mockBookingProvider = {
       });
 
       await expect(service.processStripeWebhook(event)).rejects.toThrow(
-        ConflictException,
+        'Stripe received a different amount than the booking total',
       );
 
       expect(mockPaymentModel.findOne).toHaveBeenCalledWith({
@@ -813,6 +883,7 @@ const mockBookingProvider = {
       id: paymentIntentId,
       object: 'payment_intent',
       amount: 5000,
+      amount_received: 5000,
       currency: 'usd',
       status: 'succeeded',
       metadata: {
@@ -857,10 +928,12 @@ const mockBookingProvider = {
 
     expect(result).toEqual({ received: true, processed: true });
 
+    const paidTerms = { amountMinor: 5000, currency: 'USD' };
     expect(mockBookingProvider.confirmPaidBookingAtomically).toHaveBeenCalledWith(
       BookingType.FLIGHT,
       bookingId,
       paymentIntentId,
+      paidTerms,
     );
 
     expect(mockPaymentModel.updateOne).toHaveBeenNthCalledWith(
@@ -933,6 +1006,7 @@ const mockBookingProvider = {
       id: paymentIntentId,
       object: 'payment_intent',
       amount: 5000,
+      amount_received: 5000,
       currency: 'usd',
       status: 'succeeded',
       metadata: {
@@ -1052,6 +1126,7 @@ const mockBookingProvider = {
       id: paymentIntentId,
       object: 'payment_intent',
       amount: 5000,
+      amount_received: 5000,
       currency: 'usd',
       status: 'succeeded',
       metadata: {
@@ -1264,6 +1339,7 @@ const mockBookingProvider = {
       id: paymentIntentId,
       object: 'payment_intent',
       amount: 5000,
+      amount_received: 5000,
       currency: 'usd',
       status: 'succeeded',
       metadata: {

@@ -26,17 +26,47 @@ describe('PaymentsRecoveryService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    get.mockReturnValue(undefined);
     find.mockReturnValue(query([]));
     refunds.mockResolvedValue(PaymentRefundStatus.SUCCEEDED);
     cancellations.mockResolvedValue('not_expired');
   });
 
-  it('is disabled unless explicitly enabled', () => {
+  it('schedules cleanup for an expired hold by default', async () => {
+    jest.useFakeTimers();
     const worker = makeWorker();
-    worker.onModuleInit();
-    expect(get).toHaveBeenCalledWith('PAYMENTS_RECOVERY_ENABLED');
-    expect(find).not.toHaveBeenCalled();
-    worker.onModuleDestroy();
+    const paymentId = new Types.ObjectId();
+    find
+      .mockReturnValueOnce(query([]))
+      .mockReturnValueOnce(query([{ _id: paymentId }]));
+    try {
+      worker.onModuleInit();
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(cancellations).toHaveBeenCalledWith(paymentId.toString());
+      expect(find).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          $or: [
+            { holdExpiresAt: { $lte: new Date() } },
+            { holdExpiresAt: null },
+          ],
+        }),
+      );
+    } finally {
+      worker.onModuleDestroy();
+      jest.useRealTimers();
+    }
+  });
+
+  it('allows cleanup to be explicitly disabled', () => {
+    get.mockReturnValue('false');
+    const worker = makeWorker();
+    try {
+      worker.onModuleInit();
+      expect(get).toHaveBeenCalledTimes(1);
+      expect(get).toHaveBeenCalledWith('PAYMENTS_RECOVERY_ENABLED');
+    } finally {
+      worker.onModuleDestroy();
+    }
   });
 
   it('recovers pending refunds and checks outstanding PaymentIntents', async () => {

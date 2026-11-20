@@ -92,6 +92,11 @@ type AvailableRoom = {
   totalStayPrice: number;
 };
 
+export type HotelDetails = Omit<Hotel, 'moderatorId'> & {
+  _id: Types.ObjectId;
+  availableRooms?: AvailableRoom[];
+};
+
 type RoomCalendarEntry = {
   roomId: Types.ObjectId;
   roomNumber: string;
@@ -310,7 +315,11 @@ export class HotelsService {
    * GET /api/hotels/:id (HTL-02 - Public hotel details + optional available
    * rooms when dates are provided). A deactivated hotel is hidden (ACC-15).
    */
-  async getHotelDetails(hotelId: string, checkIn?: string, checkOut?: string) {
+  async getHotelDetails(
+    hotelId: string,
+    checkIn?: string,
+    checkOut?: string,
+  ): Promise<HotelDetails> {
     if ((checkIn === undefined) !== (checkOut === undefined)) {
       throw new BadRequestException(
         'Provide both checkIn and checkOut, or neither.',

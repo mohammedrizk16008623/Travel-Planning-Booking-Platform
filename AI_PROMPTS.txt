@@ -1667,3 +1667,47 @@ Claude fixed the smaller problems in the hotel bookings and reviews code:
   cancellation with each refund tier, and reviews with the hotel rating.
 
 ================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: PAY-01
+
+Prompt:
+Update my PAY-01 branch from develop and finish the remaining backend
+checkout work for flights and hotels. Keep the merged booking and Stripe
+flows, make expired holds close their unpaid Stripe intents automatically,
+and stop a change to passenger details or baggage from changing the amount
+after payment starts. Reuse the PaymentIntent if a failed payment is retried.
+Check that a webhook can only confirm a booking for the correct amount and
+currency. Flag anything that conflicts with another teammate's work, and
+document what can be tested without real Stripe credentials.
+
+How the output was used:
+Codex added the flight checkout lock, carried verified payment terms into
+booking confirmation, reused failed intents, enabled hold cleanup by
+default and added regression checks for those paths. The branch was
+fast-forwarded from develop before the changes were made.
+
+================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: PAY-01
+
+Prompt:
+Test hotel and flight checkout on the PAY-01 branch before opening a pull
+request. Use the Stripe sandbox and a disposable database to check success,
+declines and retries, duplicate requests and webhooks, and expired holds.
+Fix any PAY-01 failures you can reproduce. Commit and push the feature
+branch and open the PR to develop if verification passes.
+
+How the output was used:
+Codex ran the NestJS application against disposable MongoDB, used Stripe
+test payment methods, and forwarded the resulting Stripe events to the
+local webhook endpoint. The tests exposed a hotel ownership lookup that
+needed ObjectIds and a duplicate checkout race that returned an internal
+error. Codex fixed both and added regression coverage.
+After Ahmed approved the upstream build fix, Codex named the hotel
+details return type in a separate commit without changing its response.
+
+================================================
