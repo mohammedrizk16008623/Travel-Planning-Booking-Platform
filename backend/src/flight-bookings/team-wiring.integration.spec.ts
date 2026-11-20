@@ -13,6 +13,7 @@ import {
   RefCitySchema,
 } from '../itineraries/schemas/reference-data.schema';
 import { NotificationsService } from '../notifications/notifications.service';
+import { AirlineFlightBookingsService } from './airline-flight-bookings.service';
 import { FlightBookingPayments } from './flight-booking-payments';
 import {
   CabinClass,
@@ -48,6 +49,7 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
   let catalog: FlightsCatalogAdapter;
   let itinerary: ItineraryFlightBookingsReader;
   let schedule: FlightScheduleBookingsReader;
+  let airlineBookings: AirlineFlightBookingsService;
   let flights: Model<Flight>;
   let bookingModel: Model<FlightBooking>;
   const notify = jest.fn(() => Promise.resolve());
@@ -132,6 +134,7 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
         FlightBookingPayments,
         ItineraryFlightBookingsReader,
         FlightScheduleBookingsReader,
+        AirlineFlightBookingsService,
       ],
     }).compile();
     await moduleRef.init();
@@ -142,6 +145,7 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
     catalog = moduleRef.get(FlightsCatalogAdapter);
     itinerary = moduleRef.get(ItineraryFlightBookingsReader);
     schedule = moduleRef.get(FlightScheduleBookingsReader);
+    airlineBookings = moduleRef.get(AirlineFlightBookingsService);
     flights = moduleRef.get(getModelToken(Flight.name));
     bookingModel = moduleRef.get(getModelToken(FlightBooking.name));
     await bookingModel.createCollection();
@@ -216,7 +220,11 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
     const flight = await catalog.findFlightForBooking(flightId);
     expect(flight).toMatchObject({
       flightNumber: 'MS799',
-      airline: { name: 'EgyptAir', code: 'MS' },
+      airline: {
+        name: 'EgyptAir',
+        code: 'MS',
+        moderatorId: moderator.toString(),
+      },
       origin: {
         iata: 'CAI',
         city: 'Cairo',
@@ -377,6 +385,53 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
     expect(await cabin()).toMatchObject({ heldSeats: 1 });
     expect(await bookings.expireStaleHolds()).toBe(1);
     expect(await cabin()).toMatchObject({ heldSeats: 0 });
+  });
+
+  it('FLT-06: the airline moderator cancels the flight; bookings, holds and counters follow', async () => {
+    const paid = await hold();
+    await bookings.submitDetails(user.toString(), {
+      bookingId: paid.id,
+      passengers,
+      acceptPolicies: true,
+    });
+    await payments.confirmPaidBooking(paid.id, 'pi_test_2');
+    await hold(1, 0);
+    expect(await cabin()).toMatchObject({ bookedSeats: 2, heldSeats: 1 });
+
+    // Only the airline's own moderator.
+    await expect(
+      airlineBookings.cancelFlight(
+        new Types.ObjectId().toString(),
+        flightId,
+        {},
+      ),
+    ).rejects.toThrow();
+
+    const result = await airlineBookings.cancelFlight(
+      moderator.toString(),
+      flightId,
+      {
+        reason: 'Weather',
+      },
+    );
+    expect(result).toMatchObject({
+      status: 'Cancelled',
+      cancelledBookings: 1,
+      releasedHolds: 1,
+      refundTotal: 260,
+      currency: 'EGP',
+    });
+    const flight = await flights.findById(flightId).lean().exec();
+    expect(flight!.status).toBe('Cancelled');
+    expect(await cabin()).toMatchObject({ bookedSeats: 0, heldSeats: 0 });
+    expect((await bookingModel.findById(paid.id).lean())!.status).toBe(
+      FlightBookingStatus.CANCELLED,
+    );
+
+    await flights.updateOne(
+      { _id: flightId },
+      { $set: { status: 'Scheduled' } },
+    );
   });
 
   it('a cancelled flight or a deactivated airline is not bookable', async () => {

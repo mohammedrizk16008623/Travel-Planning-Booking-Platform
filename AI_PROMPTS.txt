@@ -1314,3 +1314,26 @@ How the output was used:
 Claude made BookingPaymentAdapter hand bookingType 'flight' to FlightBookingPayments (exported by FlightBookingsModule, which PaymentsModule now imports); hotel bookings keep their existing path. The flight side converts prices with the payments module's toStripeMinorUnits. A wiring test runs a held flight booking through PaymentsService.validateBookingForPayment (policies required, other users get 404), confirmation, a webhook retry and an expired hold. I checked that only the five provider methods changed and ran the full test suite before committing.
 
 ================================================
+================================================
+Date: 2026-11-18
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-06, FLT-29
+
+Prompt:
+Add the airline moderator routes to the flight-bookings module:
+- POST /api/flights/:id/cancel (FLT-06): cancel the flight, refund its
+  confirmed bookings in full, release its holds and notify travellers.
+  Calling it twice must be safe.
+- GET /api/flights/:id/bookings (FLT-29): paginated, filterable by
+  status.
+- GET /api/flights/:id/passengers/export (FLT-29): passenger list as a
+  CSV, safe against formula injection.
+
+Only the moderator assigned to the flight's airline may use them (403
+otherwise), like the hotel routes. Include integration tests.
+
+How the output was used:
+Claude drafted the airline service and controller, the CSV helper with formula-injection protection, the catalog port additions (airline moderatorId, markFlightCancelled) and HTTP integration tests. I checked the refund rule (full refund of flights not yet flown when the airline cancels), the ownership rule and the CSV columns, and ran npm test, lint and build before committing.
+
+================================================

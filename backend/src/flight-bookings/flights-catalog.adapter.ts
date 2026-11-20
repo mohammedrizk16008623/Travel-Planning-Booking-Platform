@@ -27,9 +27,9 @@ export const INFANT_FARE_SHARE = 0.1;
 
 /**
  * FLIGHT_CATALOG_PORT over the team's real flights, airlines and airports
- * (FLT-01 .. FLT-05, FLT-08). Reads them; the only write is the seat
- * counters that flight search and cabin edits rely on (cabin bookedSeats /
- * heldSeats, flight hasBookings).
+ * (FLT-01 .. FLT-05, FLT-08). Reads them; the only writes are FLT-06
+ * (mark a flight Cancelled) and the seat counters that flight search and
+ * cabin edits rely on (cabin bookedSeats / heldSeats, flight hasBookings).
  */
 @Injectable()
 export class FlightsCatalogAdapter implements FlightCatalogPort {
@@ -63,6 +63,7 @@ export class FlightsCatalogAdapter implements FlightCatalogPort {
         id: airline._id.toString(),
         name: airline.name,
         code: airline.code,
+        moderatorId: airline.moderatorId?.toString() ?? null,
       },
       flightNumber: flight.flightNumber,
       origin,
@@ -96,6 +97,17 @@ export class FlightsCatalogAdapter implements FlightCatalogPort {
       // cancellation (FLT-06) always refunds in full.
       cancellationTiers: [],
     };
+  }
+
+  async markFlightCancelled(flightId: string): Promise<void> {
+    if (!Types.ObjectId.isValid(flightId)) return;
+    // Idempotent; a flight that already departed keeps its status.
+    await this.flights
+      .updateOne(
+        { _id: flightId, status: FlightStatus.SCHEDULED },
+        { $set: { status: FlightStatus.CANCELLED } },
+      )
+      .exec();
   }
 
   /**

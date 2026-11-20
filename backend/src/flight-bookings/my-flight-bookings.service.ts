@@ -293,8 +293,11 @@ export class MyFlightBookingsService {
     };
   }
 
-  /** PAY-03 (payments teammate) if connected; otherwise stays 'Pending'. */
-  private async requestRefund(booking: StoredBooking): Promise<StoredBooking> {
+  /**
+   * PAY-03 (payments teammate) if connected; otherwise stays 'Pending'.
+   * Also used for airline cancellations (FLT-06).
+   */
+  async requestRefund(booking: StoredBooking): Promise<StoredBooking> {
     if (!this.refunds) return booking;
     try {
       const result = await this.refunds.issueRefund({
