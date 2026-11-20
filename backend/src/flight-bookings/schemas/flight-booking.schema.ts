@@ -130,6 +130,82 @@ export class Passenger {
 }
 const PassengerSchema = SchemaFactory.createForClass(Passenger);
 
+/**
+ * FLT-27: a flight change that costs more than what was paid. Its seats on
+ * the new flight are held (like a FLT-22 hold) until `expiresAt`, while the
+ * fare difference is paid; the booking keeps its current flight meanwhile.
+ */
+@Schema({ _id: false })
+export class PendingFlightChange {
+  /** 0 = outbound, 1 = return. */
+  @Prop({ required: true, min: 0, max: 1 })
+  segmentIndex!: number;
+
+  /** The new flight, priced for this booking's passengers and bags. */
+  @Prop({ type: BookedSegmentSchema, required: true })
+  segment!: BookedSegment;
+
+  /** New flight's total minus what was paid for the replaced flight (> 0). */
+  @Prop({ required: true, min: 0 })
+  amountDue!: number;
+
+  @Prop({ type: Date, required: true })
+  requestedAt!: Date;
+
+  @Prop({ type: Date, required: true })
+  expiresAt!: Date;
+}
+const PendingFlightChangeSchema =
+  SchemaFactory.createForClass(PendingFlightChange);
+
+/** FLT-27: one flight in a change record. */
+export interface ChangedFlightInfo {
+  flightId: Types.ObjectId;
+  flightNumber: string;
+  cabinClass: CabinClass;
+  departureTime: Date;
+  /** Fares + extra bags of all passengers on that flight. */
+  total: number;
+}
+
+/** FLT-27: one applied flight change, kept as the booking's history. */
+@Schema({ _id: false })
+export class FlightChangeRecord {
+  @Prop({ type: Date, required: true })
+  changedAt!: Date;
+
+  @Prop({ required: true, min: 0, max: 1 })
+  segmentIndex!: number;
+
+  @Prop({ type: Object, required: true })
+  from!: ChangedFlightInfo;
+
+  @Prop({ type: Object, required: true })
+  to!: ChangedFlightInfo;
+
+  /** to.total - from.total: > 0 was paid extra, < 0 is refunded. */
+  @Prop({ required: true })
+  priceDifference!: number;
+
+  @Prop({ type: String })
+  paymentId?: string;
+
+  @Prop({ required: true, min: 0, default: 0 })
+  refundAmount!: number;
+
+  @Prop({
+    type: String,
+    enum: ['None', 'Pending', 'Refunded', 'Failed'],
+    default: 'None',
+  })
+  refundStatus!: RefundStatus;
+
+  @Prop({ type: String })
+  refundId?: string;
+}
+const FlightChangeRecordSchema =
+  SchemaFactory.createForClass(FlightChangeRecord);
+
 @Schema({ timestamps: true, collection: 'flightbookings' })
 export class FlightBooking {
   @Prop({ type: Types.ObjectId, ref: 'User', required: true })
@@ -229,6 +305,14 @@ export class FlightBooking {
   @Prop({ type: String })
   refundId?: string;
 
+  /** FLT-27: a change waiting for the fare difference to be paid. */
+  @Prop({ type: PendingFlightChangeSchema, default: null })
+  pendingChange!: PendingFlightChange | null;
+
+  /** FLT-27: every flight change applied to this booking, oldest first. */
+  @Prop({ type: [FlightChangeRecordSchema], default: [] })
+  changes!: FlightChangeRecord[];
+
   // Managed by Mongoose timestamps.
   createdAt!: Date;
   updatedAt!: Date;
@@ -245,6 +329,11 @@ FlightBookingSchema.index(
 );
 // Seat counting per flight (FLT-22) and a flight's bookings (FLT-06, FLT-29).
 FlightBookingSchema.index({ flightIds: 1, status: 1 });
+// Seats held by pending flight changes (FLT-27).
+FlightBookingSchema.index(
+  { 'pendingChange.segment.flightId': 1, 'pendingChange.expiresAt': 1 },
+  { partialFilterExpression: { pendingChange: { $type: 'object' } } },
+);
 // "My bookings" (FLT-25).
 FlightBookingSchema.index({ userId: 1, status: 1, departureTime: 1 });
 // Hold expiry and completion sweeps.

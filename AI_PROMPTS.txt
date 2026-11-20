@@ -1337,3 +1337,32 @@ How the output was used:
 Claude drafted the airline service and controller, the CSV helper with formula-injection protection, the catalog port additions (airline moderatorId, markFlightCancelled) and HTTP integration tests. I checked the refund rule (full refund of flights not yet flown when the airline cancels), the ownership rule and the CSV columns, and ran npm test, lint and build before committing.
 
 ================================================
+================================================
+Date: 2026-11-18
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-27
+
+Prompt:
+Implement the optional PATCH /api/flight-bookings/:id/change-flight for
+a user's own confirmed booking. The brief only gives the endpoint, so
+state any rule you assume.
+
+The user can swap the outbound or return flight for another flight of
+the same airline and route (the cabin may change). Check seats under
+the same locks as holds and recheck every passenger (type by age,
+passport, bags). A cheaper or equal flight applies at once and the
+difference is refunded; a dearer one holds the seats until the
+difference is paid. Keep the booking reference, record each change and
+notify the user. Payments go through the payments module's ports. Add
+integration tests.
+
+How the output was used:
+Claude drafted FlightChangeService, the DTO, the schema fields
+(pendingChange, changes), the route, the booking view updates and 25
+integration tests. I checked each rule against the brief and against our
+FLT-22 and FLT-26 rules and ran npm test, lint and build before
+committing. The assumptions (no change fee, same airline and airports)
+are marked in code comments for the team to confirm.
+
+================================================

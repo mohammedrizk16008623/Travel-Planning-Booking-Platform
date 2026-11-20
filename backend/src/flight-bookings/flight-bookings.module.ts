@@ -21,6 +21,7 @@ import { FlightBookingsService } from './flight-bookings.service';
 import { FLIGHT_CATALOG_PORT } from './flight-catalog.port';
 import { FlightNotifier } from './flight-notifier';
 import { FlightsCatalogAdapter } from './flights-catalog.adapter';
+import { FlightChangeService } from './flight-change.service';
 import { MyFlightBookingsService } from './my-flight-bookings.service';
 import {
   FlightBooking,
@@ -32,7 +33,7 @@ import {
 } from './team-ports';
 
 /**
- * Flight bookings: travellers (FLT-19 .. FLT-26) and airline moderators
+ * Flight bookings: travellers (FLT-19 .. FLT-27) and airline moderators
  * (FLT-06 cancel a flight, FLT-29 a flight's bookings and passenger list).
  *
  * Wired to the team's modules:
@@ -43,6 +44,8 @@ import {
  *   bookingType 'flight' to it.
  * - itineraries (ITN-27): FLIGHT_BOOKINGS_PORT (exported).
  * - flights (schedule changes): FLIGHT_SCHEDULE_BOOKING_READER (exported).
+ * - payments, dearer flight change (FLT-27): FlightChangeService (exported)
+ *   getChangePayable, confirmChangePayment and releaseChange.
  * Still open: FLIGHT_REFUND_PORT (flight-bookings.constants.ts), the
  * payments module's refunds. Without it, refunds are recorded as 'Pending'.
  */
@@ -65,6 +68,7 @@ import {
     FlightBookingsService,
     FlightNotifier,
     MyFlightBookingsService,
+    FlightChangeService,
     AirlineFlightBookingsService,
     FlightsCatalogAdapter,
     { provide: FLIGHT_CATALOG_PORT, useExisting: FlightsCatalogAdapter },
@@ -77,6 +81,8 @@ import {
   ],
   exports: [
     FlightBookingsService,
+    // The payments module confirms or releases a dearer change (FLT-27).
+    FlightChangeService,
     FlightBookingPayments,
     FLIGHT_BOOKINGS_PORT,
     FLIGHT_SCHEDULE_BOOKING_READER,

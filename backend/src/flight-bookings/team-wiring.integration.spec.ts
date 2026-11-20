@@ -21,7 +21,9 @@ import {
   PassengerType,
 } from './flight-bookings.constants';
 import { FlightBookingsService } from './flight-bookings.service';
+import { FlightChangeService } from './flight-change.service';
 import { FLIGHT_CATALOG_PORT } from './flight-catalog.port';
+import { ChangeLeg } from './dto/change-flight.dto';
 import { FlightNotifier } from './flight-notifier';
 import { FlightsCatalogAdapter } from './flights-catalog.adapter';
 import { MyFlightBookingsService } from './my-flight-bookings.service';
@@ -58,6 +60,8 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
   const otherUser = new Types.ObjectId();
   const moderator = new Types.ObjectId();
   let flightId: string;
+  let laterFlightId: string;
+  let changes: FlightChangeService;
   const departure = new Date(Date.now() + 10 * 24 * 3600 * 1000);
 
   const passport = { passportNumber: 'A1234567', passportExpiry: '2035-01-01' };
@@ -135,6 +139,7 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
         ItineraryFlightBookingsReader,
         FlightScheduleBookingsReader,
         AirlineFlightBookingsService,
+        FlightChangeService,
       ],
     }).compile();
     await moduleRef.init();
@@ -146,6 +151,7 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
     itinerary = moduleRef.get(ItineraryFlightBookingsReader);
     schedule = moduleRef.get(FlightScheduleBookingsReader);
     airlineBookings = moduleRef.get(AirlineFlightBookingsService);
+    changes = moduleRef.get(FlightChangeService);
     flights = moduleRef.get(getModelToken(Flight.name));
     bookingModel = moduleRef.get(getModelToken(FlightBooking.name));
     await bookingModel.createCollection();
@@ -202,6 +208,27 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
       ],
     });
     flightId = flight._id.toString();
+    // FLT-27: a dearer flight on the same route two days later.
+    const later = new Date(departure.getTime() + 2 * 24 * 3600 * 1000);
+    const laterFlight = await flights.create({
+      airlineId: airline._id,
+      flightNumber: 'MS801',
+      departureAirport: 'CAI',
+      arrivalAirport: 'CDG',
+      departureTimeUtc: later,
+      arrivalTimeUtc: new Date(later.getTime() + 5 * 3600 * 1000),
+      departureLocalDate: later.toISOString().slice(0, 10),
+      cabins: [
+        {
+          cabinClass: 'Economy',
+          totalSeats: 4,
+          price: 150,
+          freeBaggageAllowance: 1,
+          maxWeightPerBagKg: 23,
+        },
+      ],
+    });
+    laterFlightId = laterFlight._id.toString();
   }, 120_000);
 
   afterAll(async () => {
@@ -213,7 +240,10 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
   // cabin for the next.
   beforeEach(async () => {
     await bookingModel.deleteMany({});
-    await bookings.refreshSeatCounters([`${flightId}:Economy`]);
+    await bookings.refreshSeatCounters([
+      `${flightId}:Economy`,
+      `${laterFlightId}:Economy`,
+    ]);
   });
 
   it('reads a flight from the flights module: EGP, FLT-12 fares, baggage, airports', async () => {
@@ -432,6 +462,57 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
       { _id: flightId },
       { $set: { status: 'Scheduled' } },
     );
+  });
+
+  it('FLT-27: a flight change holds, books and frees seats on both flights', async () => {
+    const paid = await hold();
+    await bookings.submitDetails(user.toString(), {
+      bookingId: paid.id,
+      passengers,
+      acceptPolicies: true,
+    });
+    await payments.confirmPaidBooking(paid.id, 'pi_test_3');
+    const laterCabin = async () => {
+      const f = await flights.findById(laterFlightId).lean().exec();
+      const { bookedSeats, heldSeats } = f!.cabins[0];
+      return { bookedSeats, heldSeats };
+    };
+    const change = () =>
+      changes.changeFlight(user.toString(), paid.id, {
+        leg: ChangeLeg.OUTBOUND,
+        newFlightId: laterFlightId,
+        acceptPolicies: true,
+      });
+
+    // Dearer: 2 x 50 + infant 5 more = 105 EGP to pay; seats held meanwhile.
+    const pending = await change();
+    expect(pending).toMatchObject({
+      result: 'awaiting_payment',
+      amountDue: 105,
+    });
+    expect(await laterCabin()).toEqual({ bookedSeats: 0, heldSeats: 2 });
+
+    // Payment abandoned.
+    expect(await changes.releaseChange(paid.id)).toBe(true);
+    expect(await laterCabin()).toEqual({ bookedSeats: 0, heldSeats: 0 });
+
+    // Payment never made: the sweep drops the change hold.
+    await change();
+    await bookingModel.updateOne(
+      { _id: paid.id },
+      { $set: { 'pendingChange.expiresAt': new Date(Date.now() - 1000) } },
+    );
+    await bookings.expireStaleHolds();
+    expect(await laterCabin()).toEqual({ bookedSeats: 0, heldSeats: 0 });
+    expect((await bookingModel.findById(paid.id).lean())!.pendingChange).toBe(
+      null,
+    );
+
+    // Paid: the old flight's seats are free, the new flight's are booked.
+    await change();
+    await changes.confirmChangePayment(paid.id, 'pi_change_1');
+    expect(await cabin()).toMatchObject({ bookedSeats: 0, heldSeats: 0 });
+    expect(await laterCabin()).toEqual({ bookedSeats: 2, heldSeats: 0 });
   });
 
   it('a cancelled flight or a deactivated airline is not bookable', async () => {

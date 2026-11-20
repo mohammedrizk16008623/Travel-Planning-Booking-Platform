@@ -21,6 +21,7 @@ import {
 } from './flight-bookings.constants';
 import { FlightBookingsController } from './flight-bookings.controller';
 import { FlightBookingsService } from './flight-bookings.service';
+import { FlightChangeService } from './flight-change.service';
 import { FLIGHT_CATALOG_PORT } from './flight-catalog.port';
 import { MyFlightBookingsService } from './my-flight-bookings.service';
 import { FlightBooking } from './schemas/flight-booking.schema';
@@ -140,6 +141,7 @@ describe('Flight bookings over HTTP', () => {
       providers: [
         FlightBookingsService,
         MyFlightBookingsService,
+        FlightChangeService,
         AuthService,
         JwtAuthGuard,
         RolesGuard,
