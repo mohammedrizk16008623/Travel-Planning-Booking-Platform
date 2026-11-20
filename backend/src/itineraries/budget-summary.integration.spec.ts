@@ -17,6 +17,7 @@ import { ExchangeRate } from './exchange-rates/exchange-rate.schema';
 import { ExchangeRatesService } from './exchange-rates/exchange-rates.service';
 import { FETCH_FN, FxRatesClient } from './exchange-rates/fxrates-client';
 import { ItinerariesService } from './itineraries.service';
+import { ItineraryBookingsService } from './itinerary-bookings.service';
 import { ItineraryCascadeService } from './itinerary-cascade.service';
 import { ReferenceDataService } from './reference-data.service';
 import { Activity } from './schemas/activity.schema';
@@ -30,6 +31,17 @@ import {
 import { TransportCost } from './schemas/transport-cost.schema';
 import { fakeConnection } from './testing/fake-transaction';
 import { mockQuery } from './testing/mock-query';
+import { ItineraryBooking } from './schemas/itinerary-booking.schema';
+
+/*
+ * The test compiler builds each file on its own, so it cannot see that the
+ * hotel bookings module's `status` enum is a string and fails to load that
+ * schema (the real build is fine). These tests replace the reservations
+ * service anyway, so its module is swapped for an empty stand-in.
+ */
+jest.mock('../hotel-bookings/hotel-reservations.service', () => ({
+  HotelReservationsService: class HotelReservationsService {},
+}));
 
 /**
  * GET /budget-summary through EVERY real layer: guards, validation,
@@ -37,6 +49,12 @@ import { mockQuery } from './testing/mock-query';
  * client. Only the network call (fetch) and database calls are faked.
  */
 const TestItinerary = model<Itinerary>('SummaryHttpItinerary', ItinerarySchema);
+
+/** ITN-27 booking links: none in these tests. */
+const bookingLinkModelMock = {
+  find: jest.fn(() => mockQuery([])),
+  deleteMany: jest.fn(() => mockQuery({ deletedCount: 0 })),
+};
 
 describe('GET /api/itineraries/:id/budget-summary (HTTP, full chain)', () => {
   let app: INestApplication<App>;
@@ -87,6 +105,10 @@ describe('GET /api/itineraries/:id/budget-summary (HTTP, full chain)', () => {
       controllers: [BudgetSummaryController],
       providers: [
         BudgetSummaryService,
+        {
+          provide: ItineraryBookingsService,
+          useValue: { bookingsForBudget: jest.fn(() => Promise.resolve([])) },
+        },
         ExchangeRatesService,
         FxRatesClient,
         ItinerariesService,
@@ -118,6 +140,10 @@ describe('GET /api/itineraries/:id/budget-summary (HTTP, full chain)', () => {
         {
           provide: `${Activity.name}Model`,
           useValue: { find: jest.fn(() => mockQuery([])) },
+        },
+        {
+          provide: `${ItineraryBooking.name}Model`,
+          useValue: bookingLinkModelMock,
         },
         {
           provide: `${TransportCost.name}Model`,

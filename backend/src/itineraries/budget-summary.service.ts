@@ -13,7 +13,9 @@ import {
   crossRate,
   fromMinorUnits,
 } from './exchange-rates/money';
+import { PLATFORM_CURRENCY } from './common/platform-currency';
 import { ItinerariesService } from './itineraries.service';
+import { ItineraryBookingsService } from './itinerary-bookings.service';
 import { buildCityGroups, buildDays } from './itinerary-view';
 import { ReferenceDataService } from './reference-data.service';
 import { Activity } from './schemas/activity.schema';
@@ -67,6 +69,7 @@ export class BudgetSummaryService {
     private readonly transportCostModel: Model<TransportCost>,
     @InjectModel(User.name)
     private readonly userModel: Model<User>,
+    private readonly itineraryBookings: ItineraryBookingsService,
   ) {}
 
   async getSummary(
@@ -79,7 +82,10 @@ export class BudgetSummaryService {
       itineraryId,
     );
     const currency = await this.resolveCurrency(user, requestedCurrency);
-    const lines = await this.loadCostLines(itinerary._id);
+    const [lines, linkedBookings] = await Promise.all([
+      this.loadCostLines(itinerary._id),
+      this.itineraryBookings.bookingsForBudget(user.userId, itinerary._id),
+    ]);
 
     // Rates are only needed if something is in another currency, so an
     // itinerary entirely in the display currency never depends on the API.
@@ -167,6 +173,33 @@ export class BudgetSummaryService {
             ),
           }
         : null,
+      // ITN-27: linked bookings feed the budget SEPARATELY, in the platform
+      // currency and never converted (ITN-18, PAY-04). Only bookings that
+      // are still Confirmed or Completed count towards the total.
+      bookings: {
+        currency: PLATFORM_CURRENCY,
+        total: fromMinorUnits(
+          linkedBookings
+            .filter((booking) => booking.counted)
+            .reduce(
+              (acc, booking) =>
+                acc +
+                convertToMinorUnits(
+                  booking.amount,
+                  PLATFORM_CURRENCY,
+                  PLATFORM_CURRENCY,
+                  null,
+                ),
+              0,
+            ),
+          PLATFORM_CURRENCY,
+        ),
+        items: linkedBookings.map((booking) => ({
+          ...booking,
+          dayNumber:
+            days.find((day) => day.id === booking.dayId)?.dayNumber ?? null,
+        })),
+      },
     };
   }
 

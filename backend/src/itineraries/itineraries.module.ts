@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
 
+import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
 import { HotelsModule } from '../hotels/hotels.module';
 import { UsersModule } from '../users/users.module';
 import { ActivitiesController } from './activities.controller';
@@ -25,6 +26,8 @@ import { ItinerariesController } from './itineraries.controller';
 import { ItinerariesService } from './itineraries.service';
 import { ItineraryCascadeService } from './itinerary-cascade.service';
 import { ItineraryDaysController } from './itinerary-days.controller';
+import { ItineraryBookingsController } from './itinerary-bookings.controller';
+import { ItineraryBookingsService } from './itinerary-bookings.service';
 import { ItineraryDaysService } from './itinerary-days.service';
 
 // ITN-25: Itinerary hotel search
@@ -44,6 +47,10 @@ import { PublicItinerariesService } from './public-itineraries.service';
 import { ReferenceDataService } from './reference-data.service';
 import { Activity, ActivitySchema } from './schemas/activity.schema';
 import { BudgetEntry, BudgetEntrySchema } from './schemas/budget-entry.schema';
+import {
+  ItineraryBooking,
+  ItineraryBookingSchema,
+} from './schemas/itinerary-booking.schema';
 import { Itinerary, ItinerarySchema } from './schemas/itinerary.schema';
 import {
   ITINERARY_AIRPORT_MODEL,
@@ -68,6 +75,8 @@ import { TransportCostsService } from './transport-costs.service';
 
     // ITN-25: Reuse existing hotel search from HotelsModule.
     HotelsModule,
+    // ITN-27 reads my hotel reservations through HotelReservationsService.
+    HotelBookingsModule,
 
     // Verify tokens using the same secret as the login endpoint.
     JwtModule.registerAsync({
@@ -86,6 +95,7 @@ import { TransportCostsService } from './transport-costs.service';
       { name: Activity.name, schema: ActivitySchema },
       { name: BudgetEntry.name, schema: BudgetEntrySchema },
       { name: TransportCost.name, schema: TransportCostSchema },
+      { name: ItineraryBooking.name, schema: ItineraryBookingSchema },
       { name: ExchangeRate.name, schema: ExchangeRateSchema },
       { name: ITINERARY_COUNTRY_MODEL, schema: RefCountrySchema },
       { name: ITINERARY_CITY_MODEL, schema: RefCitySchema },
@@ -103,6 +113,9 @@ import { TransportCostsService } from './transport-costs.service';
     BudgetEntriesController,
     TransportCostsController,
     BudgetSummaryController,
+    // ITN-27. FLIGHT_BOOKINGS_PORT is NOT provided here: the flight bookings
+    // module provides it; until then flight links answer 503.
+    ItineraryBookingsController,
 
     // ITN-25: Hotel search
     ItineraryHotelsController,
@@ -124,6 +137,7 @@ import { TransportCostsService } from './transport-costs.service';
     BudgetEntriesService,
     TransportCostsService,
     ReferenceDataService,
+    ItineraryBookingsService,
 
     // ITN-25
     ItineraryHotelsService,
