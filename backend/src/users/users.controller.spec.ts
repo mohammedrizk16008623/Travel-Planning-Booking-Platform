@@ -5,6 +5,7 @@ import type { Request } from 'express';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 import { AuthService } from '../auth/auth.service';
+import { AccountDeactivationService } from './account-deactivation.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 
 describe('UsersController', () => {
@@ -33,6 +34,7 @@ describe('UsersController', () => {
           provide: UsersService,
           useValue: mockUsersService,
         },
+        { provide: AccountDeactivationService, useValue: {} },
       ],
     }).compile();
 

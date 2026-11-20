@@ -44,7 +44,7 @@ describe('PublicItinerariesService (ITN-20, ITN-21)', () => {
   const activityModel = { find: jest.fn(), insertMany: jest.fn() };
   const budgetModel = { find: jest.fn(), insertMany: jest.fn() };
   const transportModel = { find: jest.fn(), insertMany: jest.fn() };
-  const userModel = { findById: jest.fn() };
+  const userModel = { findById: jest.fn(), distinct: jest.fn() };
   const connection = fakeConnection();
   const referenceData = { findLocationsMatching: jest.fn() };
   const imageStorage = { duplicate: jest.fn(), remove: jest.fn() };
@@ -75,6 +75,7 @@ describe('PublicItinerariesService (ITN-20, ITN-21)', () => {
     itineraryModel.find.mockReturnValue(mockQuery([]));
     itineraryModel.countDocuments.mockReturnValue(mockQuery(0));
     userModel.findById.mockReturnValue(mockQuery({ name: 'Original Author' }));
+    userModel.distinct.mockReturnValue(mockQuery([]));
     imageStorage.remove.mockResolvedValue(undefined);
   });
 
@@ -126,12 +127,30 @@ describe('PublicItinerariesService (ITN-20, ITN-21)', () => {
         maxDays: 7,
         page: 1,
       });
-      expect(searchFilter().$and.slice(1)).toEqual([
+      expect(searchFilter().$and.slice(1, -1)).toEqual([
         { countries: 'FR' },
         { 'days.cityId': 'paris' },
         { $expr: { $gte: [{ $size: '$days' }, 3] } },
         { $expr: { $lte: [{ $size: '$days' }, 7] } },
       ]);
+    });
+
+    it("ACC-12: ALWAYS leaves out deactivated owners' itineraries", async () => {
+      const deactivated = [new Types.ObjectId(), new Types.ObjectId()];
+      userModel.distinct.mockReturnValue(mockQuery(deactivated));
+
+      await service.search({ q: 'paris', page: 1 });
+
+      expect(userModel.distinct).toHaveBeenCalledWith('_id', {
+        status: 'deactivated',
+      });
+      expect(searchFilter().$and.at(-1)).toEqual({
+        ownerId: { $nin: deactivated },
+      });
+      // The page count uses the same filter.
+      expect(itineraryModel.countDocuments).toHaveBeenCalledWith(
+        searchFilter(),
+      );
     });
 
     it('rejects minDays > maxDays with 400', async () => {
@@ -166,6 +185,19 @@ describe('PublicItinerariesService (ITN-20, ITN-21)', () => {
         visibility: 'public',
         isHidden: false,
       });
+    });
+
+    it("ACC-12: a deactivated owner's itinerary is 404", async () => {
+      itineraryModel.findOne.mockReturnValue(
+        mockQuery({ _id: new Types.ObjectId(), ownerId: new Types.ObjectId() }),
+      );
+      userModel.findById.mockReturnValue(
+        mockQuery({ name: 'Gone', status: 'deactivated' }),
+      );
+
+      await expect(
+        service.findPublic(new Types.ObjectId().toString()),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 
@@ -362,6 +394,19 @@ describe('PublicItinerariesService (ITN-20, ITN-21)', () => {
         isHidden: false,
       });
       expect(imageStorage.duplicate).not.toHaveBeenCalled();
+    });
+
+    it("ACC-12: cannot clone a deactivated owner's itinerary (404)", async () => {
+      itineraryModel.findOne.mockReturnValue(mockQuery(source));
+      userModel.findById.mockReturnValue(
+        mockQuery({ name: 'Gone', status: 'deactivated' }),
+      );
+
+      await expect(
+        service.clone(cloner, source._id.toString()),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(imageStorage.duplicate).not.toHaveBeenCalled();
+      expect(itineraryModel.create).not.toHaveBeenCalled();
     });
   });
 });

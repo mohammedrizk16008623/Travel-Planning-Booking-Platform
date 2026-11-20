@@ -1428,6 +1428,21 @@ How the output was used:
 Date: 2026-11-20
 Student: Yassin Amr
 Tool: Claude (Claude Code)
+Related Requirement: ACC-12
+
+Prompt:
+(Same request as above: start with Sam's work and make the backend pristine.)
+Implement the missing ACC-12 account deactivation.
+
+How the output was used:
+Claude added POST /api/users/me/deactivate. The current password confirms it.
+It is blocked (409) while the user has an upcoming Confirmed flight or hotel
+booking, or a booking still awaiting payment (paying it later would confirm a
+booking for a gone account). The account is kept with status "deactivated"
+and its session ends. In my itineraries module, a deactivated user's public
+itineraries and their activity images are now hidden from search, the public
+view and cloning. Tests run against a real in-memory MongoDB, including a
+booking that appears in the middle of the deactivation.
 Related Requirement: ACC-13, ACC-15, GEN-07
 
 Prompt:
