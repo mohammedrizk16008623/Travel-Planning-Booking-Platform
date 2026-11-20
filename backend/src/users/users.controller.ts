@@ -5,7 +5,6 @@ import {
   HttpCode,
   HttpStatus,
   Patch,
-  Post,
   Delete,
   Req,
   Res,

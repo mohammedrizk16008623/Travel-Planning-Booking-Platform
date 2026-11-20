@@ -14,8 +14,8 @@ import { AccountDeactivationService } from './account-deactivation.service';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 
-/** ACC-12: POST /api/users/me/deactivate over HTTP (services faked). */
-describe('POST /api/users/me/deactivate (HTTP)', () => {
+/** ACC-12: DELETE /api/users/me over HTTP (services faked). */
+describe('DELETE /api/users/me (HTTP)', () => {
   let app: INestApplication<App>;
 
   const authService = { verifyAccessToken: jest.fn() };
@@ -57,9 +57,9 @@ describe('POST /api/users/me/deactivate (HTTP)', () => {
     });
   });
 
-  const post = () =>
+  const deactivate = () =>
     request(app.getHttpServer())
-      .post('/api/users/me/deactivate')
+      .delete('/api/users/me')
       .set('Cookie', 'access_token=t; refresh_token=r');
 
   it('deactivates with the password and clears both cookies (200)', async () => {
@@ -67,7 +67,9 @@ describe('POST /api/users/me/deactivate (HTTP)', () => {
       message: 'Your account has been deactivated',
     });
 
-    const res = await post().send({ password: 'Password123' }).expect(200);
+    const res = await deactivate()
+      .send({ password: 'Password123' })
+      .expect(200);
 
     expect(deactivation.deactivate).toHaveBeenCalledWith('u1', 'Password123');
     const set = ([] as string[])
@@ -83,13 +85,13 @@ describe('POST /api/users/me/deactivate (HTTP)', () => {
     ['a numeric password', { password: 12345678 }],
     ['an unknown field', { password: 'Password123', force: true }],
   ])('rejects %s with 400', async (_label, body) => {
-    await post().send(body).expect(400);
+    await deactivate().send(body).expect(400);
     expect(deactivation.deactivate).not.toHaveBeenCalled();
   });
 
   it('without login is 401', async () => {
     await request(app.getHttpServer())
-      .post('/api/users/me/deactivate')
+      .delete('/api/users/me')
       .send({ password: 'Password123' })
       .expect(401);
   });
@@ -98,7 +100,7 @@ describe('POST /api/users/me/deactivate (HTTP)', () => {
     authService.verifyAccessToken.mockRejectedValue(
       new UnauthorizedException('Session expired or invalid'),
     );
-    await post().send({ password: 'Password123' }).expect(401);
+    await deactivate().send({ password: 'Password123' }).expect(401);
     expect(deactivation.deactivate).not.toHaveBeenCalled();
   });
 
@@ -107,7 +109,9 @@ describe('POST /api/users/me/deactivate (HTTP)', () => {
       new ConflictException('You have upcoming confirmed bookings'),
     );
 
-    const res = await post().send({ password: 'Password123' }).expect(409);
+    const res = await deactivate()
+      .send({ password: 'Password123' })
+      .expect(409);
     expect(res.headers['set-cookie']).toBeUndefined();
   });
 });
