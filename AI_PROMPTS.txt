@@ -1,4 +1,23 @@
 ================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-02, GEN-12
+
+Prompt:
+Create a feature branch from develop for FLT-02 and implement
+GET /api/airports. Use the official records already seeded by the team.
+Return the IATA code, airport name, city ID, country code, and time zone
+so these records can be used for flight creation and search.
+
+How the output was used:
+Codex created the feature branch and built the public read-only route
+using the existing airport schema and seed data. It added Swagger
+documentation and HTTP tests for the response, empty data, and read-only
+access. The backend build and 40 focused tests passed. The tests used
+simulated database reads.
+
+================================================
 Date: 2026-11-01
 Student: Sam Shady Bostawros
 Tool: ChatGPT
@@ -70,6 +89,27 @@ capacity update checks both counters again in the write to catch changes
 after the initial read. Build, flight-module lint, and 78 focused tests
 passed with simulated database operations. The booking workflow still
 needs to maintain these counters when seats are held or booked.
+
+================================================
+================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-05, GEN-01
+
+Prompt:
+Implement the remaining PATCH /api/flights/:id endpoint on the cabin
+branch. Let an assigned airline moderator edit an upcoming scheduled
+flight. Validate the revised local times, protect airport changes once
+a booking exists, and prepare the confirmed-passenger notifications.
+
+How the output was used:
+Codex added the schedule route, UTC conversion, and a conditional
+booking lock for airport changes. It added a booking reader contract so
+schedule changes and confirmed-passenger notifications can be written
+in one transaction. The build, lint, and 86 focused tests passed with
+simulated database operations. Live notifications need the booking
+module to implement the reader and set the booking lock.
 
 ================================================
 ================================================
@@ -933,4 +973,172 @@ Verification:
 - npx tsc --noEmit still reports existing errors only in teammates' spec
   files (payments.service.spec.ts); not changed here.
 - I reviewed the changes before committing.
+================================================
+Date: 2026-11-19
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-01, GEN-08
+
+Prompt:
+Let's start with POST /api/airlines. Set up the MongoDB airline schema
+first, then build the NestJS endpoint so an admin can create an airline
+with a name, code, and an optional logo. Walk me through the changes as
+you make them. Reuse the team's existing conventions and tell me if
+anything conflicts with a teammate's work.
+
+How the output was used:
+Codex added the airline schema, wired the create route to the existing
+admin guards, and added input validation and server-side logo storage.
+It added HTTP tests for authorization, validation, duplicate codes, and
+logo uploads.
+
+Verification:
+The backend build, lint, and 13 focused tests passed. The airline tests
+used the real HTTP route and file storage with a simulated database.
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-01
+
+Prompt:
+Continue with GET /api/airlines/:id. Use the airline schema we already
+built and return the same profile fields as the create endpoint. Follow
+the project's conventions for invalid IDs and missing records.
+
+How the output was used:
+Codex added the public lookup route, reused the existing ObjectId pipe,
+and shared profile formatting with the create endpoint. It added HTTP
+tests for guest access, inactive airlines, malformed IDs, and missing
+airlines using a simulated database. The backend build, lint, and all
+17 focused tests passed.
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-01, GEN-08
+
+Prompt:
+Finish FLT-01 with PATCH /api/airlines/:id. Let the assigned airline
+moderator change the name, code, or logo. Reuse the validation and upload
+rules from airline creation, and check ownership using the assignment
+already stored on the airline.
+
+How the output was used:
+Codex implemented partial updates with the existing role guards and
+checked the moderator assignment again during the database write. It
+added logo replacement and cleanup, handled duplicate codes and stale
+logo updates, and tested those paths with simulated database writes.
+The backend build, lint, and all 25 focused tests passed.
+
+Date: 2026-11-19
+Student: Sam
+Tool: ChatGPT
+Related Requirement: GEN-07 - Admin Audit Logs
+
+Prompt:
+Help implement the GET /api/admin/audit-logs
+endpoint for the NestJS backend, including
+MongoDB audit-log storage, admin-only access,
+pagination, filtering, and recording existing
+administrative actions.
+
+How the output was used:
+- Created the AuditLog Mongoose schema.
+- Registered the schema in AdminModule.
+- Created AuditLogsService and AuditLogsController.
+- Implemented GET /api/admin/audit-logs.
+- Protected the endpoint using JWT and role guards.
+- Added pagination and filtering by action and date.
+- Added a reusable method to record admin actions.
+- Integrated audit recording into account suspension,
+  reactivation, and administrative password resets.
+- Fixed a missing Stripe dependency affecting the build.
+- Verified the build, unit tests, and ESLint.
+Related Requirement: ACC-13 - Create Moderator Accounts
+
+Prompt:
+Help implement POST /api/admin/moderators
+in the NestJS backend, including admin-only
+authorization, secure temporary passwords,
+moderator account creation, and linking
+moderators to existing providers.
+
+How the output was used:
+- Created CreateModeratorDto for input validation.
+- Created ModeratorsService and ModeratorsController.
+- Protected the endpoint with authentication
+  and role-based authorization guards.
+- Generated temporary passwords using crypto.
+- Hashed passwords using bcrypt.
+- Set mustChangePassword to true.
+- Linked hotel moderators to existing hotels.
+- Added duplicate-email and assignment checks.
+- Fixed TypeScript and ESLint errors.
+- Verified successful creation using Swagger.
+
+Date: 2026-11-19
+Student: Sam
+Tool: ChatGPT
+Related Requirement: GEN-09, GEN-10 - Content Moderation
+
+Prompt:
+Help implement the admin content moderation
+endpoints in the NestJS backend:
+GET /api/admin/reports,
+PATCH /api/admin/reports/:id, and
+DELETE /api/admin/content/:type/:id.
+Include MongoDB persistence, JWT authentication,
+role-based authorization, report resolution,
+content hiding and deletion, and Swagger support.
+
+How the output was used:
+- Created the ContentReport Mongoose schema.
+- Defined report statuses and content types.
+- Added a unique index to prevent duplicate reports.
+- Created ModerationService and ModerationController.
+- Implemented GET /api/admin/reports with pagination
+  and status filtering.
+- Implemented PATCH /api/admin/reports/:id to dismiss,
+  hide, or delete reported content.
+- Implemented DELETE /api/admin/content/:type/:id.
+- Protected endpoints using JWT and admin-role guards.
+- Integrated itinerary hiding and deletion.
+- Added validation for IDs, statuses, and resolutions.
+- Fixed TypeScript compilation errors.
+- Fixed Swagger optional query parameter documentation.
+- Verified the build, automated tests, and ESLint.
+================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-04, FLT-08
+
+Prompt:
+Create a separate FLT-08 branch and implement
+PUT /api/airlines/:id/baggage-policy. Let the assigned airline moderator
+set the price per extra bag and the maximum extra bags per passenger.
+Keep the per-bag weight limit on the cabin so the policy cannot
+override it.
+
+How the output was used:
+Codex added the baggage policy to the existing airline schema and
+implemented a guarded PUT route. It added tests for policy replacement,
+a zero bag allowance, invalid inputs, and moderator ownership. The
+backend build, airline-module lint, and 37 focused tests passed with
+simulated database operations.
+================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-05, FLT-11, FLT-12, FLT-15, FLT-17
+
+Prompt:
+Update the four draft flight PRs after the team merged the other
+feature branches. Resolve the conflicts and keep both the schedule
+changes already in develop and the search and details work in the
+draft branches. Tell me which integration dependencies still need work.
+
+How the output was used:
+Codex combined the flight schedule and search code and preserved both
+sets of HTTP tests and prompt entries. It verified the first resolved
+branch with a backend build, flight lint, and 131 focused tests.
 ================================================
