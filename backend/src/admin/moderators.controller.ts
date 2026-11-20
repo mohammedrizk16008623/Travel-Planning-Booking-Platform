@@ -1,6 +1,7 @@
-import { Body, Controller, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import type { AuthenticatedRequest } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { UserRole } from '../users/schemas/user.schema';
@@ -18,7 +19,11 @@ export class ModeratorsController {
   @ApiOperation({
     summary: 'Create a hotel or airline moderator (ACC-13)',
   })
-  createModerator(@Body() dto: CreateModeratorDto) {
-    return this.moderatorsService.createModerator(dto);
+  createModerator(
+    @Body() dto: CreateModeratorDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    // JwtAuthGuard always sets request.user before this runs.
+    return this.moderatorsService.createModerator(dto, request.user!.userId);
   }
 }

@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
-import { AuthService } from './auth.service';
+import { AuthService, hashRefreshToken } from './auth.service';
 import { User } from '../users/schemas/user.schema';
 import * as bcrypt from 'bcrypt';
 
@@ -142,6 +142,7 @@ describe('AuthService', () => {
         sub: 'user123',
         type: 'refresh',
         sid: expect.any(String) as string,
+        jti: expect.any(String) as string,
       },
       { expiresIn: '7d' },
     );
@@ -261,7 +262,7 @@ describe('AuthService', () => {
         email: 'sam@example.com',
         password: 'WrongPassword123',
       }),
-    ).rejects.toThrow('Invalid email or password');
+    ).rejects.toThrow('Account temporarily locked. Please try again later.');
 
     expect(mockUserModel.findOneAndUpdate).toHaveBeenCalledTimes(1);
 
@@ -504,12 +505,27 @@ describe('AuthService', () => {
         exec: jest.fn().mockResolvedValue(activeUser),
       }),
     });
+    mockUserModel.updateOne.mockResolvedValue({ matchedCount: 1 });
 
     await expect(
       service.verifyAccessToken('mock-access-token'),
     ).resolves.toEqual({
       userId: 'user123',
       sessionId: 'test-session-id',
+    });
+
+    // ACC-06: the request counts as activity, so the 30 minutes restart.
+    expect(mockUserModel.updateOne).toHaveBeenCalledTimes(1);
+    const [filter, update] = mockUserModel.updateOne.mock.calls[0];
+    expect(filter).toEqual(
+      expect.objectContaining({
+        _id: 'user123',
+        status: 'active',
+        activeSessionId: 'test-session-id',
+      }),
+    );
+    expect((update as { $set: { lastSessionActivity: Date } }).$set).toEqual({
+      lastSessionActivity: expect.any(Date) as Date,
     });
   });
 
@@ -541,7 +557,7 @@ describe('AuthService', () => {
 
   it('should accept a valid refresh token', async () => {
     const refreshToken = 'valid-refresh-token';
-    const refreshTokenHash = await bcrypt.hash(refreshToken, 12);
+    const refreshTokenHash = hashRefreshToken(refreshToken);
 
     mockJwtService.verifyAsync.mockResolvedValue({
       sub: 'user123',
@@ -570,7 +586,7 @@ describe('AuthService', () => {
   });
 
   it('should reject a refresh token that does not match the stored hash', async () => {
-    const storedHash = await bcrypt.hash('correct-refresh-token', 12);
+    const storedHash = hashRefreshToken('correct-refresh-token');
 
     mockJwtService.verifyAsync.mockResolvedValue({
       sub: 'user123',
