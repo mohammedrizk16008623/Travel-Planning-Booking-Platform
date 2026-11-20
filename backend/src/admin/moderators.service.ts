@@ -1,17 +1,22 @@
-import { randomBytes } from 'node:crypto';
 import {
-  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
-  NotImplementedException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
-import { Model, Types } from 'mongoose';
-import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
+import { Connection, Model, Types } from 'mongoose';
+import { Airline } from '../airlines/schemas/airline.schema';
 import { Hotel } from '../hotels/schemas/hotel.schema';
+import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
+import { AuditLogsService } from './audit-logs.service';
 import { CreateModeratorDto } from './dto/create-moderator.dto';
+
+/** The provider a moderator role is linked to (ACC-13). */
+const PROVIDER_LABEL = {
+  [UserRole.HOTEL_MODERATOR]: 'Hotel',
+  [UserRole.AIRLINE_MODERATOR]: 'Airline',
+} as const;
 
 @Injectable()
 export class ModeratorsService {
@@ -20,107 +25,108 @@ export class ModeratorsService {
     private readonly userModel: Model<User>,
     @InjectModel(Hotel.name)
     private readonly hotelModel: Model<Hotel>,
+    @InjectModel(Airline.name)
+    private readonly airlineModel: Model<Airline>,
+    @InjectConnection()
+    private readonly connection: Connection,
+    private readonly auditLogs: AuditLogsService,
   ) {}
 
-  async createModerator(dto: CreateModeratorDto) {
-    const name = dto.name?.trim();
-    const email = dto.email?.trim().toLowerCase();
+  /**
+   * ACC-13: creates a hotel or airline moderator linked to exactly one
+   * provider that has no moderator yet. The account and the link are written
+   * in ONE transaction: there is never a moderator without its provider, nor
+   * a provider pointing at a moderator that does not exist.
+   */
+  async createModerator(dto: CreateModeratorDto, adminId: string) {
+    const name = dto.name.trim();
+    const email = dto.email.trim().toLowerCase();
+    const label = PROVIDER_LABEL[dto.role];
+    const providerId = new Types.ObjectId(dto.providerId);
+    // Both provider models share the fields used here (moderatorId).
+    const providerModel = (
+      dto.role === UserRole.HOTEL_MODERATOR
+        ? this.hotelModel
+        : this.airlineModel
+    ) as Model<{ moderatorId: Types.ObjectId | null }>;
 
-    if (!name || !email) {
-      throw new BadRequestException('Name and email are required');
+    // Early, friendly errors; the transaction below re-checks atomically.
+    const provider = await providerModel
+      .findById(providerId)
+      .select('moderatorId')
+      .lean()
+      .exec();
+    if (!provider) {
+      throw new NotFoundException(`${label} not found`);
     }
-
-    if (dto.role === UserRole.AIRLINE_MODERATOR) {
-      throw new NotImplementedException(
-        'Airline provider assignment is not implemented yet',
-      );
+    if (provider.moderatorId) {
+      throw new ConflictException(`${label} already has a moderator`);
     }
-
-    if (dto.role !== UserRole.HOTEL_MODERATOR) {
-      throw new BadRequestException('Invalid moderator role');
-    }
-
-    if (!Types.ObjectId.isValid(dto.providerId)) {
-      throw new BadRequestException('Invalid provider ID');
-    }
-
-    const hotel = await this.hotelModel.findById(dto.providerId).exec();
-
-    if (!hotel) {
-      throw new NotFoundException('Hotel not found');
-    }
-
-    if (hotel.moderatorId) {
-      throw new ConflictException('Hotel already has a moderator');
-    }
-
-    const existing = await this.userModel.findOne({ email }).exec();
-
-    if (existing) {
+    if (await this.userModel.exists({ email }).exec()) {
       throw new ConflictException('Email is already registered');
     }
 
-    const temporaryPassword = randomBytes(18).toString('base64url');
-    const passwordHash = await bcrypt.hash(temporaryPassword, 12);
-
-    let moderator: InstanceType<Model<User>>;
+    const passwordHash = await bcrypt.hash(dto.temporaryPassword, 12);
+    const moderatorId = new Types.ObjectId();
 
     try {
-      moderator = await this.userModel.create({
-        name,
-        email,
-        passwordHash,
-        role: UserRole.HOTEL_MODERATOR,
-        status: UserStatus.ACTIVE,
-        termsAccepted: false,
-        privacyAccepted: false,
-        mustChangePassword: true,
+      await this.connection.transaction(async (session) => {
+        await this.userModel.create(
+          [
+            {
+              _id: moderatorId,
+              name,
+              email,
+              passwordHash,
+              role: dto.role,
+              status: UserStatus.ACTIVE,
+              // Created by an admin, not through the registration form.
+              termsAccepted: false,
+              privacyAccepted: false,
+              mustChangePassword: true,
+            },
+          ],
+          { session },
+        );
+
+        const linked = await providerModel
+          .updateOne(
+            { _id: providerId, moderatorId: null },
+            { $set: { moderatorId } },
+            { session },
+          )
+          .exec();
+        if (linked.matchedCount === 0) {
+          throw new ConflictException(`${label} already has a moderator`);
+        }
       });
     } catch (error) {
-      if (error instanceof Error && 'code' in error && error.code === 11000) {
+      if ((error as { code?: unknown }).code === 11000) {
         throw new ConflictException('Email is already registered');
       }
-
       throw error;
     }
 
-    try {
-      const updatedHotel = await this.hotelModel
-        .findOneAndUpdate(
-          {
-            _id: hotel._id,
-            moderatorId: null,
-          },
-          {
-            $set: {
-              moderatorId: moderator._id,
-            },
-          },
-          { new: true },
-        )
-        .exec();
-
-      if (!updatedHotel) {
-        throw new ConflictException('Hotel already has a moderator');
-      }
-    } catch (error) {
-      // Compensate for an unsuccessful provider assignment.
-      await this.userModel.deleteOne({ _id: moderator._id });
-      throw error;
-    }
+    // GEN-07: admin actions are audit-logged.
+    await this.auditLogs.recordAction(
+      adminId,
+      'MODERATOR_CREATED',
+      'User',
+      moderatorId.toString(),
+      { role: dto.role, providerType: label, providerId: dto.providerId },
+    );
 
     return {
-      message: 'Hotel moderator created successfully',
+      message: `${label} moderator created successfully`,
       moderator: {
-        id: moderator._id.toString(),
-        name: moderator.name,
-        email: moderator.email,
-        role: moderator.role,
-        status: moderator.status,
-        providerId: hotel._id.toString(),
+        id: moderatorId.toString(),
+        name,
+        email,
+        role: dto.role,
+        status: UserStatus.ACTIVE,
+        providerId: dto.providerId,
         mustChangePassword: true,
       },
-      temporaryPassword,
     };
   }
 }

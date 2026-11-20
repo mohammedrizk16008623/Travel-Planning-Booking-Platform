@@ -1419,3 +1419,32 @@ How the output was used:
 - Updated the booking queries to handle different
   flight and hotel booking statuses correctly.
 ================================================
+
+================================================
+Date: 2026-11-20
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ACC-13, ACC-15, GEN-07
+
+Prompt:
+(Same request: start with Sam's work and make the backend pristine.)
+Finish ACC-13 for airline moderators and add the missing ACC-15 provider
+deactivation.
+
+How the output was used:
+- ACC-13: POST /api/admin/moderators now creates hotel AND airline moderators
+  (airline was 501). The admin sets the temporary password, as the story says.
+  The account and the provider link are written in one transaction, so two
+  admins assigning the same provider at once give exactly one moderator.
+- ACC-15: PATCH /api/admin/{hotels|airlines}/:id/{deactivate|reactivate}. The
+  other modules already hide inactive providers from search and booking;
+  confirmed bookings stay valid; the moderator and travellers with upcoming
+  bookings get a notification.
+- GEN-07: moderator creation and provider changes are audit-logged.
+- Found that @nestjs/mongoose 12 turns `type: Types.ObjectId` into an untyped
+  field, so the audit log stored admin ids as strings that a lookup by id
+  never matched. Fixed in the audit log schema; every schema in the project
+  has the same pattern, reported to the team.
+Tests run over HTTP with the real guards and an in-memory MongoDB replica set.
+
+================================================
