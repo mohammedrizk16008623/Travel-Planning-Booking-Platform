@@ -1,4 +1,23 @@
 ================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-02, GEN-12
+
+Prompt:
+Create a feature branch from develop for FLT-02 and implement
+GET /api/airports. Use the official records already seeded by the team.
+Return the IATA code, airport name, city ID, country code, and time zone
+so these records can be used for flight creation and search.
+
+How the output was used:
+Codex created the feature branch and built the public read-only route
+using the existing airport schema and seed data. It added Swagger
+documentation and HTTP tests for the response, empty data, and read-only
+access. The backend build and 40 focused tests passed. The tests used
+simulated database reads.
+
+================================================
 Date: 2026-11-01
 Student: Sam Shady Bostawros
 Tool: ChatGPT
@@ -9,6 +28,27 @@ I need help organizing and implementing my assigned 21 backend endpoints for the
 
 How the output was used:
 Used the AI-generated implementation roadmap to organize the assigned endpoints into development stages and understand the required Git branching, commit, and pull request workflow.
+
+================================================
+================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-03, FLT-02, GEN-06
+
+Prompt:
+Implement POST /api/flights on the new FLT-03 branch. Use the official
+airport list and let a moderator create a flight for their assigned
+airline. Convert the dates and times entered at each airport to UTC.
+Use the local departure date to check duplicate flight numbers and let
+me know if you run into any dependency issues.
+
+How the output was used:
+Codex added the flight schema and unique index, the scheduled-flight
+create route, and validation for airport IDs and airport-local times.
+It reused the airport seed and the airline assignment field already
+defined by FLT-01. The backend build, flight-module lint, and 59 focused
+tests passed. The HTTP tests used simulated database reads and writes.
 
 ================================================
 ================================================
@@ -789,4 +829,180 @@ How the output was used:
 - Applied guards to AdminController.
 - Added unit tests for authentication and authorization.
 - Fixed TypeScript and ESLint issues.
+================================================
+================================================
+Date: 2026-11-18
+Student: Tarek
+Tool: Claude (Claude Code)
+Related Requirement: Section 6.7 (in-app notifications), BLG-05, BLG-06, GEN-10
+
+Prompt:
+In-app notifications are mandatory (section 6.7) and nobody had built them.
+After checking that no branch or teammate was working on notifications, the
+team leader agreed I build them. Add a small shared notifications module
+other modules can reuse (the hotel bookings branch already expects a
+notify(userId, { type, title, message, data }) port), and send blog
+notifications for every blog event, on a new branch from the latest
+develop, without changing teammates' code.
+
+How the output was used:
+- On branch feature/BLG-05-BLG-06-in-app-notifications (from develop):
+  new module backend/src/notifications with a Notification schema,
+  NotificationsService.notify() (same shape as the hotel bookings'
+  NotificationsPort, optional dedupeKey backed by a unique index) and
+  routes GET /api/notifications (10 per page, ?unread=true, unreadCount),
+  GET /api/notifications/unread-count, PATCH /api/notifications/:id/read,
+  PATCH /api/notifications/read-all and DELETE /api/notifications/:id.
+  Login uses the team's shared JwtAuthGuard (not changed); every query is
+  filtered by the logged-in user, so others' notifications give 404.
+- Blog events: a comment notifies the post's author (BLG-05); a like
+  notifies the post's author once per person and post, even after
+  unlike/like again (BLG-06); hiding or unhiding a comment notifies its
+  author (GEN-10 hook). Nobody is notified about their own actions, and a
+  notification failure is logged without failing the action.
+- Registered NotificationsModule in app.module.ts (2 lines).
+
+Verification:
+- Blog tests 96/96 (87 existing + 9 new); notifications tests 19/19
+  against an in-memory MongoDB (parallel dedupe, ownership, paging,
+  validation). Full suite 744/744; nest build and ESLint pass on the
+  changed files.
+- Live check against the team's Atlas database: 22/22 notification checks
+  and 50/50 blog checks pass; all test data was removed afterwards.
+- npx tsc --noEmit still reports existing errors only in teammates' spec
+  files (payments.service.spec.ts); not changed here.
+- I reviewed the changes before committing.
+================================================
+Date: 2026-11-19
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-01, GEN-08
+
+Prompt:
+Let's start with POST /api/airlines. Set up the MongoDB airline schema
+first, then build the NestJS endpoint so an admin can create an airline
+with a name, code, and an optional logo. Walk me through the changes as
+you make them. Reuse the team's existing conventions and tell me if
+anything conflicts with a teammate's work.
+
+How the output was used:
+Codex added the airline schema, wired the create route to the existing
+admin guards, and added input validation and server-side logo storage.
+It added HTTP tests for authorization, validation, duplicate codes, and
+logo uploads.
+
+Verification:
+The backend build, lint, and 13 focused tests passed. The airline tests
+used the real HTTP route and file storage with a simulated database.
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-01
+
+Prompt:
+Continue with GET /api/airlines/:id. Use the airline schema we already
+built and return the same profile fields as the create endpoint. Follow
+the project's conventions for invalid IDs and missing records.
+
+How the output was used:
+Codex added the public lookup route, reused the existing ObjectId pipe,
+and shared profile formatting with the create endpoint. It added HTTP
+tests for guest access, inactive airlines, malformed IDs, and missing
+airlines using a simulated database. The backend build, lint, and all
+17 focused tests passed.
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-01, GEN-08
+
+Prompt:
+Finish FLT-01 with PATCH /api/airlines/:id. Let the assigned airline
+moderator change the name, code, or logo. Reuse the validation and upload
+rules from airline creation, and check ownership using the assignment
+already stored on the airline.
+
+How the output was used:
+Codex implemented partial updates with the existing role guards and
+checked the moderator assignment again during the database write. It
+added logo replacement and cleanup, handled duplicate codes and stale
+logo updates, and tested those paths with simulated database writes.
+The backend build, lint, and all 25 focused tests passed.
+
+Date: 2026-11-19
+Student: Sam
+Tool: ChatGPT
+Related Requirement: GEN-07 - Admin Audit Logs
+
+Prompt:
+Help implement the GET /api/admin/audit-logs
+endpoint for the NestJS backend, including
+MongoDB audit-log storage, admin-only access,
+pagination, filtering, and recording existing
+administrative actions.
+
+How the output was used:
+- Created the AuditLog Mongoose schema.
+- Registered the schema in AdminModule.
+- Created AuditLogsService and AuditLogsController.
+- Implemented GET /api/admin/audit-logs.
+- Protected the endpoint using JWT and role guards.
+- Added pagination and filtering by action and date.
+- Added a reusable method to record admin actions.
+- Integrated audit recording into account suspension,
+  reactivation, and administrative password resets.
+- Fixed a missing Stripe dependency affecting the build.
+- Verified the build, unit tests, and ESLint.
+Related Requirement: ACC-13 - Create Moderator Accounts
+
+Prompt:
+Help implement POST /api/admin/moderators
+in the NestJS backend, including admin-only
+authorization, secure temporary passwords,
+moderator account creation, and linking
+moderators to existing providers.
+
+How the output was used:
+- Created CreateModeratorDto for input validation.
+- Created ModeratorsService and ModeratorsController.
+- Protected the endpoint with authentication
+  and role-based authorization guards.
+- Generated temporary passwords using crypto.
+- Hashed passwords using bcrypt.
+- Set mustChangePassword to true.
+- Linked hotel moderators to existing hotels.
+- Added duplicate-email and assignment checks.
+- Fixed TypeScript and ESLint errors.
+- Verified successful creation using Swagger.
+
+Date: 2026-11-19
+Student: Sam
+Tool: ChatGPT
+Related Requirement: GEN-09, GEN-10 - Content Moderation
+
+Prompt:
+Help implement the admin content moderation
+endpoints in the NestJS backend:
+GET /api/admin/reports,
+PATCH /api/admin/reports/:id, and
+DELETE /api/admin/content/:type/:id.
+Include MongoDB persistence, JWT authentication,
+role-based authorization, report resolution,
+content hiding and deletion, and Swagger support.
+
+How the output was used:
+- Created the ContentReport Mongoose schema.
+- Defined report statuses and content types.
+- Added a unique index to prevent duplicate reports.
+- Created ModerationService and ModerationController.
+- Implemented GET /api/admin/reports with pagination
+  and status filtering.
+- Implemented PATCH /api/admin/reports/:id to dismiss,
+  hide, or delete reported content.
+- Implemented DELETE /api/admin/content/:type/:id.
+- Protected endpoints using JWT and admin-role guards.
+- Integrated itinerary hiding and deletion.
+- Added validation for IDs, statuses, and resolutions.
+- Fixed TypeScript compilation errors.
+- Fixed Swagger optional query parameter documentation.
+- Verified the build, automated tests, and ESLint.
 ================================================

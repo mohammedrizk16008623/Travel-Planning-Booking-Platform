@@ -8,6 +8,7 @@ import { ClientSession, Connection, Model, Types } from 'mongoose';
 
 import { UserRole, UserStatus } from '../users/schemas/user.schema';
 import { BlogUser } from './auth/blog-auth.guard';
+import { BlogNotificationsService } from './blog-notifications.service';
 import { PAGE_SIZE, Page, toPage } from './common/validation';
 import { CommentDto } from './dto/comment.dto';
 import { PostAccessService } from './post-access.service';
@@ -24,15 +25,16 @@ export class CommentsService {
     @InjectModel(Post.name) private readonly postModel: Model<Post>,
     @InjectConnection() private readonly connection: Connection,
     private readonly access: PostAccessService,
+    private readonly blogNotifications: BlogNotificationsService,
   ) {}
 
-  /** BLG-05: comment on a published post. */
+  /** BLG-05: comment on a published post; its author is notified. */
   async create(
     user: BlogUser,
     postId: string,
     dto: CommentDto,
   ): Promise<CommentView> {
-    await this.access.getInteractableOrThrow(postId, user);
+    const { post } = await this.access.getInteractableOrThrow(postId, user);
 
     let created: CommentSource | undefined;
     await this.connection.transaction(async (session) => {
@@ -66,6 +68,7 @@ export class CommentsService {
       created = comment.toObject<CommentSource>();
     });
 
+    await this.blogNotifications.commentAdded(post, created!._id, user);
     return toCommentView(created!, this.selfAsAuthor(user));
   }
 
@@ -129,9 +132,12 @@ export class CommentsService {
    * GEN-10 hook for the admin moderation flow: hide or unhide a comment.
    * The post's commentCount only counts visible comments, so this changes
    * the flag and the count together. Setting the current value is a no-op.
+   * The comment's author is notified when the flag actually changes.
    */
   async setHidden(commentId: string, isHidden: boolean): Promise<void> {
+    const moderated: { comment: CommentSource | null } = { comment: null };
     await this.connection.transaction(async (session) => {
+      moderated.comment = null; // a retried transaction starts clean
       const changed = await this.commentModel
         .findOneAndUpdate(
           { _id: new Types.ObjectId(commentId), isHidden: !isHidden },
@@ -142,6 +148,7 @@ export class CommentsService {
         .exec();
       if (changed) {
         await this.changeCount(changed.postId, isHidden ? -1 : 1, session);
+        moderated.comment = changed;
         return;
       }
       const exists = await this.commentModel
@@ -152,6 +159,13 @@ export class CommentsService {
         throw new NotFoundException('Comment not found');
       }
     });
+
+    if (moderated.comment) {
+      await this.blogNotifications.commentModerated(
+        moderated.comment,
+        isHidden,
+      );
+    }
   }
 
   private async changeCount(

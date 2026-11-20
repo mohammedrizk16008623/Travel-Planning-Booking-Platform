@@ -7,9 +7,11 @@ import {
   Itinerary,
   ItinerarySchema,
 } from '../itineraries/schemas/itinerary.schema';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { UsersModule } from '../users/users.module';
 import { BlogAuthGuard, RegisteredUserGuard } from './auth/blog-auth.guard';
 import { AuthorsService } from './authors.service';
+import { BlogNotificationsService } from './blog-notifications.service';
 import {
   AuthorsController,
   CommentsController,
@@ -37,6 +39,8 @@ import { PostImageStorageService } from './storage/post-image-storage.service';
   imports: [
     // Read-only use of the User model (author name, status, join date).
     UsersModule,
+    // In-app notifications for comments, likes and moderation (section 6.7).
+    NotificationsModule,
     // Same secret as the login endpoint, so its cookies can be verified.
     JwtModule.registerAsync({
       inject: [ConfigService],
@@ -73,6 +77,7 @@ import { PostImageStorageService } from './storage/post-image-storage.service';
     AuthorsService,
     PostAccessService,
     PostImageStorageService,
+    BlogNotificationsService,
     BlogAuthGuard,
     RegisteredUserGuard,
   ],
