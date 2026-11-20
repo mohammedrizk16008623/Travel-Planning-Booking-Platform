@@ -17,7 +17,7 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
-import { HotelsService } from './hotels.service';
+import { HotelsService, type HotelDetails } from './hotels.service';
 import { CreateHotelDto, UpdateHotelDto } from './dto/create-hotel.dto';
 import { CreateRoomDto, UpdateRoomDto } from './dto/room.dto';
 import {
@@ -65,7 +65,7 @@ export class HotelsController {
     @Param('id') id: string,
     @Query('checkIn') checkIn?: string,
     @Query('checkOut') checkOut?: string,
-  ) {
+  ): Promise<HotelDetails> {
     return this.hotelsService.getHotelDetails(id, checkIn, checkOut);
   }
 
