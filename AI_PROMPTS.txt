@@ -1244,3 +1244,73 @@ Verification:
   real hotel cancellation producing its notification.
 - I reviewed the changes before committing.
 ================================================
+Date: 2026-11-18
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22, FLT-19, FLT-21, FLT-25, FLT-26, FLT-23
+
+Prompt:
+Build a flight-bookings module in our NestJS + Mongoose backend for my
+stories:
+- POST /api/flight-bookings/hold (FLT-22): hold seats on one flight or a
+  round trip, all or nothing.
+- POST /api/flight-bookings (FLT-19, FLT-21): passenger details, baggage
+  and policy acceptance, stored with a timestamp.
+- GET /api/flight-bookings and /:id (FLT-25): my bookings, paginated as
+  in GEN-05.
+- POST /api/flight-bookings/:id/cancel (FLT-26): cancel and refund what
+  the cancellation policy allows.
+- GET /api/flight-bookings/:id/e-ticket (FLT-23): flight times in each
+  airport's local time.
+
+The flights and payments modules are not merged yet, so reach them
+through ports that answer 503 until provided; don't implement them.
+Never overbook a cabin, confirm only after payment, and let users see
+only their own bookings. Add unit and integration tests and comment any
+assumption.
+
+How the output was used:
+Claude drafted the flight-bookings module (schema, DTOs, services, controller, ports for the flight catalog and refunds, payment hooks getPayable/confirmPayment/releaseHold) and its unit and HTTP integration tests. I reviewed the business rules (hold length, passenger limits, age bands, passport rules, refund tiers) against the brief, marked the assumptions in code comments, and ran npm test, lint and build before committing.
+
+================================================
+================================================
+Date: 2026-11-20
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22, PAY-01, ITN-27, FLT-05, FLT-12
+
+Prompt:
+My teammates have merged flights, airlines and airports, the payment
+provider interface, the itinerary port (ITN-27), the schedule-change
+port (FLT-05) and shared auth guards. Replace my placeholder ports with
+adapters over the real modules: read flights priced the same way search
+prices them, keep the cabin seat counters correct after every booking
+write, provide the flight payment provider (PAY-01),
+FLIGHT_BOOKINGS_PORT and FLIGHT_SCHEDULE_BOOKING_READER, and switch my
+routes to the shared JwtAuthGuard and RolesGuard.
+
+Don't change their logic beyond importing my module, and leave refunds
+and cancellation tiers to their owners. Add an integration test on an
+in-memory MongoDB and keep all tests, lint and build passing.
+
+How the output was used:
+Claude added FlightsCatalogAdapter (FLIGHT_CATALOG_PORT over Safty's Flight, Airline and reference airports; EGP, infant fare 10% as in search, baggage from the airline policy; no cancellation tiers until FLT-09), seat counters recounted from bookings and copied into the cabin under the cabin locks on hold, payment, release, expiry and cancellation, FlightBookingPayments (the flight half of Fady's BookingPaymentProvider, amounts in minor units), the ITN-27 FLIGHT_BOOKINGS_PORT reader and the FLIGHT_SCHEDULE_BOOKING_READER. The flights and itineraries modules only gained an import of FlightBookingsModule. I checked the field mapping against the flight schema and ran the new MongoDB integration test, the existing tests, lint and build. The flight booking routes now use the shared JwtAuthGuard, RolesGuard and @Roles from src/auth (merged into develop after my first draft) instead of my own guard subclass.
+
+================================================
+Date: 2026-11-20
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: PAY-01, FLT-21
+
+Prompt:
+The payments adapter answers 503 for bookingType 'flight'. Make it hand
+flight bookings to the FlightBookingPayments my module exports. Keep
+hotel payments unchanged, keep the change small and convert amounts
+with toStripeMinorUnits. Add a wiring test on the real PaymentsModule
+(policies not accepted, another user's booking, amount, confirmation,
+repeated webhook, expired hold) and run the full suite.
+
+How the output was used:
+Claude made BookingPaymentAdapter hand bookingType 'flight' to FlightBookingPayments (exported by FlightBookingsModule, which PaymentsModule now imports); hotel bookings keep their existing path. The flight side converts prices with the payments module's toStripeMinorUnits. A wiring test runs a held flight booking through PaymentsService.validateBookingForPayment (policies required, other users get 404), confirmation, a webhook retry and an expired hold. I checked that only the five provider methods changed and ran the full test suite before committing.
+
+================================================

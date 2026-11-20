@@ -7,6 +7,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
+import { FlightBookingPayments } from '../flight-bookings/flight-booking-payments';
 import { HotelBookingsService } from '../hotel-bookings/hotel-bookings.service';
 import {
   HotelBooking,
@@ -37,6 +38,9 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
     private readonly hotelModel: Model<Hotel>,
 
     private readonly hotelBookingsService: HotelBookingsService,
+
+    // Flight bookings (FLT-21) answer the same questions for 'flight'.
+    private readonly flightBookings: FlightBookingPayments,
   ) {}
 
   private assertHotelBooking(type: SupportedBookingType): void {
@@ -62,6 +66,9 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
     bookingId: string,
     userId: string,
   ): Promise<{ bookingId: string; userId: string } | null> {
+    if (bookingType === 'flight') {
+      return this.flightBookings.getBookingForUser(bookingId, userId);
+    }
     this.assertHotelBooking(bookingType);
 
     if (!this.validIds(bookingId, userId)) {
@@ -90,6 +97,9 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
     bookingId: string,
     userId: string,
   ): Promise<PayableBooking | null> {
+    if (bookingType === 'flight') {
+      return this.flightBookings.getPayableBooking(bookingId, userId);
+    }
     this.assertHotelBooking(bookingType);
 
     if (!this.validIds(bookingId, userId)) {
@@ -161,6 +171,9 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
     status: string;
     holdExpiresAt: Date;
   } | null> {
+    if (bookingType === 'flight') {
+      return this.flightBookings.getBookingExpirationState(bookingId);
+    }
     this.assertHotelBooking(bookingType);
 
     if (!this.validIds(bookingId)) {
@@ -190,6 +203,9 @@ async expireBookingHold(
   bookingType: SupportedBookingType,
   bookingId: string,
 ): Promise<void> {
+  if (bookingType === 'flight') {
+    return this.flightBookings.expireBookingHold(bookingId);
+  }
   this.assertHotelBooking(bookingType);
 
   if (!this.validIds(bookingId)) {
@@ -216,6 +232,12 @@ async expireBookingHold(
     bookingId: string,
     stripePaymentIntentId: string,
   ): Promise<BookingConfirmationOutcome> {
+    if (bookingType === 'flight') {
+      return this.flightBookings.confirmPaidBookingAtomically(
+        bookingId,
+        stripePaymentIntentId,
+      );
+    }
     this.assertHotelBooking(bookingType);
 
     return this.hotelBookingsService.confirmPaymentForStripe(

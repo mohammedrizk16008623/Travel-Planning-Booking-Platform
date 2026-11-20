@@ -21,6 +21,7 @@ import { BOOKING_PAYMENT_PROVIDER } from './interfaces/booking-payment.interface
 
 
 import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
+import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module';
 
 import {
   HotelBooking,
@@ -37,6 +38,7 @@ import {
   imports: [
     UsersModule,
     HotelBookingsModule,
+    FlightBookingsModule,
 
     JwtModule.registerAsync({
       inject: [ConfigService],

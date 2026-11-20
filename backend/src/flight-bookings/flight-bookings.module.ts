@@ -1,0 +1,81 @@
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+
+import { Airline, AirlineSchema } from '../airlines/schemas/airline.schema';
+import { AuthModule } from '../auth/auth.module';
+import { FLIGHT_SCHEDULE_BOOKING_READER } from '../flights/flight-schedule-bookings.port';
+import { Flight, FlightSchema } from '../flights/schemas/flight.schema';
+import { FLIGHT_BOOKINGS_PORT } from '../itineraries/flight-bookings.port';
+import {
+  ITINERARY_AIRPORT_MODEL,
+  ITINERARY_CITY_MODEL,
+  RefAirportSchema,
+  RefCitySchema,
+} from '../itineraries/schemas/reference-data.schema';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { FlightBookingPayments } from './flight-booking-payments';
+import { FlightBookingsController } from './flight-bookings.controller';
+import { FlightBookingsService } from './flight-bookings.service';
+import { FLIGHT_CATALOG_PORT } from './flight-catalog.port';
+import { FlightNotifier } from './flight-notifier';
+import { FlightsCatalogAdapter } from './flights-catalog.adapter';
+import { MyFlightBookingsService } from './my-flight-bookings.service';
+import {
+  FlightBooking,
+  FlightBookingSchema,
+} from './schemas/flight-booking.schema';
+import {
+  FlightScheduleBookingsReader,
+  ItineraryFlightBookingsReader,
+} from './team-ports';
+
+/**
+ * Flight bookings (FLT-19 .. FLT-26).
+ *
+ * Wired to the team's modules:
+ * - flights, airlines, airports: FlightsCatalogAdapter reads them under
+ *   FLIGHT_CATALOG_PORT and keeps the cabins' seat counters.
+ * - payments (PAY-01): FlightBookingPayments (exported) is the flight half
+ *   of the BookingPaymentProvider; the payments adapter delegates
+ *   bookingType 'flight' to it.
+ * - itineraries (ITN-27): FLIGHT_BOOKINGS_PORT (exported).
+ * - flights (schedule changes): FLIGHT_SCHEDULE_BOOKING_READER (exported).
+ * Still open: FLIGHT_REFUND_PORT (flight-bookings.constants.ts), the
+ * payments module's refunds. Without it, refunds are recorded as 'Pending'.
+ */
+@Module({
+  imports: [
+    // Shared JwtAuthGuard and RolesGuard (and the AuthService they use).
+    AuthModule,
+    NotificationsModule,
+    MongooseModule.forFeature([
+      { name: FlightBooking.name, schema: FlightBookingSchema },
+      // The team's flight data, read through FlightsCatalogAdapter.
+      { name: Flight.name, schema: FlightSchema },
+      { name: Airline.name, schema: AirlineSchema },
+      { name: ITINERARY_AIRPORT_MODEL, schema: RefAirportSchema },
+      { name: ITINERARY_CITY_MODEL, schema: RefCitySchema },
+    ]),
+  ],
+  controllers: [FlightBookingsController],
+  providers: [
+    FlightBookingsService,
+    FlightNotifier,
+    MyFlightBookingsService,
+    FlightsCatalogAdapter,
+    { provide: FLIGHT_CATALOG_PORT, useExisting: FlightsCatalogAdapter },
+    FlightBookingPayments,
+    { provide: FLIGHT_BOOKINGS_PORT, useClass: ItineraryFlightBookingsReader },
+    {
+      provide: FLIGHT_SCHEDULE_BOOKING_READER,
+      useClass: FlightScheduleBookingsReader,
+    },
+  ],
+  exports: [
+    FlightBookingsService,
+    FlightBookingPayments,
+    FLIGHT_BOOKINGS_PORT,
+    FLIGHT_SCHEDULE_BOOKING_READER,
+  ],
+})
+export class FlightBookingsModule {}
