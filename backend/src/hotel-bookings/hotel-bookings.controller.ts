@@ -10,14 +10,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import {
-  ACCESS_TOKEN_COOKIE,
-  CurrentHotelUser,
-  HotelRoles,
-  HotelRolesGuard,
-  HotelsAuthGuard,
-} from '../hotels/auth/hotels-auth.guard';
-import type { HotelUser } from '../hotels/auth/hotels-auth.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { CurrentUserId } from '../hotels/current-user-id.decorator';
 import { UserRole } from '../users/schemas/user.schema';
 import { CreateHotelBookingDto } from './dto/hotel-booking.dto';
 import { ListHotelBookingsQueryDto } from './dto/list-hotel-bookings-query.dto';
@@ -33,71 +29,68 @@ export class HotelBookingsController {
   ) {}
 
   @Post()
-  @UseGuards(HotelsAuthGuard, HotelRolesGuard)
-  @HotelRoles(UserRole.USER)
-  @ApiCookieAuth(ACCESS_TOKEN_COOKIE)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.USER)
+  @ApiCookieAuth('access_token')
   @ApiOperation({
     summary:
       'Book one or more rooms of a hotel and hold them for 10 minutes (HTL-16, HTL-18)',
   })
-  create(
-    @Body() dto: CreateHotelBookingDto,
-    @CurrentHotelUser() user: HotelUser,
-  ) {
-    return this.bookingsService.createHold(user.userId, dto);
+  create(@Body() dto: CreateHotelBookingDto, @CurrentUserId() userId: string) {
+    return this.bookingsService.createHold(userId, dto);
   }
 
   @Get()
-  @UseGuards(HotelsAuthGuard, HotelRolesGuard)
-  @HotelRoles(UserRole.USER)
-  @ApiCookieAuth(ACCESS_TOKEN_COOKIE)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.USER)
+  @ApiCookieAuth('access_token')
   @ApiOperation({
     summary:
       'List my hotel reservations as Upcoming, Past or Cancelled, 10 per page (HTL-20)',
   })
   listMine(
     @Query() query: ListHotelBookingsQueryDto,
-    @CurrentHotelUser() user: HotelUser,
+    @CurrentUserId() userId: string,
   ) {
-    return this.reservationsService.listMine(user.userId, query);
+    return this.reservationsService.listMine(userId, query);
   }
 
   @Get(':id')
-  @UseGuards(HotelsAuthGuard, HotelRolesGuard)
-  @HotelRoles(UserRole.USER)
-  @ApiCookieAuth(ACCESS_TOKEN_COOKIE)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.USER)
+  @ApiCookieAuth('access_token')
   @ApiOperation({
     summary: 'Open the full details of one of my reservations (HTL-20)',
   })
-  getMine(@Param('id') id: string, @CurrentHotelUser() user: HotelUser) {
-    return this.reservationsService.getMine(user.userId, id);
+  getMine(@Param('id') id: string, @CurrentUserId() userId: string) {
+    return this.reservationsService.getMine(userId, id);
   }
 
   @Get(':id/cancellation-preview')
-  @UseGuards(HotelsAuthGuard, HotelRolesGuard)
-  @HotelRoles(UserRole.USER)
-  @ApiCookieAuth(ACCESS_TOKEN_COOKIE)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.USER)
+  @ApiCookieAuth('access_token')
   @ApiOperation({
     summary:
       'Preview the refund before cancelling, computed from the hotel tiers (HTL-21)',
   })
   previewCancellation(
     @Param('id') id: string,
-    @CurrentHotelUser() user: HotelUser,
+    @CurrentUserId() userId: string,
   ) {
-    return this.reservationsService.previewCancellation(user.userId, id);
+    return this.reservationsService.previewCancellation(userId, id);
   }
 
   @Post(':id/cancel')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(HotelsAuthGuard, HotelRolesGuard)
-  @HotelRoles(UserRole.USER)
-  @ApiCookieAuth(ACCESS_TOKEN_COOKIE)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.USER)
+  @ApiCookieAuth('access_token')
   @ApiOperation({
     summary:
       'Cancel one of my Confirmed reservations before check-in and create the refund (HTL-21)',
   })
-  cancel(@Param('id') id: string, @CurrentHotelUser() user: HotelUser) {
-    return this.reservationsService.cancel(user.userId, id);
+  cancel(@Param('id') id: string, @CurrentUserId() userId: string) {
+    return this.reservationsService.cancel(userId, id);
   }
 }
