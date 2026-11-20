@@ -86,6 +86,9 @@ export class HotelBooking {
 
 
   @Prop({
+    // Explicit, so the schema also loads where TypeScript type metadata is
+    // not emitted (Jest), e.g. in tests that import this module.
+    type: String,
     required: true,
     enum: HotelBookingStatus,
     default: HotelBookingStatus.PENDING_PAYMENT,
