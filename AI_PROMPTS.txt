@@ -833,8 +833,61 @@ Verification:
   files (payments.service.spec.ts); not changed here.
 - I reviewed the changes before committing.
 ================================================
+Date: 2026-11-19
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-01, GEN-08
 
-================================================
+Prompt:
+Let's start with POST /api/airlines. Set up the MongoDB airline schema
+first, then build the NestJS endpoint so an admin can create an airline
+with a name, code, and an optional logo. Walk me through the changes as
+you make them. Reuse the team's existing conventions and tell me if
+anything conflicts with a teammate's work.
+
+How the output was used:
+Codex added the airline schema, wired the create route to the existing
+admin guards, and added input validation and server-side logo storage.
+It added HTTP tests for authorization, validation, duplicate codes, and
+logo uploads.
+
+Verification:
+The backend build, lint, and 13 focused tests passed. The airline tests
+used the real HTTP route and file storage with a simulated database.
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-01
+
+Prompt:
+Continue with GET /api/airlines/:id. Use the airline schema we already
+built and return the same profile fields as the create endpoint. Follow
+the project's conventions for invalid IDs and missing records.
+
+How the output was used:
+Codex added the public lookup route, reused the existing ObjectId pipe,
+and shared profile formatting with the create endpoint. It added HTTP
+tests for guest access, inactive airlines, malformed IDs, and missing
+airlines using a simulated database. The backend build, lint, and all
+17 focused tests passed.
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-01, GEN-08
+
+Prompt:
+Finish FLT-01 with PATCH /api/airlines/:id. Let the assigned airline
+moderator change the name, code, or logo. Reuse the validation and upload
+rules from airline creation, and check ownership using the assignment
+already stored on the airline.
+
+How the output was used:
+Codex implemented partial updates with the existing role guards and
+checked the moderator assignment again during the database write. It
+added logo replacement and cleanup, handled duplicate codes and stale
+logo updates, and tested those paths with simulated database writes.
+The backend build, lint, and all 25 focused tests passed.
+
 Date: 2026-11-19
 Student: Sam
 Tool: ChatGPT
