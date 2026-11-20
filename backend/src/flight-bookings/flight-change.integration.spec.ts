@@ -29,7 +29,7 @@ import { FlightBooking } from './schemas/flight-booking.schema';
 import type { BookedSegment } from './schemas/flight-booking.schema';
 import { CAI, DXB, fakeCatalog, flight, HRG } from './testing/flight-fixtures';
 import { memoryConnection, memoryModel } from './testing/memory-model';
-import type { detailView } from './flight-booking.view';
+import type { detailView, FlightTicket } from './flight-booking.view';
 
 type Detail = ReturnType<typeof detailView>;
 interface ChangeResult {
@@ -303,15 +303,13 @@ describe('Change a booked flight over HTTP (FLT-27)', () => {
       expect(await seats(old)).toBe(0);
       expect(await seats(cheaper)).toBe(1);
 
-      // The e-ticket and the airline's view follow the new flight.
-      const ticket = await http()
-        .get(`/api/flight-bookings/${id}/e-ticket`)
+      // The confirmation and PDF use these ticket details.
+      const confirmation = await http()
+        .get(`/api/flight-bookings/${id}/confirmation`)
         .set('Cookie', await as(MONA))
         .expect(200);
-      expect(
-        (ticket.body as { flights: { flightNumber: string }[] }).flights[0]
-          .flightNumber,
-      ).toBe('NP103');
+      const { ticket } = confirmation.body as { ticket: FlightTicket };
+      expect(ticket.flights[0].flightNumber).toBe('NP103');
       expect(store.rows()[0].flightIds).toEqual([
         new Types.ObjectId(cheaper.id),
       ]);

@@ -33,6 +33,8 @@ import {
   StoredBooking,
   summaryView,
 } from './flight-booking.view';
+import { FLIGHT_CATALOG_PORT } from './flight-catalog.port';
+import type { FlightCatalogPort } from './flight-catalog.port';
 import {
   FlightBooking,
   FlightBookingDocument,
@@ -79,6 +81,9 @@ export class MyFlightBookingsService {
     @Optional()
     @Inject(FLIGHT_REFUND_PORT)
     private readonly refunds?: RefundPort,
+    @Optional()
+    @Inject(FLIGHT_CATALOG_PORT)
+    private readonly catalog?: FlightCatalogPort,
   ) {}
 
   // ==========================================================================
@@ -130,19 +135,54 @@ export class MyFlightBookingsService {
   // FLT-23
   // ==========================================================================
 
-  /** GET /api/flight-bookings/:id/e-ticket */
-  async eTicket(userId: string, bookingId: string) {
-    await this.bookings.syncLifecycle();
+  async confirmation(userId: string, bookingId: string) {
     const booking = await this.bookings.findOwned(userId, bookingId);
     if (
       booking.status !== FlightBookingStatus.CONFIRMED &&
       booking.status !== FlightBookingStatus.COMPLETED
     ) {
+      const expired =
+        booking.status === FlightBookingStatus.PENDING_PAYMENT &&
+        (!booking.holdExpiresAt || booking.holdExpiresAt <= new Date());
+      return {
+        status: expired ? FlightBookingStatus.EXPIRED : booking.status,
+        ticket: null,
+      };
+    }
+
+    // The original fare and allowances stay on the booking. Departure and
+    // arrival come from the current schedule when the flight still exists.
+    const catalog = this.catalog;
+    const segments = catalog
+      ? await Promise.all(
+          booking.segments.map(async (segment) => {
+            const flight = await catalog.findFlightForBooking(
+              segment.flightId.toString(),
+            );
+            return flight
+              ? {
+                  ...segment,
+                  departureTime: flight.departureTime,
+                  arrivalTime: flight.arrivalTime,
+                }
+              : segment;
+          }),
+        )
+      : booking.segments;
+    return {
+      status: booking.status,
+      ticket: eTicketView({ ...booking, segments }),
+    };
+  }
+
+  async eTicket(userId: string, bookingId: string) {
+    const { status, ticket } = await this.confirmation(userId, bookingId);
+    if (!ticket) {
       throw new ConflictException(
-        `An e-ticket is only issued for a paid booking (this one is ${booking.status}).`,
+        `An e-ticket is only issued for a paid booking (this one is ${status}).`,
       );
     }
-    return eTicketView(booking);
+    return ticket;
   }
 
   // ==========================================================================
