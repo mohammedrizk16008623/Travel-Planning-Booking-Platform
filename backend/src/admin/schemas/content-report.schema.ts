@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export type ContentReportDocument = HydratedDocument<ContentReport>;
 
@@ -19,13 +19,13 @@ export enum ContentType {
 
 @Schema({ timestamps: true })
 export class ContentReport {
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
   reporterId!: Types.ObjectId;
 
   @Prop({ required: true, enum: ContentType })
   contentType!: ContentType;
 
-  @Prop({ type: Types.ObjectId, required: true })
+  @Prop({ type: SchemaTypes.ObjectId, required: true })
   contentId!: Types.ObjectId;
 
   @Prop({ required: true, trim: true, maxlength: 1000 })
@@ -38,7 +38,7 @@ export class ContentReport {
   })
   status!: ReportStatus;
 
-  @Prop({ type: Types.ObjectId, ref: 'User', default: null })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null })
   resolvedBy!: Types.ObjectId | null;
 
   @Prop({ type: Date, default: null })

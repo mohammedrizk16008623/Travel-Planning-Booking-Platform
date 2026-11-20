@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, SchemaTypes, Types } from 'mongoose';
 import { HotelPolicy, HotelPolicySchema } from './hotel-policy.schema';
 
 export type HotelDocument = Hotel & Document;
@@ -53,7 +53,7 @@ export class Hotel {
   ratingsCount: number;
 
   // ACC-13: Linked Hotel Moderator (1 moderator manages 1 assigned hotel)
-  @Prop({ type: Types.ObjectId, ref: 'User', default: null, index: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null, index: true })
   moderatorId: Types.ObjectId | null;
 
   // ACC-15: Admin can deactivate/reactivate a hotel. Deactivated hotels are hidden from search (HTL-11)

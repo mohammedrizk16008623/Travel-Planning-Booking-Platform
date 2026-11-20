@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export type PostCommentDocument = HydratedDocument<PostComment>;
 
@@ -9,10 +9,15 @@ export const MAX_COMMENT_LENGTH = 500;
 /** BLG-05 / BLG-07: a comment on a published post. */
 @Schema({ timestamps: true })
 export class PostComment {
-  @Prop({ type: Types.ObjectId, ref: 'Post', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Post', required: true })
   postId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'User',
+    required: true,
+    index: true,
+  })
   authorId!: Types.ObjectId;
 
   @Prop({ required: true, trim: true, maxlength: MAX_COMMENT_LENGTH })

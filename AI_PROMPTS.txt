@@ -1474,3 +1474,25 @@ I reviewed the changes and ran the tests (including tests that break each
 protection on purpose), lint and the type check before committing.
 
 ================================================
+
+================================================
+Date: 2026-11-20
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: Cross-cutting (all modules), GEN-13
+
+Prompt:
+(Same message: yes, fix the id bug in all the schemas.)
+
+How the output was used:
+Claude found that with @nestjs/mongoose 12, `@Prop({ type: Types.ObjectId })`
+creates an untyped (Mixed) field instead of an ObjectId field, so an id
+passed as a string was saved as a string and later lookups by ObjectId
+missed it. Every schema used that pattern. It changed all 18 remaining
+schema files to `type: SchemaTypes.ObjectId` (one word per field), added a
+test that fails if any field with a `ref` is not a real ObjectId field, and
+added scripts/fix-string-object-ids.cjs (npm run fix:object-ids), which
+reports, and with --apply repairs, ids already saved as strings. All tests,
+the type check and the formatting of the changed lines pass.
+
+================================================

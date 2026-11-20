@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, SchemaTypes, Types } from 'mongoose';
 
 export type RoomAvailabilityDocument = RoomAvailability & Document;
 
@@ -10,10 +10,20 @@ export enum AvailabilityRangeType {
 
 @Schema({ timestamps: true })
 export class RoomAvailability {
-  @Prop({ type: Types.ObjectId, ref: 'Hotel', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Hotel',
+    required: true,
+    index: true,
+  })
   hotelId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Room', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Room',
+    required: true,
+    index: true,
+  })
   roomId: Types.ObjectId;
 
   @Prop({ required: true, enum: AvailabilityRangeType, index: true })
