@@ -20,7 +20,7 @@ import {
 import { Model, Types } from 'mongoose';
 
 import { UserRole } from '../users/schemas/user.schema';
-import type { HotelUser } from './auth/hotels-auth.guard';
+import type { AuthService } from '../auth/auth.service';
 import { HotelPhotosService, hotelPhotoUrl } from './hotel-photos.service';
 import { HotelDocument } from './schemas/hotel.schema';
 import { HotelPhotoStorageService } from './storage/hotel-photo-storage.service';
@@ -35,18 +35,21 @@ describe('HotelPhotosService (HTL-01, GEN-08)', () => {
   const hotelId = new Types.ObjectId().toHexString();
   const moderatorId = new Types.ObjectId().toHexString();
 
-  const moderator = {
-    userId: moderatorId,
-    role: UserRole.HOTEL_MODERATOR,
-  } as HotelUser;
-  const otherModerator = {
-    userId: new Types.ObjectId().toHexString(),
-    role: UserRole.HOTEL_MODERATOR,
-  } as HotelUser;
-  const admin = {
-    userId: new Types.ObjectId().toHexString(),
-    role: UserRole.ADMIN,
-  } as HotelUser;
+  // The shared JwtAuthGuard only gives the service a user id; the role is
+  // looked up through AuthService, mocked here.
+  const moderator = moderatorId;
+  const otherModerator = new Types.ObjectId().toHexString();
+  const admin = new Types.ObjectId().toHexString();
+  const roles: Record<string, UserRole> = {
+    [moderator]: UserRole.HOTEL_MODERATOR,
+    [otherModerator]: UserRole.HOTEL_MODERATOR,
+    [admin]: UserRole.ADMIN,
+  };
+  const authService = {
+    getAuthenticatedUser: jest.fn((userId: string) =>
+      Promise.resolve({ id: userId, role: roles[userId] }),
+    ),
+  };
 
   const findById = jest.fn();
   const findOneAndUpdate = jest.fn();
@@ -85,6 +88,7 @@ describe('HotelPhotosService (HTL-01, GEN-08)', () => {
         findByIdAndUpdate,
       } as unknown as Model<HotelDocument>,
       storage as unknown as HotelPhotoStorageService,
+      authService as unknown as AuthService,
     );
   });
 
@@ -112,7 +116,7 @@ describe('HotelPhotosService (HTL-01, GEN-08)', () => {
     });
 
     it('lets an admin upload to any hotel', async () => {
-      findById.mockResolvedValue(hotelWith([], otherModerator.userId));
+      findById.mockResolvedValue(hotelWith([], otherModerator));
       findOneAndUpdate.mockResolvedValue({ photos: [] });
       await expect(
         service.addPhoto(hotelId, admin, png()),
