@@ -1,7 +1,7 @@
 
 # Booking–Payment Integration Contract
 
-Related requirements: PAY-01, PAY-02, FLT-21, FLT-22,
+Related requirements: PAY-01, PAY-02, PAY-04, FLT-21, FLT-22,
 HTL-16, HTL-18
 
 Status: Proposed — pending integration validation.
@@ -73,7 +73,7 @@ Example response:
   "userId": "<owner-id>",
   "status": "Pending Payment",
   "amountMinor": 15000,
-  "currency": "USD",
+  "currency": "EGP",
   "holdExpiresAt": "<ISO-8601 datetime>",
   "policiesAcceptedAt": "<ISO-8601 datetime>"
 }
@@ -82,6 +82,19 @@ All values must originate from authoritative booking records.
 
 Amounts use the currency's smallest unit according to
 Stripe's currency rules.
+
+### Platform currency (PAY-04)
+
+Cabin fares, baggage fees, and hotel room rates are entered and quoted in
+Egyptian pounds (EGP). Flight and hotel search and booking responses report
+their price currency. Hotel reservation details and cancellation previews
+report the booking's stored currency alongside their amounts.
+
+New bookings and payment records use EGP. The backend rejects a first payment
+for a historical booking in another currency with `409`. Existing payment
+attempts and their refunds retain the original charge currency. Historical
+reservations without a currency snapshot report `null` and remain ineligible
+for payment.
 
 ### Policy acceptance (PAY-02)
 
@@ -107,7 +120,7 @@ Payment initiation requires:
 - A booking currently awaiting payment.
 - A valid, unexpired booking hold.
 - Accepted provider policies.
-- A valid positive amount and supported currency.
+- A valid positive amount and EGP for new payments.
 
 Payable booking details must remain consistent while
 an active payment attempt is being processed.

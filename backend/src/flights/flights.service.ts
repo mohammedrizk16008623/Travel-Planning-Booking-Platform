@@ -14,6 +14,7 @@ import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model, Types, mongo } from 'mongoose';
 import type { ClientSession, QueryFilter } from 'mongoose';
 import type { AirlineCancellationPolicy } from '../airlines/schemas/cancellation-policy.schema';
+import { PLATFORM_CURRENCY } from '../itineraries/common/platform-currency';
 import { ITINERARY_AIRPORT_MODEL } from '../itineraries/schemas/reference-data.schema';
 import type { RefAirport } from '../itineraries/schemas/reference-data.schema';
 import { Notification } from '../notifications/schemas/notification.schema';
@@ -170,6 +171,7 @@ export class FlightsService implements OnModuleInit {
         arrivalMs,
       ),
       durationMinutes: (arrivalMs - departureMs) / 60_000,
+      currency: PLATFORM_CURRENCY,
       cabins: (flight.cabins ?? []).map((cabin) => ({
         ...this.cabinView(cabin),
         availableSeats: Math.max(
@@ -345,6 +347,7 @@ export class FlightsService implements OnModuleInit {
       arrivalTimeLocal: formatArrival(flight.arrivalTimeUtc.getTime()),
       departureTimeZone,
       arrivalTimeZone,
+      currency: PLATFORM_CURRENCY,
       airline: {
         id: flight.airline._id.toString(),
         code: flight.airline.code,
@@ -760,6 +763,7 @@ export class FlightsService implements OnModuleInit {
       cabinClass: cabin.cabinClass,
       totalSeats: cabin.totalSeats,
       price: cabin.price,
+      currency: PLATFORM_CURRENCY,
       freeBaggageAllowance: cabin.freeBaggageAllowance,
       maxWeightPerBagKg: cabin.maxWeightPerBagKg,
     };

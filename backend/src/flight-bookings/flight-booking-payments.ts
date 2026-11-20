@@ -2,6 +2,7 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
+import { PLATFORM_CURRENCY } from '../itineraries/common/platform-currency';
 import type { BookingPaymentTerms } from '../payments/interfaces/booking-payment.interface';
 import {
   assertPaymentEligible,
@@ -58,7 +59,8 @@ export class FlightBookingPayments {
       amountMinor: toStripeMinorUnits(booking.totalPrice, currency),
       currency,
     };
-    if (lockForPayment) {
+    // Only platform-currency bookings can start a new checkout.
+    if (lockForPayment && currency === PLATFORM_CURRENCY) {
       assertPaymentEligible(payable, userId);
       // Compare the terms read above in the same write that locks checkout.
       // A concurrent passenger edit either commits first or sees the lock.

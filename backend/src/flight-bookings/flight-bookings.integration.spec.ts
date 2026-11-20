@@ -422,6 +422,7 @@ describe('Flight bookings over HTTP', () => {
       const cancelled = catalog.add(
         flight({ bookable: false, status: 'Cancelled' }),
       );
+      const nonPlatformFare = catalog.add(flight({ currency: 'USD' }));
       const wrongWay = catalog.add(
         flight({ origin: CAI, destination: HRG, departsInHours: 24 * 40 }),
       );
@@ -433,6 +434,7 @@ describe('Flight bookings over HTTP', () => {
         [[{ flightId: new Types.ObjectId().toString(), cabinClass: E }], 404],
         [[{ flightId: soon.id, cabinClass: E }], 400],
         [[{ flightId: cancelled.id, cabinClass: E }], 409],
+        [[{ flightId: nonPlatformFare.id, cabinClass: E }], 400],
         [[{ flightId: ok.id, cabinClass: CabinClass.FIRST }], 400],
         [
           [

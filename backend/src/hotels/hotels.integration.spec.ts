@@ -655,7 +655,11 @@ describe('Hotels and room availability (MongoDB)', () => {
 
       const rooms = await hotels.getAvailableRoomsForHotel(id, day(5), day(15));
       expect(rooms.map((x) => x.roomNumber)).toEqual(['301']);
-      expect(rooms[0]).toMatchObject({ nights: 10, totalStayPrice: 1000 });
+      expect(rooms[0]).toMatchObject({
+        nights: 10,
+        totalStayPrice: 1000,
+        currency: 'EGP',
+      });
 
       const found = await search({ checkIn: day(5), checkOut: day(15) });
       expect(found.items).toHaveLength(1);
@@ -763,6 +767,7 @@ describe('Hotels and room availability (MongoDB)', () => {
       expect(result.items).toHaveLength(1);
       expect(result.items[0]).toMatchObject({
         cheapestRoomPricePerNight: 50,
+        currency: 'EGP',
         availableRoomCount: 3,
         nights: 4,
       });

@@ -13,6 +13,7 @@ import {
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Connection, Model, Types } from 'mongoose';
 
+import { PLATFORM_CURRENCY } from '../itineraries/common/platform-currency';
 import type { BookingPaymentTerms } from '../payments/interfaces/booking-payment.interface';
 import {
   normalizeBookingCurrency,
@@ -379,10 +380,9 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       }),
     );
     this.assertRoute(segments);
-    const currency = flights[0].currency;
-    if (flights.some((f) => f.currency !== currency)) {
+    if (flights.some((flight) => flight.currency !== PLATFORM_CURRENCY)) {
       throw new BadRequestException(
-        'Both flights of a round trip must be priced in the same currency.',
+        `Flight fares must use ${PLATFORM_CURRENCY}.`,
       );
     }
 
@@ -439,7 +439,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
             passengerCounts: { adults, children, infants },
             seats,
             passengers: [],
-            currency,
+            currency: PLATFORM_CURRENCY,
             fareTotal,
             baggageTotal: 0,
             totalPrice: fareTotal,

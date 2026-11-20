@@ -105,7 +105,6 @@ describe('Hotel bookings and reviews (MongoDB)', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
-    process.env.PAYMENT_BOOKING_CURRENCY = 'EGP';
     const names = await connection.db!.listCollections().toArray();
     await Promise.all(names.map(({ name }) => col(name).deleteMany({})));
     await col('hotels').insertOne({
@@ -202,6 +201,7 @@ describe('Hotel bookings and reviews (MongoDB)', () => {
       checkOutDate: date(to),
       nights: to - from,
       totalPrice: 100 * (to - from),
+      currency: 'EGP',
       status,
       refundStatus: 'None',
       bookingReference: `HTL-${_id.toString().slice(-6).toUpperCase()}`,
@@ -287,6 +287,26 @@ describe('Hotel bookings and reviews (MongoDB)', () => {
   });
 
   describe('hold and payment (HTL-16, HTL-17, HTL-18)', () => {
+    it.each([undefined, 'USD'])(
+      'uses EGP for the hold and payment with the old currency setting %s',
+      async (oldCurrencySetting) => {
+        const environment = jest.replaceProperty(process, 'env', {
+          ...process.env,
+          PAYMENT_BOOKING_CURRENCY: oldCurrencySetting,
+        });
+
+        try {
+          const held = await hold(10, 12);
+          expect(held).toMatchObject({ currency: 'EGP', totalPrice: 200 });
+          await expect(
+            payments.getPayableBooking('hotel', held.id, userId.toString()),
+          ).resolves.toMatchObject({ currency: 'EGP', amountMinor: 20000 });
+        } finally {
+          environment.restore();
+        }
+      },
+    );
+
     it('one Pending Payment reservation for several rooms, prices copied, total right', async () => {
       const held = await hold(10, 13, [
         { roomId: roomA.toString(), adults: 1 },
@@ -312,7 +332,7 @@ describe('Hotel bookings and reviews (MongoDB)', () => {
       );
       await confirm(held.id);
       const detail = await reservations.getMine(userId.toString(), held.id);
-      expect(detail.totalPrice).toBe(200);
+      expect(detail).toMatchObject({ totalPrice: 200, currency: 'EGP' });
     });
 
     it('confirmation: reference, status and a notification WITH the details (HTL-17)', async () => {
@@ -426,6 +446,7 @@ describe('Hotel bookings and reviews (MongoDB)', () => {
           id,
         );
         expect(preview).toMatchObject({
+          currency: 'EGP',
           refundPercentage: percentage,
           refundAmount: amount,
         });
@@ -433,6 +454,7 @@ describe('Hotel bookings and reviews (MongoDB)', () => {
         const cancelled = await reservations.cancel(userId.toString(), id);
         expect(cancelled).toMatchObject({
           status: 'Cancelled',
+          currency: 'EGP',
           refund: { percentage, amount },
         });
       },
