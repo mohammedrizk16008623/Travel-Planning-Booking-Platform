@@ -93,6 +93,26 @@ needed to update the seat counters.
 
 ================================================
 ================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-12
+
+Prompt:
+After opening the FLT-11 pull request, extend flight search for FLT-12.
+Add outbound and return options, an optional cabin class, and separate
+adult, child, and infant counts. An infant pays 10 percent of the cabin
+fare and does not need a seat. Keep the original one-way search working.
+
+How the output was used:
+Codex implemented round-trip search with independently paginated legs,
+UTC compatibility checks, cabin filtering, and passenger fare estimates.
+The backend build, flight-module lint, 100 focused tests, and local
+aggregation fixtures passed. Booking-level age checks, payment, and
+whole-trip cancellation still need the flight booking workflow.
+
+================================================
+================================================
 Date: 2026-11-01
 Student: Sam Shady Bostawros
 Tool: ChatGPT

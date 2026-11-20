@@ -1,9 +1,6 @@
 import type { PipelineStage, Types } from 'mongoose';
 import type { CabinClass } from '../itineraries/flight-search.port';
-import {
-  FLIGHT_SEARCH_PAGE_SIZE,
-  type SearchFlightsQueryDto,
-} from './dto/search-flights-query.dto';
+import { FLIGHT_SEARCH_PAGE_SIZE } from './dto/search-flights-query.dto';
 import { FlightStatus } from './schemas/flight.schema';
 
 export interface FlightSearchPage {
@@ -29,10 +26,32 @@ export interface FlightSearchPage {
   totals: { count: number }[];
 }
 
-export function flightSearchPipeline(
-  query: SearchFlightsQueryDto,
+export interface FlightSearchLeg {
+  departureAirport: string;
+  arrivalAirport: string;
+  departureDate: string;
+  passengers: number;
+  page: number;
+  cabinClass?: CabinClass;
+}
+
+export interface FlightSearchBounds {
+  earliestArrival: Date;
+  latestDeparture: Date;
+}
+
+function eligibleFlights(
+  query: FlightSearchLeg,
   now: Date,
+  arrivalBefore?: Date,
 ): PipelineStage[] {
+  const cabinFilters = [
+    { $gte: ['$$cabin.availableSeats', query.passengers] },
+    ...(query.cabinClass
+      ? [{ $eq: ['$$cabin.cabinClass', query.cabinClass] }]
+      : []),
+  ];
+
   return [
     {
       $match: {
@@ -41,9 +60,9 @@ export function flightSearchPipeline(
         departureLocalDate: query.departureDate,
         status: FlightStatus.SCHEDULED,
         departureTimeUtc: { $gt: now },
+        ...(arrivalBefore && { arrivalTimeUtc: { $lt: arrivalBefore } }),
       },
     },
-    { $sort: { departureTimeUtc: 1, _id: 1 } },
     {
       $set: {
         cabins: {
@@ -76,7 +95,7 @@ export function flightSearchPipeline(
           $filter: {
             input: '$cabins',
             as: 'cabin',
-            cond: { $gte: ['$$cabin.availableSeats', query.passengers] },
+            cond: { $and: cabinFilters },
           },
         },
       },
@@ -92,6 +111,35 @@ export function flightSearchPipeline(
     },
     { $unwind: '$airline' },
     { $match: { 'airline.isActive': true } },
+  ];
+}
+
+export function flightSearchBoundsPipeline(
+  query: FlightSearchLeg,
+  now: Date,
+): PipelineStage[] {
+  return [
+    ...eligibleFlights(query, now),
+    {
+      $group: {
+        _id: null,
+        earliestArrival: { $min: '$arrivalTimeUtc' },
+        latestDeparture: { $max: '$departureTimeUtc' },
+      },
+    },
+  ];
+}
+
+export function flightSearchPipeline(
+  query: FlightSearchLeg,
+  now: Date,
+  arrivalBefore?: Date,
+): PipelineStage[] {
+  const [match, ...remaining] = eligibleFlights(query, now, arrivalBefore);
+  return [
+    match,
+    { $sort: { departureTimeUtc: 1, _id: 1 } },
+    ...remaining,
     {
       $facet: {
         items: [

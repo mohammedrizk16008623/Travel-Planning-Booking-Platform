@@ -1,15 +1,20 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsDateString, IsInt, Matches, Max, Min } from 'class-validator';
+import { IsDateString, IsIn, IsInt, Matches, Max, Min } from 'class-validator';
+import { OptionalButNotNull } from '../../itineraries/common/optional-but-not-null.decorator';
+import { CABIN_CLASSES } from '../../itineraries/dto/itinerary-flights-query.dto';
+import type { CabinClass } from '../../itineraries/flight-search.port';
 
 export const FLIGHT_SEARCH_PAGE_SIZE = 10;
+const MAX_PAGE = Math.floor(Number.MAX_SAFE_INTEGER / FLIGHT_SEARCH_PAGE_SIZE);
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 function normalizeAirport({ value }: { value: unknown }) {
   return typeof value === 'string' ? value.trim().toUpperCase() : value;
 }
 
-function parsePositiveInteger({ value }: { value: unknown }) {
-  return typeof value === 'string' && /^[1-9]\d*$/.test(value)
+function parseInteger({ value }: { value: unknown }) {
+  return typeof value === 'string' && /^(0|[1-9]\d*)$/.test(value)
     ? Number(value)
     : value;
 }
@@ -29,21 +34,77 @@ export class SearchFlightsQueryDto {
     example: '2027-06-15',
     description: 'Calendar date at the departure airport, YYYY-MM-DD',
   })
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY)
   @IsDateString({ strict: true })
   departureDate!: string;
 
-  @ApiProperty({ example: 2, minimum: 1 })
-  @Transform(parsePositiveInteger)
+  @ApiPropertyOptional({
+    example: 2,
+    minimum: 1,
+    description: 'Simple seat count. Omit when using typed passenger counts.',
+  })
+  @OptionalButNotNull()
+  @Transform(parseInteger)
   @IsInt()
   @Min(1)
   @Max(Number.MAX_SAFE_INTEGER)
-  passengers!: number;
+  passengers?: number;
 
-  @ApiPropertyOptional({ example: 1, default: 1, minimum: 1 })
-  @Transform(parsePositiveInteger)
+  @ApiPropertyOptional({
+    example: 2,
+    minimum: 1,
+    description: 'Ages 12 and up',
+  })
+  @OptionalButNotNull()
+  @Transform(parseInteger)
   @IsInt()
   @Min(1)
-  @Max(Math.floor(Number.MAX_SAFE_INTEGER / FLIGHT_SEARCH_PAGE_SIZE))
+  @Max(Number.MAX_SAFE_INTEGER)
+  adults?: number;
+
+  @ApiPropertyOptional({ example: 1, minimum: 0, description: 'Ages 2 to 11' })
+  @OptionalButNotNull()
+  @Transform(parseInteger)
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  children?: number;
+
+  @ApiPropertyOptional({ example: 1, minimum: 0, description: 'Under age 2' })
+  @OptionalButNotNull()
+  @Transform(parseInteger)
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  infants?: number;
+
+  @ApiPropertyOptional({
+    example: '2027-06-20',
+    description:
+      'Round-trip return departure date at the original arrival airport',
+  })
+  @OptionalButNotNull()
+  @Matches(DATE_ONLY)
+  @IsDateString({ strict: true })
+  returnDate?: string;
+
+  @ApiPropertyOptional({ enum: CABIN_CLASSES, example: 'Economy' })
+  @OptionalButNotNull()
+  @IsIn(CABIN_CLASSES)
+  cabinClass?: CabinClass;
+
+  @ApiPropertyOptional({ example: 1, default: 1, minimum: 1 })
+  @Transform(parseInteger)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_PAGE)
   page = 1;
+
+  @ApiPropertyOptional({ example: 1, default: 1, minimum: 1 })
+  @OptionalButNotNull()
+  @Transform(parseInteger)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_PAGE)
+  returnPage?: number;
 }

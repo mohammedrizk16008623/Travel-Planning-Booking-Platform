@@ -11,7 +11,10 @@ import type { App } from 'supertest/types';
 import { AuthService } from '../auth/auth.service';
 import { ITINERARY_AIRPORT_MODEL } from '../itineraries/schemas/reference-data.schema';
 import { UserRole } from '../users/schemas/user.schema';
-import type { FlightSearchPage } from './flight-search.pipeline';
+import type {
+  FlightSearchBounds,
+  FlightSearchPage,
+} from './flight-search.pipeline';
 import { FlightsController } from './flights.controller';
 import { FlightsService } from './flights.service';
 import type { CabinInventory } from './schemas/cabin-inventory.schema';
@@ -27,7 +30,10 @@ describe('POST /api/flights', () => {
     lean: () => ({ exec: () => Promise.resolve(findFlight(id) ?? null) }),
   });
   const beforeCabinUpdate = jest.fn();
-  const searchResults = jest.fn<Promise<FlightSearchPage[]>, []>();
+  const searchResults = jest.fn<
+    Promise<(FlightSearchPage | FlightSearchBounds)[]>,
+    []
+  >();
 
   type CounterFilter = number | { $in: (number | null)[] };
   function matchesCounter(
@@ -412,6 +418,30 @@ describe('POST /api/flights', () => {
       passengers: 2,
     };
     const search = () => http().get('/api/flights/search');
+    const typedQuery = {
+      ...query,
+      passengers: undefined,
+      adults: 1,
+      children: 1,
+      infants: 1,
+    };
+    const outboundItem: FlightSearchPage['items'][number] = {
+      _id: new Types.ObjectId(),
+      flightNumber: 'MS777',
+      departureAirport: 'CAI',
+      arrivalAirport: 'LHR',
+      departureTimeUtc: new Date('2027-11-21T22:40:00Z'),
+      arrivalTimeUtc: new Date('2027-11-22T04:00:00Z'),
+      airline: { _id: airline, code: 'MS', name: 'EgyptAir' },
+      cabins: [
+        {
+          _id: new Types.ObjectId(),
+          cabinClass: 'Economy',
+          price: 17.4,
+          availableSeats: 2,
+        },
+      ],
+    };
 
     it('returns selectable cabins and displays both airport-local times without a login', async () => {
       const flightId = new Types.ObjectId();
@@ -507,6 +537,143 @@ describe('POST /api/flights', () => {
       });
     });
 
+    it('counts only seated passengers and applies both infant pricing and the cabin filter', async () => {
+      searchResults.mockResolvedValueOnce([
+        { items: [outboundItem], totals: [{ count: 1 }] },
+      ]);
+      const response = await search()
+        .query({ ...typedQuery, cabinClass: 'Economy' })
+        .expect(200);
+      expect(response.body).toMatchObject({
+        passengers: { adults: 1, children: 1, infants: 1, seatsRequired: 2 },
+        items: [
+          {
+            cabins: [
+              {
+                cabinClass: 'Economy',
+                price: 17.4,
+                availableSeats: 2,
+                infantFare: 1.74,
+                totalFare: 36.54,
+              },
+            ],
+          },
+        ],
+      });
+      expect(flightModel.aggregate.mock.calls[0][0]).toContainEqual({
+        $set: {
+          cabins: {
+            $filter: {
+              input: '$cabins',
+              as: 'cabin',
+              cond: {
+                $and: [
+                  { $gte: ['$$cabin.availableSeats', 2] },
+                  { $eq: ['$$cabin.cabinClass', 'Economy'] },
+                ],
+              },
+            },
+          },
+        },
+      });
+    });
+
+    it('returns both directions with reversed airports, compatible times, and separate pagination', async () => {
+      const returnDeparture = new Date('2027-11-22T15:00:00Z');
+      const returnArrival = new Date('2027-11-22T20:00:00Z');
+      searchResults
+        .mockResolvedValueOnce([
+          {
+            earliestArrival: outboundItem.arrivalTimeUtc,
+            latestDeparture: outboundItem.departureTimeUtc,
+          },
+        ])
+        .mockResolvedValueOnce([
+          { earliestArrival: returnArrival, latestDeparture: returnDeparture },
+        ])
+        .mockResolvedValueOnce([
+          { items: [outboundItem], totals: [{ count: 1 }] },
+        ])
+        .mockResolvedValueOnce([
+          {
+            items: [
+              {
+                ...outboundItem,
+                departureAirport: 'LHR',
+                arrivalAirport: 'CAI',
+                departureTimeUtc: returnDeparture,
+                arrivalTimeUtc: returnArrival,
+              },
+            ],
+            totals: [{ count: 11 }],
+          },
+        ]);
+
+      const response = await search()
+        .query({ ...typedQuery, returnDate: '2027-11-22', returnPage: 2 })
+        .expect(200);
+      expect(response.body).toMatchObject({
+        tripType: 'round-trip',
+        passengers: { adults: 1, children: 1, infants: 1, seatsRequired: 2 },
+        outbound: { page: 1, total: 1 },
+        return: {
+          page: 2,
+          total: 11,
+          items: [
+            {
+              departureAirport: 'LHR',
+              arrivalAirport: 'CAI',
+              departureTimeLocal: '2027-11-22T15:00:00',
+              arrivalTimeLocal: '2027-11-22T22:00:00',
+              departureTimeZone: 'Europe/London',
+              arrivalTimeZone: 'Africa/Cairo',
+            },
+          ],
+        },
+      });
+      const outboundStages = flightModel.aggregate.mock.calls[2][0];
+      const returnStages = flightModel.aggregate.mock.calls[3][0];
+      expect(outboundStages[0]).toMatchObject({
+        $match: { arrivalTimeUtc: { $lt: returnDeparture } },
+      });
+      expect(returnStages[0]).toMatchObject({
+        $match: {
+          departureAirport: 'LHR',
+          arrivalAirport: 'CAI',
+          departureLocalDate: '2027-11-22',
+          departureTimeUtc: { $gt: outboundItem.arrivalTimeUtc },
+        },
+      });
+      expect(
+        returnStages.find((stage) => '$facet' in stage)?.$facet.items[0],
+      ).toEqual({ $skip: 10 });
+    });
+
+    it('reports no round trip when the latest return leaves before the earliest arrival', async () => {
+      searchResults
+        .mockResolvedValueOnce([
+          {
+            earliestArrival: outboundItem.arrivalTimeUtc,
+            latestDeparture: outboundItem.departureTimeUtc,
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            earliestArrival: new Date('2027-11-22T08:00Z'),
+            latestDeparture: new Date('2027-11-22T03:00Z'),
+          },
+        ]);
+      const response = await search()
+        .query({ ...query, returnDate: '2027-11-22' })
+        .expect(200);
+      expect(response.body).toMatchObject({
+        outbound: { items: [], total: 0 },
+        return: { items: [], total: 0 },
+        message: 'No compatible round-trip flights found',
+      });
+      expect(flightModel.aggregate).toHaveBeenCalledTimes(2);
+    });
+
     it.each([
       ['identical airports', { arrivalAirport: 'CAI' }],
       ['unseeded airports', { arrivalAirport: 'AAA' }],
@@ -518,6 +685,23 @@ describe('POST /api/flights', () => {
       ['a fractional passenger count', { passengers: 2.5 }],
       ['an invalid page', { page: 0 }],
       ['an unsafe page', { page: Number.MAX_SAFE_INTEGER }],
+      ['mixed passenger count formats', { adults: 1 }],
+      ['infants without an adult', { passengers: undefined, infants: 1 }],
+      [
+        'more infants than adults',
+        { passengers: undefined, adults: 1, infants: 2 },
+      ],
+      [
+        'an overflowing seat count',
+        {
+          passengers: undefined,
+          adults: Number.MAX_SAFE_INTEGER,
+          children: 1,
+        },
+      ],
+      ['an invalid return date', { returnDate: '2027-02-30' }],
+      ['a return page without a return date', { returnPage: 2 }],
+      ['an unsupported cabin class', { cabinClass: 'Luxury' }],
     ])('rejects %s without querying flights', async (_label, params) => {
       await search()
         .query({ ...query, ...params })

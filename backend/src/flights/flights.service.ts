@@ -23,7 +23,15 @@ import {
 } from './dto/search-flights-query.dto';
 import type { UpdateCabinDto } from './dto/update-cabin.dto';
 import {
+  estimateCabinFare,
+  searchPassengers,
+  type SearchPassengers,
+} from './flight-search-passengers';
+import {
+  flightSearchBoundsPipeline,
   flightSearchPipeline,
+  type FlightSearchBounds,
+  type FlightSearchLeg,
   type FlightSearchPage,
 } from './flight-search.pipeline';
 import type { CabinInventory } from './schemas/cabin-inventory.schema';
@@ -32,6 +40,11 @@ import { Flight, FlightStatus } from './schemas/flight.schema';
 interface AirlineAssignment {
   _id: Types.ObjectId;
   moderatorId: Types.ObjectId;
+}
+
+interface FlightTimeZones {
+  departureTimeZone: string;
+  arrivalTimeZone: string;
 }
 
 @Injectable()
@@ -48,15 +61,138 @@ export class FlightsService implements OnModuleInit {
   }
 
   async search(query: SearchFlightsQueryDto) {
-    const { departureTimeZone, arrivalTimeZone } = await this.routeTimeZones(
+    const passengers = searchPassengers(query);
+    if (query.returnPage !== undefined && query.returnDate === undefined) {
+      throw new BadRequestException('Return page requires a return date');
+    }
+
+    const timeZones = await this.routeTimeZones(
       query.departureAirport,
       query.arrivalAirport,
     );
+    const now = new Date(Date.now());
+    const outbound: FlightSearchLeg = {
+      departureAirport: query.departureAirport,
+      arrivalAirport: query.arrivalAirport,
+      departureDate: query.departureDate,
+      passengers: passengers.seatsRequired,
+      page: query.page,
+      cabinClass: query.cabinClass,
+    };
+    if (query.returnDate !== undefined) {
+      const inbound: FlightSearchLeg = {
+        ...outbound,
+        departureAirport: outbound.arrivalAirport,
+        arrivalAirport: outbound.departureAirport,
+        departureDate: query.returnDate,
+        page: query.returnPage ?? 1,
+      };
+      return this.searchRoundTrip(
+        outbound,
+        inbound,
+        timeZones,
+        now,
+        passengers,
+      );
+    }
+
+    const typedPassengers =
+      query.passengers === undefined ? passengers : undefined;
+    const page = await this.searchLeg(
+      outbound,
+      timeZones,
+      now,
+      typedPassengers,
+    );
+    return typedPassengers ? { ...page, passengers: typedPassengers } : page;
+  }
+
+  private async searchRoundTrip(
+    outbound: FlightSearchLeg,
+    inbound: FlightSearchLeg,
+    timeZones: FlightTimeZones,
+    now: Date,
+    passengers: SearchPassengers,
+  ) {
+    const [outboundBounds, inboundBounds] = await Promise.all(
+      [outbound, inbound].map(async (leg) => {
+        const [bounds] = await this.flights
+          .aggregate<FlightSearchBounds>(flightSearchBoundsPipeline(leg, now))
+          .exec();
+        return bounds;
+      }),
+    );
+    const inboundTimeZones = {
+      departureTimeZone: timeZones.arrivalTimeZone,
+      arrivalTimeZone: timeZones.departureTimeZone,
+    };
+    if (
+      !outboundBounds ||
+      !inboundBounds ||
+      outboundBounds.earliestArrival >= inboundBounds.latestDeparture
+    ) {
+      return {
+        tripType: 'round-trip',
+        passengers,
+        outbound: this.flightSearchView(undefined, outbound.page, timeZones),
+        return: this.flightSearchView(
+          undefined,
+          inbound.page,
+          inboundTimeZones,
+        ),
+        message: 'No compatible round-trip flights found',
+      };
+    }
+
+    // Every displayed leg can pair with at least one eligible flight on
+    // the other side, even if that option is on another page.
+    const [outboundPage, returnPage] = await Promise.all([
+      this.searchLeg(
+        outbound,
+        timeZones,
+        now,
+        passengers,
+        inboundBounds.latestDeparture,
+      ),
+      this.searchLeg(
+        inbound,
+        inboundTimeZones,
+        outboundBounds.earliestArrival,
+        passengers,
+      ),
+    ]);
+    return {
+      tripType: 'round-trip',
+      passengers,
+      outbound: outboundPage,
+      return: returnPage,
+      ...((outboundPage.total === 0 || returnPage.total === 0) && {
+        message: 'No compatible round-trip flights found',
+      }),
+    };
+  }
+
+  private async searchLeg(
+    query: FlightSearchLeg,
+    timeZones: FlightTimeZones,
+    after: Date,
+    passengers?: SearchPassengers,
+    arriveBefore?: Date,
+  ) {
     const [result] = await this.flights
       .aggregate<FlightSearchPage>(
-        flightSearchPipeline(query, new Date(Date.now())),
+        flightSearchPipeline(query, after, arriveBefore),
       )
       .exec();
+    return this.flightSearchView(result, query.page, timeZones, passengers);
+  }
+
+  private flightSearchView(
+    result: FlightSearchPage | undefined,
+    page: number,
+    { departureTimeZone, arrivalTimeZone }: FlightTimeZones,
+    passengers?: SearchPassengers,
+  ) {
     const total = result?.totals[0]?.count ?? 0;
     const formatDeparture = airportLocalTimeFormatter(departureTimeZone);
     const formatArrival = airportLocalTimeFormatter(arrivalTimeZone);
@@ -82,12 +218,13 @@ export class FlightsService implements OnModuleInit {
           cabinClass,
           price,
           availableSeats,
+          ...(passengers && estimateCabinFare(price, passengers)),
         }),
       ),
     }));
     return {
       items,
-      page: query.page,
+      page,
       pageSize: FLIGHT_SEARCH_PAGE_SIZE,
       total,
       totalPages: Math.ceil(total / FLIGHT_SEARCH_PAGE_SIZE),
