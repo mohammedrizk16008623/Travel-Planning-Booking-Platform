@@ -1,3 +1,4 @@
+
 import {
   Body,
   Controller,
@@ -7,17 +8,23 @@ import {
   Patch,
   Post,
   Query,
+  Req,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
+
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import { CurrentUserId } from '../hotels/current-user-id.decorator';
 import { UserRole } from '../users/schemas/user.schema';
 import { ListHotelReviewsQueryDto } from './dto/list-hotel-reviews-query.dto';
 import { CreateReviewDto, UpdateReviewDto } from './dto/review.dto';
 import { ReviewsService } from './reviews.service';
+import { ReplyToReviewDto } from './dto/reply-to-review.dto';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import type { AuthenticatedRequest } from '../auth/guards/jwt-auth.guard';
+
 
 @ApiTags('Hotel Reviews')
 @Controller('api')
@@ -72,5 +79,36 @@ export class ReviewsController {
     @Query() query: ListHotelReviewsQueryDto,
   ) {
     return this.reviewsService.listForHotel(hotelId, query);
+  }
+
+  /**
+   * HTL-26 (Optional)
+   * Hotel moderator replies to a review.
+   */
+  @Post('reviews/:id/reply')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOTEL_MODERATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({
+    summary: 'Reply to a hotel review (HTL-26)',
+    description:
+      'Only the moderator assigned to the reviewed hotel may reply. A review can receive one reply.',
+  })
+  replyToReview(
+    @Param('id') reviewId: string,
+    @Body() dto: ReplyToReviewDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    if (!request.user?.userId) {
+      throw new UnauthorizedException(
+        'Authentication required',
+      );
+    }
+
+    return this.reviewsService.replyToReview(
+      request.user.userId,
+      reviewId,
+      dto,
+    );
   }
 }

@@ -32,6 +32,35 @@ export class Review {
   @Prop({ type: Boolean, default: false })
   isHidden!: boolean;
 
+
+  /**
+   * HTL-26: Reply written by the hotel's assigned moderator.
+   * Undefined means no reply exists.
+   */
+  @Prop({
+    type: String,
+    trim: true,
+    maxlength: 1000,
+    default: undefined,
+  })
+  moderatorReply?: string;
+
+  /** Timestamp of the moderator reply. */
+  @Prop({
+    type: Date,
+    default: undefined,
+  })
+  moderatorRepliedAt?: Date;
+
+  /** Moderator who originally wrote the reply. */
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'User',
+    default: undefined,
+  })
+  moderatorReplyBy?: Types.ObjectId;
+
+
   // Automatically managed by Mongoose timestamps.
   createdAt!: Date;
   updatedAt!: Date;
