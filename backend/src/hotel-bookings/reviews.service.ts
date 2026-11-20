@@ -18,6 +18,7 @@ import {
   HotelBookingDocument,
 } from './schemas/hotel-booking.schema';
 import { Review, ReviewDocument } from './schemas/review.schema';
+import { ReplyToReviewDto } from './dto/reply-to-review.dto';
 
 type ReviewWithAuthor = Omit<Review, 'userId'> & {
   _id: Types.ObjectId;
@@ -89,6 +90,123 @@ export class ReviewsService {
     return { message: 'Review deleted.' };
   }
 
+
+  // ==========================================================================
+  // HTL-26: Hotel moderator replies
+  // ==========================================================================
+
+  /**
+   * POST /api/reviews/:id/reply
+   *
+   * Only the moderator assigned to the review's hotel may reply.
+   * MongoDB atomically prevents multiple replies to the same review.
+   */
+  async replyToReview(
+    moderatorId: string,
+    reviewId: string,
+    dto: ReplyToReviewDto,
+  ) {
+    const moderatorObjectId = toObjectId(
+      moderatorId,
+      'moderator id',
+    );
+
+    const reviewObjectId = toObjectId(
+      reviewId,
+      'review id',
+    );
+
+    // Defensive validation even when called outside the
+    // HTTP controller's ValidationPipe.
+    const reply =
+      typeof dto.reply === 'string'
+        ? dto.reply.trim()
+        : '';
+
+    if (reply.length === 0 || reply.length > 1000) {
+      throw new BadRequestException(
+        'Reply must contain between 1 and 1000 characters.',
+      );
+    }
+
+    // Step 1: Verify that the review exists.
+    const review = await this.reviewModel
+      .findById(reviewObjectId)
+      .exec();
+
+    if (!review) {
+      throw new NotFoundException(
+        'Review not found.',
+      );
+    }
+
+    // Step 2: Verify the moderator is assigned
+    // to the hotel associated with this review.
+    const assignedHotel = await this.hotelModel
+      .findOne({
+        _id: review.hotelId,
+        moderatorId: moderatorObjectId,
+      })
+      .exec();
+
+    if (!assignedHotel) {
+      throw new ForbiddenException(
+        'You can only reply to reviews of your assigned hotel.',
+      );
+    }
+
+    // Step 3: Hidden reviews cannot receive new replies.
+    if (review.isHidden) {
+      throw new ConflictException(
+        'Cannot reply to a hidden review.',
+      );
+    }
+
+    // Step 4: Atomically create the first reply.
+    // The condition prevents simultaneous requests
+    // from overwriting each other.
+    const updated = await this.reviewModel
+      .findOneAndUpdate(
+        {
+          _id: reviewObjectId,
+          hotelId: review.hotelId,
+          isHidden: false,
+          $or: [
+            { moderatorReply: { $exists: false } },
+            { moderatorReply: null },
+          ],
+        },
+        {
+          $set: {
+            moderatorReply: reply,
+            moderatorRepliedAt: new Date(),
+            moderatorReplyBy: moderatorObjectId,
+          },
+        },
+        {
+          new: true,
+          runValidators: true,
+        },
+      )
+      .exec();
+
+    if (!updated) {
+      throw new ConflictException(
+        'This review already has a reply or is no longer available.',
+      );
+    }
+
+    return {
+      reviewId: updated._id.toString(),
+      hotelId: updated.hotelId.toString(),
+      moderatorReply: updated.moderatorReply,
+      moderatorRepliedAt: updated.moderatorRepliedAt,
+      moderatorId:
+        updated.moderatorReplyBy?.toString() ?? null,
+    };
+  }
+
+
   // ==========================================================================
   // HTL-24
   // ==========================================================================
@@ -117,14 +235,24 @@ export class ReviewsService {
       hotelId,
       averageRating: stats.averageRating,
       ratingsCount: stats.ratingsCount,
+
+
       items: (rows as unknown as ReviewWithAuthor[]).map((r) => ({
         id: r._id.toString(),
         rating: r.rating,
         comment: r.comment ?? null,
         reviewerName: r.userId?.name ?? 'Former user',
+
+        // HTL-26: Public moderator reply.
+        moderatorReply: r.moderatorReply ?? null,
+        moderatorRepliedAt:
+          r.moderatorRepliedAt ?? null,
+
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
       })),
+
+
       meta: {
         page,
         pageSize: PAGE_SIZE,
@@ -202,15 +330,25 @@ export class ReviewsService {
     );
   }
 
+
   private toResponse(review: ReviewDocument) {
     return {
       id: review._id.toString(),
       bookingId: review.bookingId.toString(),
       hotelId: review.hotelId.toString(),
+
       rating: review.rating,
       comment: review.comment ?? null,
+
+      // HTL-26
+      moderatorReply:
+        review.moderatorReply ?? null,
+      moderatorRepliedAt:
+        review.moderatorRepliedAt ?? null,
+
       createdAt: review.createdAt,
       updatedAt: review.updatedAt,
     };
   }
+
 }

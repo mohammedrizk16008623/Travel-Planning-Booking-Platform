@@ -1385,6 +1385,10 @@ own validation first, so every FLT-11/FLT-12 rule applies unchanged and its
 errors pass through. Found that FlightsModule does not export FlightsService, so
 the adapter is not registered yet; it needs a one-line export in the flights
 module by its owner.
+
+================================================
+
+================================================
 Student: Sam
 Tool: ChatGPT
 Related Requirement: ACC-17 - Admin View Bookings
@@ -1446,5 +1450,27 @@ How the output was used:
   never matched. Fixed in the audit log schema; every schema in the project
   has the same pattern, reported to the team.
 Tests run over HTTP with the real guards and an in-memory MongoDB replica set.
+Related Requirement: ACC-04, ACC-05, ACC-06, ACC-07a, ACC-13, ACC-18, ACC-19
+
+Prompt:
+Let's start with Sam's work. I have access, I asked the TA. We must make sure
+the backend is pristine.
+
+How the output was used:
+Claude checked the authentication code against the stories and fixed what was
+missing:
+- ACC-06: every authenticated request now counts as activity, so a session
+  ends after 30 minutes without requests instead of 30 minutes after login;
+  added POST /api/auth/refresh, which rotates the refresh token.
+- Refresh tokens are now stored as a SHA-256 hash: bcrypt only reads the first
+  72 bytes, so it could not tell an old refresh token from the current one.
+- ACC-07a / ACC-13: an account with an admin-set temporary password gets
+  403 PASSWORD_CHANGE_REQUIRED at login and no session; it sets its own
+  password through POST /api/auth/change-temporary-password.
+- ACC-04 / ACC-05: "Account suspended" is shown only after the right password,
+  and the attempt that locks the account shows the lockout message.
+- ACC-18: added the admin seed script (npm run seed:admin).
+I reviewed the changes and ran the tests (including tests that break each
+protection on purpose), lint and the type check before committing.
 
 ================================================
