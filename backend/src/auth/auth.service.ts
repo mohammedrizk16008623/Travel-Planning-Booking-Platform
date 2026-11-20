@@ -1,22 +1,49 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
-  Injectable,
-  ConflictException,
   BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
 } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
 import * as bcrypt from 'bcrypt';
+import { HydratedDocument, Model } from 'mongoose';
 
 import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
-
+import { ChangePasswordDto } from './dto/change-password.dto';
+import { ChangeTemporaryPasswordDto } from './dto/change-temporary-password.dto';
+import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 
-import { JwtService } from '@nestjs/jwt';
+/** ACC-05: failed attempts allowed before the account is locked. */
+export const MAX_FAILED_LOGIN_ATTEMPTS = 5;
+/** ACC-05: how long a locked account stays locked. */
+export const LOCKOUT_DURATION_MS = 15 * 60 * 1000;
+/** ACC-06: a session with no authenticated request for this long expires. */
+export const SESSION_INACTIVITY_LIMIT_MS = 30 * 60 * 1000;
+/**
+ * ACC-06: the last-activity time is written at most this often, so every
+ * request does not cost a database write. The 30-minute limit is measured
+ * from the last write, so a session may end up to one minute early, never
+ * late.
+ */
+export const SESSION_ACTIVITY_WRITE_INTERVAL_MS = 60 * 1000;
 
-import { UnauthorizedException, ForbiddenException } from '@nestjs/common';
-import { LoginDto } from './dto/login.dto';
-import { ChangePasswordDto } from './dto/change-password.dto';
+/** ACC-07a / ACC-13: error code the frontend uses to show the new-password form. */
+export const PASSWORD_CHANGE_REQUIRED = 'PASSWORD_CHANGE_REQUIRED';
+
+const LOCKED_MESSAGE = 'Account temporarily locked. Please try again later.';
+const INVALID_CREDENTIALS = 'Invalid email or password';
+const SESSION_INVALID = 'Session expired or invalid';
+
+type UserWithSecrets = HydratedDocument<User>;
+
+export interface IssuedSession {
+  accessToken: string;
+  refreshToken: string;
+}
 
 @Injectable()
 export class AuthService {
@@ -42,6 +69,7 @@ export class AuthService {
     const passwordHash = await bcrypt.hash(registerDto.password, 12);
 
     try {
+      // ACC-18: registration always creates a registered user, never an admin.
       const user = await this.userModel.create({
         name: registerDto.name.trim(),
         email: normalizedEmail,
@@ -77,284 +105,152 @@ export class AuthService {
       throw error;
     }
   }
+
+  /**
+   * ACC-04 / ACC-05 / ACC-07a / ACC-13: log in with email and password.
+   *
+   * An account that still has a temporary password (set by an admin) gets
+   * 403 PASSWORD_CHANGE_REQUIRED and NO session: it must first choose a new
+   * password through changeTemporaryPassword(). So no request anywhere in the
+   * system can run with a temporary password.
+   */
   async login(loginDto: LoginDto) {
-    const email = loginDto.email.trim().toLowerCase();
+    const user = await this.checkCredentials(loginDto.email, loginDto.password);
 
-    const user = await this.userModel
-      .findOne({ email })
-      .select('+passwordHash')
-      .exec();
-
-    if (!user) {
-      throw new UnauthorizedException('Invalid email or password');
+    if (user.mustChangePassword) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        error: 'Forbidden',
+        code: PASSWORD_CHANGE_REQUIRED,
+        message:
+          'You must set a new password before you can log in. Use POST /api/auth/change-temporary-password.',
+      });
     }
 
-    const now = new Date();
-
-    // Reject accounts temporarily locked after failed login attempts.
-    if (user.lockUntil && user.lockUntil > now) {
-      throw new UnauthorizedException(
-        'Account temporarily locked. Please try again later.',
-      );
-    }
-
-    // Reject suspended or deactivated accounts.
-    if (user.status !== UserStatus.ACTIVE) {
-      throw new ForbiddenException(
-        user.status === UserStatus.SUSPENDED
-          ? 'Account suspended'
-          : 'Account is not active',
-      );
-    }
-
-    const passwordMatches = await bcrypt.compare(
-      loginDto.password,
-      user.passwordHash,
-    );
-
-    if (!passwordMatches) {
-      const attemptTime = new Date();
-
-      const updatedUser = await this.userModel.findOneAndUpdate(
-        {
-          _id: user._id,
-          status: UserStatus.ACTIVE,
-          $or: [{ lockUntil: null }, { lockUntil: { $lte: attemptTime } }],
-        },
-        [
-          {
-            $set: {
-              failedLoginAttempts: {
-                $add: [
-                  {
-                    $cond: [
-                      {
-                        $and: [
-                          { $ne: ['$lockUntil', null] },
-                          { $lte: ['$lockUntil', attemptTime] },
-                        ],
-                      },
-                      0,
-                      { $ifNull: ['$failedLoginAttempts', 0] },
-                    ],
-                  },
-                  1,
-                ],
-              },
-            },
-          },
-          {
-            $set: {
-              lockUntil: {
-                $cond: [
-                  { $gte: ['$failedLoginAttempts', 5] },
-                  new Date(attemptTime.getTime() + 15 * 60 * 1000),
-                  null,
-                ],
-              },
-            },
-          },
-        ],
-
-        { new: true, updatePipeline: true },
-      );
-
-      if (!updatedUser) {
-        throw new UnauthorizedException(
-          'Account temporarily locked or unavailable.',
-        );
-      }
-
-      throw new UnauthorizedException('Invalid email or password');
-    }
-
-    // Reset failed attempts only if the account is still eligible for login.
-    const resetResult = await this.userModel.updateOne(
-      {
-        _id: user._id,
-        status: UserStatus.ACTIVE,
-        $or: [{ lockUntil: null }, { lockUntil: { $lte: new Date() } }],
-      },
-      {
-        $set: {
-          failedLoginAttempts: 0,
-          lockUntil: null,
-        },
-      },
-    );
-
-    if (resetResult.matchedCount === 0) {
-      throw new UnauthorizedException(
-        'Account temporarily locked or unavailable.',
-      );
-    }
-
-    const sessionId = randomUUID();
-
-    const accessToken = await this.jwtService.signAsync({
-      sub: user._id.toString(),
-      email: user.email,
-      role: user.role,
-      type: 'access',
-      sid: sessionId,
-    });
-
-    const refreshToken = await this.jwtService.signAsync(
-      {
-        sub: user._id.toString(),
-        type: 'refresh',
-        sid: sessionId,
-      },
-      {
-        expiresIn: '7d',
-      },
-    );
-
-    const refreshTokenHash = await bcrypt.hash(refreshToken, 12);
-
-    const sessionResult = await this.userModel.updateOne(
-      {
-        _id: user._id,
-        status: UserStatus.ACTIVE,
-      },
-      {
-        $set: {
-          refreshTokenHash,
-          lastSessionActivity: new Date(),
-          activeSessionId: sessionId,
-        },
-      },
-    );
-
-    if (sessionResult.matchedCount === 0) {
-      throw new UnauthorizedException('Account is no longer active');
-    }
+    const session = await this.startSession(user);
 
     return {
       message: 'Login successful',
-      accessToken,
-      refreshToken,
-      user: {
-        id: user._id.toString(),
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        status: user.status,
-      },
+      ...session,
+      user: this.publicUser(user),
     };
   }
 
+  /**
+   * ACC-07a / ACC-13: the first login after an admin set a temporary
+   * password. The temporary password is checked exactly like a login (it
+   * counts towards the ACC-05 lockout), the new password replaces it, and the
+   * user is logged in.
+   */
+  async changeTemporaryPassword(dto: ChangeTemporaryPasswordDto) {
+    const user = await this.checkCredentials(dto.email, dto.temporaryPassword);
+
+    if (!user.mustChangePassword) {
+      throw new BadRequestException(
+        'This account does not have a temporary password. Use PATCH /api/auth/change-password instead.',
+      );
+    }
+
+    if (dto.newPassword === dto.temporaryPassword) {
+      throw new BadRequestException(
+        'New password must be different from the temporary password',
+      );
+    }
+
+    const passwordHash = await bcrypt.hash(dto.newPassword, 12);
+
+    // Only if nothing changed since the password was checked (for example a
+    // second reset by an admin).
+    const result = await this.userModel.updateOne(
+      {
+        _id: user._id,
+        status: UserStatus.ACTIVE,
+        passwordHash: user.passwordHash,
+        mustChangePassword: true,
+      },
+      { $set: { passwordHash, mustChangePassword: false } },
+    );
+
+    if (result.matchedCount === 0) {
+      throw new UnauthorizedException(
+        'Password change failed. Please log in again.',
+      );
+    }
+
+    user.mustChangePassword = false;
+    const session = await this.startSession(user);
+
+    return {
+      message: 'Password changed successfully',
+      ...session,
+      user: this.publicUser(user),
+    };
+  }
+
+  /**
+   * ACC-06: checks the access token and its server-side session, and records
+   * the request as activity. A session with no authenticated request for 30
+   * minutes is rejected.
+   */
   async verifyAccessToken(
     token: string,
   ): Promise<{ userId: string; sessionId: string }> {
-    try {
-      const payload = await this.jwtService.verifyAsync<{
-        sub: string;
-        type?: string;
-        sid?: string;
-      }>(token);
+    const { userId, sessionId } = await this.readToken(token, 'access');
+    const user = await this.loadSessionUser(userId, sessionId);
 
-      if (
-        typeof payload.sub !== 'string' ||
-        !payload.sub ||
-        payload.type !== 'access' ||
-        typeof payload.sid !== 'string' ||
-        !payload.sid
-      ) {
-        throw new UnauthorizedException('Invalid access token');
-      }
+    await this.recordActivity(user, sessionId);
 
-      const user = await this.userModel
-        .findById(payload.sub)
-        .select('+refreshTokenHash +activeSessionId')
-        .exec();
-
-      if (
-        !user ||
-        user.status !== UserStatus.ACTIVE ||
-        !user.refreshTokenHash ||
-        !user.activeSessionId ||
-        user.activeSessionId !== payload.sid ||
-        !user.lastSessionActivity
-      ) {
-        throw new UnauthorizedException('Session expired or invalid');
-      }
-
-      const inactivityLimit = 30 * 60 * 1000;
-
-      if (
-        Date.now() - new Date(user.lastSessionActivity).getTime() >=
-        inactivityLimit
-      ) {
-        throw new UnauthorizedException('Session expired or invalid');
-      }
-
-      return {
-        userId: payload.sub,
-        sessionId: payload.sid,
-      };
-    } catch {
-      throw new UnauthorizedException('Session expired or invalid');
-    }
+    return { userId, sessionId };
   }
 
+  /** ACC-06: checks a refresh token against the stored hash and session. */
   async verifyRefreshToken(
     token: string,
   ): Promise<{ userId: string; sessionId: string }> {
-    try {
-      const payload = await this.jwtService.verifyAsync<{
-        sub: string;
-        type?: string;
-        sid?: string;
-      }>(token);
+    const { userId, sessionId } = await this.readToken(token, 'refresh');
+    const user = await this.loadSessionUser(userId, sessionId);
 
-      if (
-        typeof payload.sub !== 'string' ||
-        !payload.sub ||
-        payload.type !== 'refresh' ||
-        typeof payload.sid !== 'string' ||
-        !payload.sid
-      ) {
-        throw new UnauthorizedException('Invalid refresh token');
-      }
-
-      const user = await this.userModel
-        .findById(payload.sub)
-        .select('+refreshTokenHash +activeSessionId')
-        .exec();
-
-      if (
-        !user ||
-        user.status !== UserStatus.ACTIVE ||
-        !user.refreshTokenHash ||
-        user.activeSessionId !== payload.sid ||
-        !user.lastSessionActivity
-      ) {
-        throw new UnauthorizedException('Session expired or invalid');
-      }
-
-      const inactivityLimit = 30 * 60 * 1000;
-
-      if (
-        Date.now() - new Date(user.lastSessionActivity).getTime() >=
-        inactivityLimit
-      ) {
-        throw new UnauthorizedException('Session expired or invalid');
-      }
-
-      const tokenMatches = await bcrypt.compare(token, user.refreshTokenHash);
-
-      if (!tokenMatches) {
-        throw new UnauthorizedException('Invalid refresh token');
-      }
-
-      return {
-        userId: payload.sub,
-        sessionId: payload.sid,
-      };
-    } catch {
-      throw new UnauthorizedException('Session expired or invalid');
+    if (!refreshTokenMatches(token, user.refreshTokenHash)) {
+      throw new UnauthorizedException(SESSION_INVALID);
     }
+
+    return { userId, sessionId };
+  }
+
+  /**
+   * ACC-06 / ACC-19: issues a new access token and a new refresh token for
+   * the same session. The old refresh token stops working (rotation), and
+   * the session's inactivity timer restarts.
+   */
+  async refreshSession(refreshToken: string): Promise<IssuedSession> {
+    const { userId, sessionId } = await this.readToken(refreshToken, 'refresh');
+    const user = await this.loadSessionUser(userId, sessionId);
+
+    if (!refreshTokenMatches(refreshToken, user.refreshTokenHash)) {
+      throw new UnauthorizedException(SESSION_INVALID);
+    }
+
+    const tokens = await this.signTokens(user, sessionId);
+    const refreshTokenHash = hashRefreshToken(tokens.refreshToken);
+
+    // Only if this exact refresh token is still the current one: of two
+    // simultaneous refreshes with the same token, only one succeeds.
+    const result = await this.userModel.updateOne(
+      {
+        _id: user._id,
+        status: UserStatus.ACTIVE,
+        activeSessionId: sessionId,
+        refreshTokenHash: user.refreshTokenHash,
+        lastSessionActivity: { $gt: this.inactivityCutoff() },
+      },
+      { $set: { refreshTokenHash, lastSessionActivity: new Date() } },
+    );
+
+    if (result.matchedCount === 0) {
+      throw new UnauthorizedException(SESSION_INVALID);
+    }
+
+    return tokens;
   }
 
   async getAuthenticatedUser(userId: string) {
@@ -453,4 +349,322 @@ export class AuthService {
       message: 'Password changed successfully. Please log in again.',
     };
   }
+
+  /**
+   * ACC-04 / ACC-05: checks an email and password, counting failures towards
+   * the lockout. The password is checked BEFORE the account status is
+   * revealed, so "Account suspended" is shown only to someone who knows the
+   * password.
+   */
+  private async checkCredentials(
+    rawEmail: string,
+    password: string,
+  ): Promise<UserWithSecrets> {
+    const email = rawEmail.trim().toLowerCase();
+
+    const user = await this.userModel
+      .findOne({ email })
+      .select('+passwordHash')
+      .exec();
+
+    if (!user) {
+      throw new UnauthorizedException(INVALID_CREDENTIALS);
+    }
+
+    // Reject accounts temporarily locked after failed login attempts.
+    if (user.lockUntil && user.lockUntil > new Date()) {
+      throw new UnauthorizedException(LOCKED_MESSAGE);
+    }
+
+    const passwordMatches = await bcrypt.compare(password, user.passwordHash);
+
+    if (!passwordMatches) {
+      if (user.status !== UserStatus.ACTIVE) {
+        // Nothing to lock: the account cannot log in anyway.
+        throw new UnauthorizedException(INVALID_CREDENTIALS);
+      }
+      await this.recordFailedAttempt(user);
+    }
+
+    // Reject suspended or deactivated accounts.
+    if (user.status !== UserStatus.ACTIVE) {
+      throw new ForbiddenException(
+        user.status === UserStatus.SUSPENDED
+          ? 'Account suspended'
+          : 'Account is not active',
+      );
+    }
+
+    // Reset failed attempts only if the account is still eligible for login.
+    const resetResult = await this.userModel.updateOne(
+      {
+        _id: user._id,
+        status: UserStatus.ACTIVE,
+        $or: [{ lockUntil: null }, { lockUntil: { $lte: new Date() } }],
+      },
+      {
+        $set: {
+          failedLoginAttempts: 0,
+          lockUntil: null,
+        },
+      },
+    );
+
+    if (resetResult.matchedCount === 0) {
+      throw new UnauthorizedException(
+        'Account temporarily locked or unavailable.',
+      );
+    }
+
+    return user;
+  }
+
+  /**
+   * ACC-05: counts a failed attempt atomically and locks the account for 15
+   * minutes on the fifth consecutive one. Always throws.
+   */
+  private async recordFailedAttempt(user: UserWithSecrets): Promise<never> {
+    const attemptTime = new Date();
+
+    const updatedUser = await this.userModel.findOneAndUpdate(
+      {
+        _id: user._id,
+        status: UserStatus.ACTIVE,
+        $or: [{ lockUntil: null }, { lockUntil: { $lte: attemptTime } }],
+      },
+      [
+        {
+          $set: {
+            failedLoginAttempts: {
+              $add: [
+                {
+                  $cond: [
+                    {
+                      $and: [
+                        { $ne: ['$lockUntil', null] },
+                        { $lte: ['$lockUntil', attemptTime] },
+                      ],
+                    },
+                    0,
+                    { $ifNull: ['$failedLoginAttempts', 0] },
+                  ],
+                },
+                1,
+              ],
+            },
+          },
+        },
+        {
+          $set: {
+            lockUntil: {
+              $cond: [
+                {
+                  $gte: ['$failedLoginAttempts', MAX_FAILED_LOGIN_ATTEMPTS],
+                },
+                new Date(attemptTime.getTime() + LOCKOUT_DURATION_MS),
+                null,
+              ],
+            },
+          },
+        },
+      ],
+      { new: true, updatePipeline: true },
+    );
+
+    if (!updatedUser) {
+      throw new UnauthorizedException(
+        'Account temporarily locked or unavailable.',
+      );
+    }
+
+    // ACC-05: the attempt that locks the account already shows the lockout.
+    if (updatedUser.lockUntil && updatedUser.lockUntil > attemptTime) {
+      throw new UnauthorizedException(LOCKED_MESSAGE);
+    }
+
+    throw new UnauthorizedException(INVALID_CREDENTIALS);
+  }
+
+  /** Starts a new session; any previous session of the account ends. */
+  private async startSession(user: UserWithSecrets): Promise<IssuedSession> {
+    const sessionId = randomUUID();
+    const tokens = await this.signTokens(user, sessionId);
+    const refreshTokenHash = hashRefreshToken(tokens.refreshToken);
+
+    const sessionResult = await this.userModel.updateOne(
+      {
+        _id: user._id,
+        status: UserStatus.ACTIVE,
+      },
+      {
+        $set: {
+          refreshTokenHash,
+          lastSessionActivity: new Date(),
+          activeSessionId: sessionId,
+        },
+      },
+    );
+
+    if (sessionResult.matchedCount === 0) {
+      throw new UnauthorizedException('Account is no longer active');
+    }
+
+    return tokens;
+  }
+
+  private async signTokens(
+    user: Pick<UserWithSecrets, '_id' | 'email' | 'role'>,
+    sessionId: string,
+  ): Promise<IssuedSession> {
+    const accessToken = await this.jwtService.signAsync({
+      sub: user._id.toString(),
+      email: user.email,
+      role: user.role,
+      type: 'access',
+      sid: sessionId,
+    });
+
+    const refreshToken = await this.jwtService.signAsync(
+      {
+        sub: user._id.toString(),
+        type: 'refresh',
+        sid: sessionId,
+        // Makes every refresh token unique, even two issued in one second.
+        jti: randomUUID(),
+      },
+      {
+        expiresIn: '7d',
+      },
+    );
+
+    return { accessToken, refreshToken };
+  }
+
+  /** Verifies the JWT and its type; any problem is a plain 401. */
+  private async readToken(
+    token: string,
+    type: 'access' | 'refresh',
+  ): Promise<{ userId: string; sessionId: string }> {
+    let payload: { sub?: unknown; type?: unknown; sid?: unknown };
+
+    try {
+      payload = await this.jwtService.verifyAsync(token);
+    } catch {
+      throw new UnauthorizedException(SESSION_INVALID);
+    }
+
+    if (
+      typeof payload.sub !== 'string' ||
+      !payload.sub ||
+      payload.type !== type ||
+      typeof payload.sid !== 'string' ||
+      !payload.sid
+    ) {
+      throw new UnauthorizedException(SESSION_INVALID);
+    }
+
+    return { userId: payload.sub, sessionId: payload.sid };
+  }
+
+  /**
+   * Loads the account behind a token and checks that the token's session is
+   * still the account's current, unexpired session.
+   */
+  private async loadSessionUser(
+    userId: string,
+    sessionId: string,
+  ): Promise<UserWithSecrets> {
+    let user: UserWithSecrets | null;
+
+    try {
+      user = await this.userModel
+        .findById(userId)
+        .select('+refreshTokenHash +activeSessionId')
+        .exec();
+    } catch {
+      throw new UnauthorizedException(SESSION_INVALID);
+    }
+
+    if (
+      !user ||
+      user.status !== UserStatus.ACTIVE ||
+      user.mustChangePassword === true ||
+      !user.refreshTokenHash ||
+      !user.activeSessionId ||
+      user.activeSessionId !== sessionId ||
+      !user.lastSessionActivity ||
+      new Date(user.lastSessionActivity) <= this.inactivityCutoff()
+    ) {
+      throw new UnauthorizedException(SESSION_INVALID);
+    }
+
+    return user;
+  }
+
+  /**
+   * ACC-06: this request counts as activity, so the 30 minutes start again.
+   * The write is skipped when the last one is less than a minute old.
+   */
+  private async recordActivity(
+    user: UserWithSecrets,
+    sessionId: string,
+  ): Promise<void> {
+    const last = new Date(user.lastSessionActivity!).getTime();
+
+    if (Date.now() - last < SESSION_ACTIVITY_WRITE_INTERVAL_MS) {
+      return;
+    }
+
+    // Atomic: a session that was logged out, replaced or expired in the
+    // meantime cannot be revived.
+    const result = await this.userModel.updateOne(
+      {
+        _id: user._id,
+        status: UserStatus.ACTIVE,
+        activeSessionId: sessionId,
+        lastSessionActivity: { $gt: this.inactivityCutoff() },
+      },
+      { $set: { lastSessionActivity: new Date() } },
+    );
+
+    if (result.matchedCount === 0) {
+      throw new UnauthorizedException(SESSION_INVALID);
+    }
+  }
+
+  private inactivityCutoff(): Date {
+    return new Date(Date.now() - SESSION_INACTIVITY_LIMIT_MS);
+  }
+
+  private publicUser(user: UserWithSecrets) {
+    return {
+      id: user._id.toString(),
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      status: user.status,
+    };
+  }
+}
+
+/**
+ * Refresh tokens are stored as a SHA-256 hash. Not bcrypt: bcrypt only
+ * reads the first 72 bytes, and every refresh token of a user starts with
+ * the same 72 bytes (JWT header and user id), so bcrypt could not tell an
+ * old refresh token from the current one. A token is long and random, so a
+ * plain fast hash is the standard choice (passwords still use bcrypt).
+ */
+export function hashRefreshToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function refreshTokenMatches(
+  token: string,
+  storedHash: string | null,
+): boolean {
+  if (!storedHash) return false;
+  const expected = Buffer.from(storedHash, 'utf8');
+  const actual = Buffer.from(hashRefreshToken(token), 'utf8');
+  // Constant-time comparison.
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
