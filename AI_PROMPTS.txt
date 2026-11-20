@@ -1734,3 +1734,26 @@ Bring the PAY-02 branch up to date with develop, verify the backend,
 then commit, push, and open a pull request into develop.
 
 ================================================
+
+================================================
+Date: 2026-11-20
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-23
+
+Prompt:
+After payment, give the frontend an endpoint for the confirmation page
+with the booking reference and status, and let the user download the
+e-ticket as a PDF. A booking still pending payment, expired or cancelled
+should report its status. Ticket times must be local to each airport and
+the PDF must handle non-Latin passenger names. Backend only for this
+milestone.
+
+How the output was used:
+Claude added GET /api/flight-bookings/:id/confirmation, turned the
+e-ticket into a PDF download (pdfkit with a bundled DejaVu font) and made
+the booking-confirmed notification list every flight and link to the
+confirmation page. I reviewed it, rebased it on develop and ran npm test,
+lint and build before committing.
+
+================================================

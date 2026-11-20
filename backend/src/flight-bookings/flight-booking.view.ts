@@ -17,6 +17,10 @@ import type {
 
 export type StoredBooking = FlightBooking & { _id: Types.ObjectId };
 
+export function flightConfirmationPath(bookingId: string): string {
+  return `/flight-bookings/${bookingId}/confirmation`;
+}
+
 function segmentView(segment: BookedSegment) {
   return {
     flightId: segment.flightId.toString(),
@@ -165,8 +169,10 @@ export function summaryView(booking: StoredBooking) {
 
 /** Full booking (FLT-25 detail, and the response of most actions). */
 export function detailView(booking: StoredBooking) {
+  const id = booking._id.toString();
   return {
-    id: booking._id.toString(),
+    id,
+    confirmationPath: flightConfirmationPath(id),
     bookingReference: booking.bookingReference ?? null,
     status: booking.status,
     tripType: booking.segments.length === 2 ? 'round-trip' : 'one-way',
@@ -207,7 +213,7 @@ export function eTicketView(booking: StoredBooking) {
     status: booking.status,
     issuedAt: booking.confirmedAt,
     passengers: booking.passengers.map((p) => ({
-      name: `${p.lastName.toUpperCase()}/${p.firstName.toUpperCase()}`,
+      name: `${p.firstName} ${p.lastName}`,
       type: p.type,
       ticketNumber: p.ticketNumber,
       extraBags: p.extraBags,
@@ -221,7 +227,7 @@ export function eTicketView(booking: StoredBooking) {
     })),
     totalPaid: booking.totalPrice,
     currency: booking.currency,
-    notice:
-      'Times are local to each airport. Infants travel on an adult lap without a seat or checked bags.',
   };
 }
+
+export type FlightTicket = ReturnType<typeof eTicketView>;

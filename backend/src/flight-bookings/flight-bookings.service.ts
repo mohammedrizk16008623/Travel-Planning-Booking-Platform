@@ -41,7 +41,11 @@ import {
   round2,
   toObjectId,
 } from './flight-booking.rules';
-import { detailView, StoredBooking } from './flight-booking.view';
+import {
+  detailView,
+  flightConfirmationPath,
+  StoredBooking,
+} from './flight-booking.view';
 import { FLIGHT_CATALOG_PORT } from './flight-catalog.port';
 import type {
   FlightCatalogPort,
@@ -1025,19 +1029,26 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async notifyConfirmed(booking: StoredBooking) {
-    const first = booking.segments[0];
+    const bookingId = booking._id.toString();
+    const flights = booking.segments
+      .map(
+        (segment) =>
+          `${segment.origin.iata} to ${segment.destination.iata} (${segment.flightNumber})`,
+      )
+      .join(', ');
     await this.notifications.notify(
       booking.userId.toString(),
       {
         type: 'flight_booking_confirmed',
         title: 'Flight booking confirmed',
-        message: `Your booking ${booking.bookingReference} (${first.origin.iata} - ${first.destination.iata}, flight ${first.flightNumber}) is confirmed. Your e-ticket is ready.`,
+        message: `Your booking ${booking.bookingReference} is confirmed for ${flights}. Your e-ticket is ready.`,
         data: {
-          bookingId: booking._id.toString(),
+          bookingId,
           bookingReference: booking.bookingReference,
+          confirmationPath: flightConfirmationPath(bookingId),
         },
       },
-      `flight_booking_confirmed:${booking._id.toString()}`,
+      `flight_booking_confirmed:${bookingId}`,
     );
   }
 
