@@ -25,6 +25,7 @@ import {
 } from './itinerary-view';
 import { Activity } from './schemas/activity.schema';
 import { BudgetEntry } from './schemas/budget-entry.schema';
+import { ItineraryBooking } from './schemas/itinerary-booking.schema';
 import { Itinerary, ItineraryDocument } from './schemas/itinerary.schema';
 import {
   ITINERARY_CITY_MODEL,
@@ -52,6 +53,8 @@ export class ItinerariesService {
     private readonly budgetEntryModel: Model<BudgetEntry>,
     @InjectModel(TransportCost.name)
     private readonly transportCostModel: Model<TransportCost>,
+    @InjectModel(ItineraryBooking.name)
+    private readonly bookingLinkModel: Model<ItineraryBooking>,
     @InjectConnection()
     private readonly connection: Connection,
     private readonly cascade: ItineraryCascadeService,
@@ -170,15 +173,18 @@ export class ItinerariesService {
    */
   async buildDetail(itinerary: ItineraryDocument) {
     const filter = { itineraryId: itinerary._id };
-    const [activities, budgetEntries, transportCosts] = await Promise.all([
-      this.activityModel.find(filter).lean().exec(),
-      this.budgetEntryModel.find(filter).lean().exec(),
-      this.transportCostModel.find(filter).lean().exec(),
-    ]);
+    const [activities, budgetEntries, transportCosts, bookings] =
+      await Promise.all([
+        this.activityModel.find(filter).lean().exec(),
+        this.budgetEntryModel.find(filter).lean().exec(),
+        this.transportCostModel.find(filter).lean().exec(),
+        this.bookingLinkModel.find(filter).sort({ createdAt: 1 }).lean().exec(),
+      ]);
     return toItineraryDetail(itinerary, {
       activities,
       budgetEntries,
       transportCosts,
+      bookings,
     });
   }
 

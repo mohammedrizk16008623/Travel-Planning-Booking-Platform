@@ -35,6 +35,7 @@ import { TransportCostsController } from './transport-costs.controller';
 import { TransportCostsService } from './transport-costs.service';
 import { fakeConnection } from './testing/fake-transaction';
 import { mockQuery } from './testing/mock-query';
+import { ItineraryBooking } from './schemas/itinerary-booking.schema';
 
 /**
  * Budget entries and transport costs over HTTP: guards, ValidationPipe, the
@@ -46,6 +47,12 @@ const TestTransport = model<TransportCost>(
   'BudgetsHttpTransport',
   TransportCostSchema,
 );
+
+/** ITN-27 booking links: none in these tests. */
+const bookingLinkModelMock = {
+  find: jest.fn(() => mockQuery([])),
+  deleteMany: jest.fn(() => mockQuery({ deletedCount: 0 })),
+};
 
 describe('Budgets and transport costs (HTTP, real services)', () => {
   let app: INestApplication<App>;
@@ -103,6 +110,10 @@ describe('Budgets and transport costs (HTTP, real services)', () => {
         { provide: `${User.name}Model`, useValue: userModel },
         { provide: `${Itinerary.name}Model`, useValue: itineraryModel },
         { provide: `${BudgetEntry.name}Model`, useValue: budgetModel },
+        {
+          provide: `${ItineraryBooking.name}Model`,
+          useValue: bookingLinkModelMock,
+        },
         { provide: `${TransportCost.name}Model`, useValue: transportModel },
         { provide: `${Activity.name}Model`, useValue: {} },
         { provide: `${ITINERARY_COUNTRY_MODEL}Model`, useValue: countryModel },
