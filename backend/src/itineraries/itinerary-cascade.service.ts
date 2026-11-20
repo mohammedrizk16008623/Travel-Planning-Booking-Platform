@@ -4,6 +4,7 @@ import { ClientSession, Model, Types } from 'mongoose';
 
 import { Activity } from './schemas/activity.schema';
 import { BudgetEntry } from './schemas/budget-entry.schema';
+import { ItineraryBooking } from './schemas/itinerary-booking.schema';
 import { TransportCost } from './schemas/transport-cost.schema';
 import { ImageStorageService } from './storage/image-storage.service';
 
@@ -31,6 +32,8 @@ export class ItineraryCascadeService {
     private readonly budgetEntryModel: Model<BudgetEntry>,
     @InjectModel(TransportCost.name)
     private readonly transportCostModel: Model<TransportCost>,
+    @InjectModel(ItineraryBooking.name)
+    private readonly bookingLinkModel: Model<ItineraryBooking>,
     private readonly imageStorage: ImageStorageService,
   ) {}
 
@@ -74,6 +77,8 @@ export class ItineraryCascadeService {
     await this.activityModel.deleteMany(filter).session(session).exec();
     await this.budgetEntryModel.deleteMany(filter).session(session).exec();
     await this.transportCostModel.deleteMany(filter).session(session).exec();
+    // ITN-27: only the LINKS are deleted; the bookings themselves stay.
+    await this.bookingLinkModel.deleteMany(filter).session(session).exec();
 
     return activities.flatMap((activity) =>
       activity.images.map((image) => image.fileName),

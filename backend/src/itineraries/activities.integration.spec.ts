@@ -42,6 +42,7 @@ import { ImageStorageService } from './storage/image-storage.service';
 import { fakeConnection } from './testing/fake-transaction';
 import { GIF_HEADER, pngOfSize } from './testing/image-fixtures';
 import { mockQuery } from './testing/mock-query';
+import { ItineraryBooking } from './schemas/itinerary-booking.schema';
 
 /**
  * Activities over real HTTP: guards, ValidationPipe, the REAL Multer upload
@@ -59,6 +60,12 @@ interface ActivityBody {
   time: string | null;
   cost: { amount: number; currency: string } | null;
 }
+
+/** ITN-27 booking links: none in these tests. */
+const bookingLinkModelMock = {
+  find: jest.fn(() => mockQuery([])),
+  deleteMany: jest.fn(() => mockQuery({ deletedCount: 0 })),
+};
 
 describe('Activities (HTTP, real uploads)', () => {
   let app: INestApplication<App>;
@@ -139,6 +146,10 @@ describe('Activities (HTTP, real uploads)', () => {
         {
           provide: `${BudgetEntry.name}Model`,
           useValue: { find: jest.fn(() => mockQuery([])) },
+        },
+        {
+          provide: `${ItineraryBooking.name}Model`,
+          useValue: bookingLinkModelMock,
         },
         {
           provide: `${TransportCost.name}Model`,

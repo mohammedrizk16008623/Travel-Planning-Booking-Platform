@@ -24,6 +24,7 @@ import {
 } from './schemas/reference-data.schema';
 import { fakeConnection } from './testing/fake-transaction';
 import { mockQuery } from './testing/mock-query';
+import { ItineraryBooking } from './schemas/itinerary-booking.schema';
 
 /**
  * Integration of the real layers: guards -> ValidationPipe -> controller ->
@@ -41,6 +42,12 @@ interface ItineraryResponse {
   visibility: string;
   days: { dayNumber: number; date: string }[];
 }
+
+/** ITN-27 booking links: none in these tests. */
+const bookingLinkModelMock = {
+  find: jest.fn(() => mockQuery([])),
+  deleteMany: jest.fn(() => mockQuery({ deletedCount: 0 })),
+};
 
 describe('Itineraries (controller + validation + real service)', () => {
   let app: INestApplication<App>;
@@ -114,6 +121,10 @@ describe('Itineraries (controller + validation + real service)', () => {
         {
           provide: `${BudgetEntry.name}Model`,
           useValue: { find: jest.fn(() => mockQuery([])) },
+        },
+        {
+          provide: `${ItineraryBooking.name}Model`,
+          useValue: bookingLinkModelMock,
         },
         {
           provide: `${TransportCost.name}Model`,
