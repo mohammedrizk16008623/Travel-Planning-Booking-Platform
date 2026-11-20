@@ -1,8 +1,8 @@
-
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { AuthModule } from '../auth/auth.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { UsersModule } from '../users/users.module';
 
 import { Hotel, HotelSchema } from '../hotels/schemas/hotel.schema';
@@ -33,6 +33,8 @@ import {
   imports: [
     UsersModule,
     AuthModule,
+    // GEN-01: account suspension / reactivation notifications.
+    NotificationsModule,
     MongooseModule.forFeature([
       { name: AuditLog.name, schema: AuditLogSchema },
       { name: Hotel.name, schema: HotelSchema },
