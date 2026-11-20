@@ -78,6 +78,9 @@ export class Payment {
   })
   currency!: string;
 
+  @Prop({ type: Date })
+  holdExpiresAt?: Date;
+
   @Prop({
     required: true,
     enum: Object.values(PaymentStatus),

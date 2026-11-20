@@ -1,12 +1,17 @@
 import { PayableBooking } from '../payment-eligibility';
 import { BookingType } from '../schemas/payment.schema';
 
+export type BookingPaymentTerms = Pick<
+  PayableBooking,
+  'amountMinor' | 'currency'
+>;
 
 export interface BookingPaymentProvider {
   getPayableBooking(
     bookingType: 'flight' | 'hotel',
     bookingId: string,
     userId: string,
+    lockForPayment?: boolean,
   ): Promise<PayableBooking | null>;
 
   confirmPaidBooking(
@@ -36,11 +41,12 @@ getBookingExpirationState(
   holdExpiresAt: Date;
 } | null>;
 
-confirmPaidBookingAtomically(
-  bookingType: BookingType,
-  bookingId: string,
-  stripePaymentIntentId: string,
-): Promise<BookingConfirmationOutcome>;
+  confirmPaidBookingAtomically(
+    bookingType: BookingType,
+    bookingId: string,
+    stripePaymentIntentId: string,
+    terms?: BookingPaymentTerms,
+  ): Promise<BookingConfirmationOutcome>;
 
 }
 

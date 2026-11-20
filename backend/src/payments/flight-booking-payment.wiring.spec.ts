@@ -12,6 +12,9 @@ import {
 import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
 import { FlightBooking } from '../flight-bookings/schemas/flight-booking.schema';
 import { Flight } from '../flights/schemas/flight.schema';
+import { HotelBookingStatus } from '../hotel-bookings/hotel-bookings.constants';
+import { HotelBooking } from '../hotel-bookings/schemas/hotel-booking.schema';
+import { Hotel } from '../hotels/schemas/hotel.schema';
 import {
   ITINERARY_AIRPORT_MODEL,
   ITINERARY_CITY_MODEL,
@@ -115,6 +118,57 @@ describe('PAY-01 flight booking payments (wiring)', () => {
     await mongo?.stop();
   });
 
+  it('resolves a hotel booking owner by the stored ObjectId', async () => {
+    const hotel = await moduleRef
+      .get<Model<Hotel>>(getModelToken(Hotel.name), { strict: false })
+      .create({
+        name: 'Checkout Test Hotel',
+        address: 'Test address',
+        cityId: 'c-cai',
+        countryCode: 'EG',
+        description: 'Payment test fixture',
+        starClass: 4,
+      });
+    const checkInDate = new Date(Date.now() + 10 * 24 * 3600 * 1000);
+    const booking = await moduleRef
+      .get<Model<HotelBooking>>(getModelToken(HotelBooking.name), {
+        strict: false,
+      })
+      .create({
+        userId: new Types.ObjectId(user),
+        hotelId: hotel._id,
+        rooms: [
+          {
+            roomId: new Types.ObjectId(),
+            roomNumber: '101',
+            roomType: 'Double',
+            adults: 1,
+            childrenAges: [],
+            pricePerNight: 1250.5,
+            subtotal: 1250.5,
+          },
+        ],
+        checkInDate,
+        checkOutDate: new Date(checkInDate.getTime() + 24 * 3600 * 1000),
+        nights: 1,
+        totalPrice: 1250.5,
+        currency: 'EGP',
+        status: HotelBookingStatus.PENDING_PAYMENT,
+        holdExpiresAt: new Date(Date.now() + 60_000),
+        policiesAcceptedAt: new Date(),
+        acceptedPolicyUpdatedAt: hotel.policy.updatedAt,
+      });
+    await expect(
+      provider.getPayableBooking('hotel', booking.id, user),
+    ).resolves.toMatchObject({ amountMinor: 125050, currency: 'EGP' });
+    await expect(
+      provider.getBookingForUser('hotel', booking.id, user),
+    ).resolves.toEqual({ bookingId: booking.id, userId: user });
+    await expect(
+      provider.getBookingForUser('hotel', booking.id, otherUser),
+    ).resolves.toBeNull();
+  });
+
   it('a held flight booking is payable once its details and policies are in', async () => {
     const held = await bookings.createHold(user, {
       segments: [{ flightId, cabinClass: CabinClass.ECONOMY }],
@@ -126,7 +180,7 @@ describe('PAY-01 flight booking payments (wiring)', () => {
       payments.validateBookingForPayment(BookingType.FLIGHT, held.id, user),
     ).rejects.toThrow('Booking policies must be accepted');
 
-    await bookings.submitDetails(user, {
+    const details = {
       bookingId: held.id,
       passengers: [
         {
@@ -141,7 +195,8 @@ describe('PAY-01 flight booking payments (wiring)', () => {
         },
       ],
       acceptPolicies: true,
-    });
+    };
+    await bookings.submitDetails(user, details);
     await expect(
       payments.validateBookingForPayment(BookingType.FLIGHT, held.id, user),
     ).resolves.toBeUndefined();
@@ -162,12 +217,32 @@ describe('PAY-01 flight booking payments (wiring)', () => {
       userId: user,
     });
 
+    const terms = { amountMinor: 125050, currency: 'EGP' };
+    await expect(
+      provider.getPayableBooking('flight', held.id, user, true),
+    ).resolves.toMatchObject(terms);
+    await expect(bookings.submitDetails(user, details)).rejects.toThrow(
+      'Passenger details are locked once payment starts.',
+    );
+    expect(
+      await provider.confirmPaidBookingAtomically(
+        BookingType.FLIGHT,
+        held.id,
+        'pi_wrong_amount',
+        { ...terms, amountMinor: 125000 },
+      ),
+    ).toBe('expired');
+    expect(
+      await provider.getBookingExpirationState('flight', held.id),
+    ).toMatchObject({ status: 'Pending Payment' });
+
     // The verified Stripe payment confirms it; a webhook retry is harmless.
     expect(
       await provider.confirmPaidBookingAtomically(
         BookingType.FLIGHT,
         held.id,
         'pi_test_1',
+        terms,
       ),
     ).toBe('confirmed');
     expect(
@@ -175,8 +250,17 @@ describe('PAY-01 flight booking payments (wiring)', () => {
         BookingType.FLIGHT,
         held.id,
         'pi_test_1',
+        terms,
       ),
     ).toBe('confirmed');
+    expect(
+      await provider.confirmPaidBookingAtomically(
+        BookingType.FLIGHT,
+        held.id,
+        'pi_other_attempt',
+        terms,
+      ),
+    ).toBe('expired');
     expect(
       await provider.getBookingExpirationState('flight', held.id),
     ).toMatchObject({ status: 'Confirmed' });
