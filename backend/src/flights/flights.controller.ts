@@ -1,9 +1,11 @@
 import {
   Body,
   Controller,
+  Get,
   Param,
   Patch,
   Post,
+  Query,
   Req,
   UnauthorizedException,
   UseGuards,
@@ -29,6 +31,7 @@ import { ParseObjectIdPipe } from '../itineraries/common/parse-object-id.pipe';
 import { UserRole } from '../users/schemas/user.schema';
 import { CreateCabinDto } from './dto/create-cabin.dto';
 import { CreateFlightDto } from './dto/create-flight.dto';
+import { SearchFlightsQueryDto } from './dto/search-flights-query.dto';
 import { UpdateCabinDto } from './dto/update-cabin.dto';
 import { UpdateFlightScheduleDto } from './dto/update-flight-schedule.dto';
 import { FlightsService } from './flights.service';
@@ -37,6 +40,35 @@ import { FlightsService } from './flights.service';
 @Controller('api/flights')
 export class FlightsController {
   constructor(private readonly flights: FlightsService) {}
+
+  @Get('search')
+  @ApiOperation({
+    summary: 'Search one-way or round-trip flights (FLT-11, FLT-12, FLT-15)',
+    description:
+      'Optional price bounds include both endpoints and apply to eligible cabin fares per seat. Each leg can be sorted by price, duration, or departure time. A selected return must depart after the selected outbound arrives in UTC.',
+  })
+  @ApiOkResponse({ description: 'Paginated flights and selectable cabins' })
+  @ApiBadRequestResponse({
+    description: 'Invalid airport or search parameters',
+  })
+  search(@Query() query: SearchFlightsQueryDto) {
+    return this.flights.search(query);
+  }
+
+  @Get(':id')
+  @ApiOperation({
+    summary: 'Get public flight details (FLT-17)',
+    description:
+      'Returns airport-local times, duration, cabin availability and baggage allowances, and the airline cancellation policy when configured.',
+  })
+  @ApiOkResponse({
+    description: 'Flight details. An unset cancellation policy is null.',
+  })
+  @ApiBadRequestResponse({ description: 'Invalid flight ID' })
+  @ApiNotFoundResponse({ description: 'Flight or airline not found' })
+  getDetails(@Param('id', ParseObjectIdPipe) id: string) {
+    return this.flights.getDetails(id);
+  }
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)

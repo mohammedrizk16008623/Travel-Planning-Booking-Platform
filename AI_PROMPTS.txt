@@ -113,6 +113,86 @@ module to implement the reader and set the booking lock.
 
 ================================================
 ================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-11, FLT-02, GEN-05, GEN-06
+
+Prompt:
+Implement the FLT-11 one-way flight search. Use official airport codes,
+the departure airport's local date, and the number of passengers. Only
+show scheduled flights from active airlines with enough seats in a
+single cabin, and include the cabin choices and local flight times.
+
+How the output was used:
+Codex added the public search endpoint, query validation, pagination,
+and a MongoDB aggregation that subtracts booked and held seats. The
+build, lint, and 90 focused tests passed. Local aggregation fixtures also
+verified exclusions and pagination. A live booking integration is still
+needed to update the seat counters.
+
+================================================
+================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-12
+
+Prompt:
+After opening the FLT-11 pull request, extend flight search for FLT-12.
+Add outbound and return options, an optional cabin class, and separate
+adult, child, and infant counts. An infant pays 10 percent of the cabin
+fare and does not need a seat. Keep the original one-way search working.
+
+How the output was used:
+Codex implemented round-trip search with independently paginated legs,
+UTC compatibility checks, cabin filtering, and passenger fare estimates.
+The backend build, flight-module lint, 100 focused tests, and local
+aggregation fixtures passed. Booking-level age checks, payment, and
+whole-trip cancellation still need the flight booking workflow.
+
+================================================
+================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-15
+
+Prompt:
+After opening the FLT-12 pull request, add price filtering and sorting
+to flight search. Keep the route, dates, passenger counts, and cabin
+filter. Include fares at either price limit, reject an inverted range,
+and let the user sort by price, duration, or departure time.
+
+How the output was used:
+Codex added inclusive bounds on eligible cabin fares per seat and the
+three sort options before pagination. It kept the same criteria for
+both round-trip legs. The backend build, flight-module lint, 109
+focused tests, and local aggregation fixtures passed.
+
+================================================
+================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-17, GEN-06
+
+Prompt:
+After opening the FLT-15 pull request, implement GET /api/flights/:id.
+Show the airline, flight number, airports, local times, duration,
+cabin prices, remaining seats, baggage allowances, and any configured
+airline cancellation tiers. Let me know if any dependency is missing.
+
+How the output was used:
+Codex added the public flight detail route and reused the seeded
+airport data, time-zone formatter, and cabin inventory. It added HTTP
+coverage for the response, status and ID handling, and cancellation
+tiers. The build, lint, and 113 focused tests passed with simulated
+database operations. The policy response is null until configured by
+the FLT-09 airline cancellation-policy workflow.
+
+================================================
+================================================
 Date: 2026-11-01
 Student: Sam Shady Bostawros
 Tool: ChatGPT
@@ -1085,6 +1165,22 @@ implemented a guarded PUT route. It added tests for policy replacement,
 a zero bag allowance, invalid inputs, and moderator ownership. The
 backend build, airline-module lint, and 37 focused tests passed with
 simulated database operations.
+================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-05, FLT-11, FLT-12, FLT-15, FLT-17
+
+Prompt:
+Update the four draft flight PRs after the team merged the other
+feature branches. Resolve the conflicts and keep both the schedule
+changes already in develop and the search and details work in the
+draft branches. Tell me which integration dependencies still need work.
+
+How the output was used:
+Codex combined the flight schedule and search code and preserved both
+sets of HTTP tests and prompt entries. It verified the first resolved
+branch with a backend build, flight lint, and 131 focused tests.
 ================================================
 
 ================================================

@@ -16,21 +16,56 @@ import type { ClientSession, QueryFilter } from 'mongoose';
 import { ITINERARY_AIRPORT_MODEL } from '../itineraries/schemas/reference-data.schema';
 import type { RefAirport } from '../itineraries/schemas/reference-data.schema';
 import { Notification } from '../notifications/schemas/notification.schema';
-import { airportLocalTimeToUtc } from './airport-local-time';
+import {
+  airportLocalTimeFormatter,
+  airportLocalTimeToUtc,
+} from './airport-local-time';
 import type { CreateCabinDto } from './dto/create-cabin.dto';
 import type { CreateFlightDto } from './dto/create-flight.dto';
+import {
+  FLIGHT_SEARCH_PAGE_SIZE,
+  type SearchFlightsQueryDto,
+} from './dto/search-flights-query.dto';
 import type { UpdateCabinDto } from './dto/update-cabin.dto';
 import type { UpdateFlightScheduleDto } from './dto/update-flight-schedule.dto';
 import {
   FLIGHT_SCHEDULE_BOOKING_READER,
   type FlightScheduleBookingReader,
 } from './flight-schedule-bookings.port';
+import {
+  estimateCabinFare,
+  searchPassengers,
+  type SearchPassengers,
+} from './flight-search-passengers';
+import {
+  flightSearchBoundsPipeline,
+  flightSearchPipeline,
+  type FlightSearchBounds,
+  type FlightSearchLeg,
+  type FlightSearchPage,
+} from './flight-search.pipeline';
 import type { CabinInventory } from './schemas/cabin-inventory.schema';
 import { Flight, FlightStatus } from './schemas/flight.schema';
 
 interface AirlineAssignment {
   _id: Types.ObjectId;
   moderatorId: Types.ObjectId;
+}
+
+interface FlightDetailsAirline {
+  _id: Types.ObjectId;
+  code: string;
+  name: string;
+  logoUrl?: string | null;
+  isActive: boolean;
+  cancellationPolicy?: {
+    tiers: { daysBeforeDeparture: number; refundPercentage: number }[];
+  } | null;
+}
+
+interface FlightTimeZones {
+  departureTimeZone: string;
+  arrivalTimeZone: string;
 }
 
 type FlightSchedule = Pick<
@@ -75,27 +110,283 @@ export class FlightsService implements OnModuleInit {
     await this.flights.init();
   }
 
-  async create(moderatorId: string, dto: CreateFlightDto) {
-    const airlineId = await this.assignedAirlineId(moderatorId);
-    if (dto.departureAirport === dto.arrivalAirport) {
-      throw new BadRequestException(
-        'Departure and arrival airports must be different',
+  async getDetails(id: string) {
+    const flight = await this.flights.findById(id).lean().exec();
+    if (!flight) throw new NotFoundException('Flight not found');
+
+    const [airline, airports] = await Promise.all([
+      this.connection.collection<FlightDetailsAirline>('airlines').findOne(
+        { _id: flight.airlineId },
+        {
+          projection: {
+            code: 1,
+            name: 1,
+            logoUrl: 1,
+            isActive: 1,
+            'cancellationPolicy.tiers.daysBeforeDeparture': 1,
+            'cancellationPolicy.tiers.refundPercentage': 1,
+          },
+        },
+      ),
+      this.airportReferences(flight.departureAirport, flight.arrivalAirport),
+    ]);
+    if (!airline)
+      throw new NotFoundException('Airline not found for this flight');
+
+    const departureAirport = airports.find(
+      ({ iata_code }) => iata_code === flight.departureAirport,
+    );
+    const arrivalAirport = airports.find(
+      ({ iata_code }) => iata_code === flight.arrivalAirport,
+    );
+    if (!departureAirport?.time_zone || !arrivalAirport?.time_zone) {
+      throw new InternalServerErrorException(
+        'Flight airport reference data is unavailable',
       );
     }
 
-    const airports = await this.airports
-      .find({ iata_code: { $in: [dto.departureAirport, dto.arrivalAirport] } })
-      .select('iata_code time_zone -_id')
-      .lean()
+    const departureMs = flight.departureTimeUtc.getTime();
+    const arrivalMs = flight.arrivalTimeUtc.getTime();
+    const tiers = airline.cancellationPolicy?.tiers;
+    return {
+      id: flight._id.toString(),
+      flightNumber: flight.flightNumber,
+      status:
+        flight.status === FlightStatus.SCHEDULED && departureMs <= Date.now()
+          ? FlightStatus.DEPARTED
+          : flight.status,
+      airline: {
+        id: airline._id.toString(),
+        name: airline.name,
+        code: airline.code,
+        logoUrl: airline.logoUrl ?? null,
+        isActive: airline.isActive,
+      },
+      departureAirport: this.airportView(departureAirport),
+      arrivalAirport: this.airportView(arrivalAirport),
+      departureTimeUtc: flight.departureTimeUtc,
+      arrivalTimeUtc: flight.arrivalTimeUtc,
+      departureTimeLocal: airportLocalTimeFormatter(departureAirport.time_zone)(
+        departureMs,
+      ),
+      arrivalTimeLocal: airportLocalTimeFormatter(arrivalAirport.time_zone)(
+        arrivalMs,
+      ),
+      durationMinutes: (arrivalMs - departureMs) / 60_000,
+      cabins: (flight.cabins ?? []).map((cabin) => ({
+        ...this.cabinView(cabin),
+        availableSeats: Math.max(
+          0,
+          cabin.totalSeats - (cabin.bookedSeats ?? 0) - (cabin.heldSeats ?? 0),
+        ),
+      })),
+      cancellationPolicy: Array.isArray(tiers)
+        ? {
+            tiers: tiers.map(({ daysBeforeDeparture, refundPercentage }) => ({
+              daysBeforeDeparture,
+              refundPercentage,
+            })),
+          }
+        : null,
+    };
+  }
+
+  async search(query: SearchFlightsQueryDto) {
+    const passengers = searchPassengers(query);
+    if (
+      query.minPrice !== undefined &&
+      query.maxPrice !== undefined &&
+      query.minPrice > query.maxPrice
+    ) {
+      throw new BadRequestException('minPrice cannot exceed maxPrice');
+    }
+    if (query.returnPage !== undefined && query.returnDate === undefined) {
+      throw new BadRequestException('Return page requires a return date');
+    }
+
+    const timeZones = await this.routeTimeZones(
+      query.departureAirport,
+      query.arrivalAirport,
+    );
+    const now = new Date(Date.now());
+    const outbound: FlightSearchLeg = {
+      departureAirport: query.departureAirport,
+      arrivalAirport: query.arrivalAirport,
+      departureDate: query.departureDate,
+      passengers: passengers.seatsRequired,
+      page: query.page,
+      cabinClass: query.cabinClass,
+      minPrice: query.minPrice,
+      maxPrice: query.maxPrice,
+      sortBy: query.sortBy,
+    };
+    if (query.returnDate !== undefined) {
+      const inbound: FlightSearchLeg = {
+        ...outbound,
+        departureAirport: outbound.arrivalAirport,
+        arrivalAirport: outbound.departureAirport,
+        departureDate: query.returnDate,
+        page: query.returnPage ?? 1,
+      };
+      return this.searchRoundTrip(
+        outbound,
+        inbound,
+        timeZones,
+        now,
+        passengers,
+      );
+    }
+
+    const typedPassengers =
+      query.passengers === undefined ? passengers : undefined;
+    const page = await this.searchLeg(
+      outbound,
+      timeZones,
+      now,
+      typedPassengers,
+    );
+    return typedPassengers ? { ...page, passengers: typedPassengers } : page;
+  }
+
+  private async searchRoundTrip(
+    outbound: FlightSearchLeg,
+    inbound: FlightSearchLeg,
+    timeZones: FlightTimeZones,
+    now: Date,
+    passengers: SearchPassengers,
+  ) {
+    const [outboundBounds, inboundBounds] = await Promise.all(
+      [outbound, inbound].map(async (leg) => {
+        const [bounds] = await this.flights
+          .aggregate<FlightSearchBounds>(flightSearchBoundsPipeline(leg, now))
+          .exec();
+        return bounds;
+      }),
+    );
+    const inboundTimeZones = {
+      departureTimeZone: timeZones.arrivalTimeZone,
+      arrivalTimeZone: timeZones.departureTimeZone,
+    };
+    if (
+      !outboundBounds ||
+      !inboundBounds ||
+      outboundBounds.earliestArrival >= inboundBounds.latestDeparture
+    ) {
+      return {
+        tripType: 'round-trip',
+        passengers,
+        outbound: this.flightSearchView(undefined, outbound.page, timeZones),
+        return: this.flightSearchView(
+          undefined,
+          inbound.page,
+          inboundTimeZones,
+        ),
+        message: 'No compatible round-trip flights found',
+      };
+    }
+
+    // Every displayed leg can pair with at least one eligible flight on
+    // the other side, even if that option is on another page.
+    const [outboundPage, returnPage] = await Promise.all([
+      this.searchLeg(
+        outbound,
+        timeZones,
+        now,
+        passengers,
+        inboundBounds.latestDeparture,
+      ),
+      this.searchLeg(
+        inbound,
+        inboundTimeZones,
+        outboundBounds.earliestArrival,
+        passengers,
+      ),
+    ]);
+    return {
+      tripType: 'round-trip',
+      passengers,
+      outbound: outboundPage,
+      return: returnPage,
+      ...((outboundPage.total === 0 || returnPage.total === 0) && {
+        message: 'No compatible round-trip flights found',
+      }),
+    };
+  }
+
+  private async searchLeg(
+    query: FlightSearchLeg,
+    timeZones: FlightTimeZones,
+    after: Date,
+    passengers?: SearchPassengers,
+    arriveBefore?: Date,
+  ) {
+    const [result] = await this.flights
+      .aggregate<FlightSearchPage>(
+        flightSearchPipeline(query, after, arriveBefore),
+      )
       .exec();
+    return this.flightSearchView(result, query.page, timeZones, passengers);
+  }
+
+  private flightSearchView(
+    result: FlightSearchPage | undefined,
+    page: number,
+    { departureTimeZone, arrivalTimeZone }: FlightTimeZones,
+    passengers?: SearchPassengers,
+  ) {
+    const total = result?.totals[0]?.count ?? 0;
+    const formatDeparture = airportLocalTimeFormatter(departureTimeZone);
+    const formatArrival = airportLocalTimeFormatter(arrivalTimeZone);
+    const items = (result?.items ?? []).map((flight) => ({
+      id: flight._id.toString(),
+      flightNumber: flight.flightNumber,
+      departureAirport: flight.departureAirport,
+      arrivalAirport: flight.arrivalAirport,
+      departureTimeUtc: flight.departureTimeUtc,
+      arrivalTimeUtc: flight.arrivalTimeUtc,
+      departureTimeLocal: formatDeparture(flight.departureTimeUtc.getTime()),
+      arrivalTimeLocal: formatArrival(flight.arrivalTimeUtc.getTime()),
+      departureTimeZone,
+      arrivalTimeZone,
+      airline: {
+        id: flight.airline._id.toString(),
+        code: flight.airline.code,
+        name: flight.airline.name,
+      },
+      cabins: flight.cabins.map(
+        ({ _id, cabinClass, price, availableSeats }) => ({
+          id: _id.toString(),
+          cabinClass,
+          price,
+          availableSeats,
+          ...(passengers && estimateCabinFare(price, passengers)),
+        }),
+      ),
+    }));
+    return {
+      items,
+      page,
+      pageSize: FLIGHT_SEARCH_PAGE_SIZE,
+      total,
+      totalPages: Math.ceil(total / FLIGHT_SEARCH_PAGE_SIZE),
+      ...(total === 0 && { message: 'No flights found' }),
+    };
+  }
+
+  async create(moderatorId: string, dto: CreateFlightDto) {
+    const airlineId = await this.assignedAirlineId(moderatorId);
+    const { departureTimeZone, arrivalTimeZone } = await this.routeTimeZones(
+      dto.departureAirport,
+      dto.arrivalAirport,
+    );
     const departureTimeUtc = airportLocalTimeToUtc(
       dto.departureLocalDateTime,
-      this.airportTimeZone(airports, dto.departureAirport),
+      departureTimeZone,
       'departureLocalDateTime',
     );
     const arrivalTimeUtc = airportLocalTimeToUtc(
       dto.arrivalLocalDateTime,
-      this.airportTimeZone(airports, dto.arrivalAirport),
+      arrivalTimeZone,
       'arrivalLocalDateTime',
     );
 
@@ -487,6 +778,43 @@ export class FlightsService implements OnModuleInit {
       throw new ForbiddenException('Exactly one assigned airline is required');
     }
     return airlines[0]._id;
+  }
+
+  private async routeTimeZones(
+    departureAirport: string,
+    arrivalAirport: string,
+  ) {
+    if (departureAirport === arrivalAirport) {
+      throw new BadRequestException(
+        'Departure and arrival airports must be different',
+      );
+    }
+    const airports = await this.airportReferences(
+      departureAirport,
+      arrivalAirport,
+    );
+    return {
+      departureTimeZone: this.airportTimeZone(airports, departureAirport),
+      arrivalTimeZone: this.airportTimeZone(airports, arrivalAirport),
+    };
+  }
+
+  private airportReferences(departureAirport: string, arrivalAirport: string) {
+    return this.airports
+      .find({ iata_code: { $in: [departureAirport, arrivalAirport] } })
+      .select('iata_code name city_id country_code time_zone -_id')
+      .lean()
+      .exec();
+  }
+
+  private airportView(airport: RefAirport) {
+    return {
+      iata: airport.iata_code,
+      name: airport.name,
+      cityId: airport.city_id,
+      countryCode: airport.country_code,
+      timeZone: airport.time_zone,
+    };
   }
 
   private airportTimeZone(airports: RefAirport[], code: string): string {

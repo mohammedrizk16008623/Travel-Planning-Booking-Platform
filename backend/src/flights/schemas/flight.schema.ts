@@ -48,3 +48,11 @@ FlightSchema.index(
   { airlineId: 1, flightNumber: 1, departureLocalDate: 1 },
   { unique: true },
 );
+FlightSchema.index({
+  departureAirport: 1,
+  arrivalAirport: 1,
+  departureLocalDate: 1,
+  status: 1,
+  departureTimeUtc: 1,
+  _id: 1,
+});

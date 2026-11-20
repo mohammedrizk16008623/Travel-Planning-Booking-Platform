@@ -5,6 +5,7 @@ import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import { mongo, Mongoose, Types } from 'mongoose';
 import type { HydratedDocument } from 'mongoose';
+import type { PipelineStage } from 'mongoose';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AuthService } from '../auth/auth.service';
@@ -12,6 +13,10 @@ import { ITINERARY_AIRPORT_MODEL } from '../itineraries/schemas/reference-data.s
 import { Notification } from '../notifications/schemas/notification.schema';
 import { UserRole } from '../users/schemas/user.schema';
 import { FLIGHT_SCHEDULE_BOOKING_READER } from './flight-schedule-bookings.port';
+import type {
+  FlightSearchBounds,
+  FlightSearchPage,
+} from './flight-search.pipeline';
 import { FlightsController } from './flights.controller';
 import { FlightsService } from './flights.service';
 import type { CabinInventory } from './schemas/cabin-inventory.schema';
@@ -36,6 +41,10 @@ describe('POST /api/flights', () => {
   const insertNotifications = jest.fn<
     Promise<void>,
     [Partial<Notification>[], object]
+  >();
+  const searchResults = jest.fn<
+    Promise<(FlightSearchPage | FlightSearchBounds)[]>,
+    []
   >();
 
   type ScheduleFilter = {
@@ -65,15 +74,49 @@ describe('POST /api/flights', () => {
   const conflictingModerator = new Types.ObjectId();
   const airline = new Types.ObjectId();
   const otherAirline = new Types.ObjectId();
+  interface AirlineFixture {
+    _id: Types.ObjectId;
+    name: string;
+    code: string;
+    logoUrl: string | null;
+    isActive: boolean;
+    moderatorId: Types.ObjectId;
+    cancellationPolicy?: {
+      tiers: {
+        daysBeforeDeparture: number;
+        refundPercentage: number;
+        internalNote?: string;
+      }[];
+    };
+  }
+  const airlineRecords = new Map<string, AirlineFixture>();
   const assignments = new Map([
     [moderator.toString(), [airline]],
     [otherModerator.toString(), [otherAirline]],
     [conflictingModerator.toString(), [airline, otherAirline]],
   ]);
   const airportRecords = [
-    { iata_code: 'CAI', time_zone: 'Africa/Cairo' },
-    { iata_code: 'LHR', time_zone: 'Europe/London' },
-    { iata_code: 'JFK', time_zone: 'America/New_York' },
+    {
+      iata_code: 'CAI',
+      name: 'Cairo International Airport',
+      city_id: 'cairo',
+      country_code: 'EG',
+      time_zone: 'Africa/Cairo',
+    },
+    {
+      iata_code: 'LHR',
+      name: 'Heathrow Airport',
+      city_id: 'london',
+      country_code: 'GB',
+      time_zone: 'Europe/London',
+    },
+    {
+      iata_code: 'JFK',
+      name: 'John F. Kennedy International Airport',
+      city_id: 'new_york',
+      country_code: 'US',
+      time_zone: 'America/New_York',
+    },
   ];
   function flightKey(flight: Flight) {
     return [
@@ -84,6 +127,9 @@ describe('POST /api/flights', () => {
   }
   const flightModel = {
     init: jest.fn(),
+    aggregate: jest.fn<{ exec: typeof searchResults }, [PipelineStage[]]>(
+      () => ({ exec: searchResults }),
+    ),
     findById: (id: string) => ({
       ...lookupFlight(id),
       select: () => lookupFlight(id),
@@ -244,6 +290,8 @@ describe('POST /api/flights', () => {
       if (name !== 'airlines')
         throw new Error(`Unexpected collection: ${name}`);
       return {
+        findOne: ({ _id }: { _id: Types.ObjectId }) =>
+          Promise.resolve(airlineRecords.get(_id.toString()) ?? null),
         find: ({ moderatorId }: { moderatorId: Types.ObjectId }) => ({
           limit: (limit: number) => ({
             toArray: () =>
@@ -316,6 +364,17 @@ describe('POST /api/flights', () => {
 
   beforeEach(() => {
     stored.clear();
+    airlineRecords.clear();
+    airlineRecords.set(airline.toString(), {
+      _id: airline,
+      name: 'EgyptAir',
+      code: 'MS',
+      logoUrl: '/api/airlines/logos/example.png',
+      isActive: true,
+      moderatorId: moderator,
+    });
+    flightModel.aggregate.mockClear();
+    searchResults.mockReset();
     confirmedUserIds.mockReset().mockResolvedValue([]);
     insertNotifications.mockReset().mockResolvedValue(undefined);
     jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-20T00:00:00Z'));
@@ -485,6 +544,533 @@ describe('POST /api/flights', () => {
       201, 409,
     ]);
     expect(stored.size).toBe(1);
+  });
+
+  describe('GET /api/flights/:id', () => {
+    let flightId: string;
+    const details = (id = flightId) => http().get(`/api/flights/${id}`);
+
+    beforeEach(async () => {
+      const response = await create().send(input).expect(201);
+      flightId = (response.body as { id: string }).id;
+    });
+
+    it('returns public flight, cabin, and cancellation details with airport-local times', async () => {
+      const configuredAirline = airlineRecords.get(airline.toString())!;
+      configuredAirline.cancellationPolicy = {
+        tiers: [
+          {
+            daysBeforeDeparture: 7,
+            refundPercentage: 100,
+            internalNote: 'private',
+          },
+          { daysBeforeDeparture: 0, refundPercentage: 0 },
+        ],
+      };
+
+      const cabinResponse = await http()
+        .post(`/api/flights/${flightId}/cabins`)
+        .set('Cookie', `access_token=${moderator.toString()}`)
+        .send({
+          cabinClass: 'Economy',
+          price: 4500,
+          totalSeats: 120,
+          freeBaggageAllowance: 1,
+          maxWeightPerBagKg: 23,
+        })
+        .expect(201);
+      const { id: cabinId } = cabinResponse.body as { id: string };
+      const cabin = findFlight(flightId)!.cabins[0];
+      cabin.bookedSeats = 100;
+      cabin.heldSeats = 10;
+
+      await details()
+        .expect(200)
+        .expect({
+          id: flightId,
+          flightNumber: 'MS777',
+          status: 'Scheduled',
+          airline: {
+            id: airline.toString(),
+            name: 'EgyptAir',
+            code: 'MS',
+            logoUrl: '/api/airlines/logos/example.png',
+            isActive: true,
+          },
+          departureAirport: {
+            iata: 'CAI',
+            name: 'Cairo International Airport',
+            cityId: 'cairo',
+            countryCode: 'EG',
+            timeZone: 'Africa/Cairo',
+          },
+          arrivalAirport: {
+            iata: 'LHR',
+            name: 'Heathrow Airport',
+            cityId: 'london',
+            countryCode: 'GB',
+            timeZone: 'Europe/London',
+          },
+          departureTimeUtc: '2027-06-15T07:00:00.000Z',
+          arrivalTimeUtc: '2027-06-15T12:30:00.000Z',
+          departureTimeLocal: '2027-06-15T10:00:00',
+          arrivalTimeLocal: '2027-06-15T13:30:00',
+          durationMinutes: 330,
+          cabins: [
+            {
+              id: cabinId,
+              cabinClass: 'Economy',
+              totalSeats: 120,
+              price: 4500,
+              freeBaggageAllowance: 1,
+              maxWeightPerBagKg: 23,
+              availableSeats: 10,
+            },
+          ],
+          cancellationPolicy: {
+            tiers: [
+              { daysBeforeDeparture: 7, refundPercentage: 100 },
+              { daysBeforeDeparture: 0, refundPercentage: 0 },
+            ],
+          },
+        });
+    });
+
+    it('returns null for an unconfigured cancellation policy and no cabins for a new flight', async () => {
+      const response = await details().expect(200);
+      expect(response.body).toMatchObject({
+        cancellationPolicy: null,
+        cabins: [],
+      });
+    });
+
+    it('reports departed status after the scheduled time and preserves cancelled status', async () => {
+      const flight = findFlight(flightId)!;
+      jest.mocked(Date.now).mockReturnValue(flight.departureTimeUtc.getTime());
+      const departed = await details().expect(200);
+      expect(departed.body).toMatchObject({ status: 'Departed' });
+
+      flight.status = FlightStatus.CANCELLED;
+      const cancelled = await details().expect(200);
+      expect(cancelled.body).toMatchObject({ status: 'Cancelled' });
+    });
+
+    it('rejects malformed flight IDs and returns 404 for a missing flight or airline', async () => {
+      await details('not-an-id').expect(400);
+      await details(new Types.ObjectId().toString()).expect(404);
+      airlineRecords.delete(airline.toString());
+      await details().expect(404);
+    });
+  });
+
+  describe('GET /api/flights/search', () => {
+    const query = {
+      departureAirport: ' cai ',
+      arrivalAirport: 'lhr',
+      departureDate: '2027-11-22',
+      passengers: 2,
+    };
+    const search = () => http().get('/api/flights/search');
+    const typedQuery = {
+      ...query,
+      passengers: undefined,
+      adults: 1,
+      children: 1,
+      infants: 1,
+    };
+    const outboundItem: FlightSearchPage['items'][number] = {
+      _id: new Types.ObjectId(),
+      flightNumber: 'MS777',
+      departureAirport: 'CAI',
+      arrivalAirport: 'LHR',
+      departureTimeUtc: new Date('2027-11-21T22:40:00Z'),
+      arrivalTimeUtc: new Date('2027-11-22T04:00:00Z'),
+      airline: { _id: airline, code: 'MS', name: 'EgyptAir' },
+      cabins: [
+        {
+          _id: new Types.ObjectId(),
+          cabinClass: 'Economy',
+          price: 17.4,
+          availableSeats: 2,
+        },
+      ],
+    };
+
+    it('returns selectable cabins and displays both airport-local times without a login', async () => {
+      const flightId = new Types.ObjectId();
+      const cabinId = new Types.ObjectId();
+      searchResults.mockResolvedValueOnce([
+        {
+          items: [
+            {
+              _id: flightId,
+              flightNumber: 'MS777',
+              departureAirport: 'CAI',
+              arrivalAirport: 'LHR',
+              departureTimeUtc: new Date('2027-11-21T22:40:00Z'),
+              arrivalTimeUtc: new Date('2027-11-22T04:00:00Z'),
+              airline: { _id: airline, code: 'MS', name: 'EgyptAir' },
+              cabins: [
+                {
+                  _id: cabinId,
+                  cabinClass: 'Economy',
+                  price: 4500,
+                  availableSeats: 2,
+                },
+              ],
+            },
+          ],
+          totals: [{ count: 11 }],
+        },
+      ]);
+
+      await search()
+        .query({ ...query, page: 2 })
+        .expect(200)
+        .expect({
+          items: [
+            {
+              id: flightId.toString(),
+              flightNumber: 'MS777',
+              departureAirport: 'CAI',
+              arrivalAirport: 'LHR',
+              departureTimeUtc: '2027-11-21T22:40:00.000Z',
+              arrivalTimeUtc: '2027-11-22T04:00:00.000Z',
+              departureTimeLocal: '2027-11-22T00:40:00',
+              arrivalTimeLocal: '2027-11-22T04:00:00',
+              departureTimeZone: 'Africa/Cairo',
+              arrivalTimeZone: 'Europe/London',
+              airline: { id: airline.toString(), code: 'MS', name: 'EgyptAir' },
+              cabins: [
+                {
+                  id: cabinId.toString(),
+                  cabinClass: 'Economy',
+                  price: 4500,
+                  availableSeats: 2,
+                },
+              ],
+            },
+          ],
+          total: 11,
+          page: 2,
+          pageSize: 10,
+          totalPages: 2,
+        });
+
+      const [pipeline] = flightModel.aggregate.mock.calls[0];
+      expect(pipeline[0]).toEqual({
+        $match: {
+          departureAirport: 'CAI',
+          arrivalAirport: 'LHR',
+          departureLocalDate: '2027-11-22',
+          status: FlightStatus.SCHEDULED,
+          departureTimeUtc: { $gt: new Date('2026-11-20T00:00:00Z') },
+        },
+      });
+      expect(pipeline).toContainEqual({ $match: { 'airline.isActive': true } });
+      expect(pipeline).toContainEqual({
+        $match: { 'cabins.0': { $exists: true } },
+      });
+      const facet = pipeline.find((stage) => '$facet' in stage);
+      expect(facet?.$facet.items.slice(0, 2)).toEqual([
+        { $skip: 10 },
+        { $limit: 10 },
+      ]);
+    });
+
+    it('returns a clear empty response on the default page', async () => {
+      searchResults.mockResolvedValueOnce([{ items: [], totals: [] }]);
+      await search().query(query).expect(200).expect({
+        items: [],
+        page: 1,
+        pageSize: 10,
+        total: 0,
+        totalPages: 0,
+        message: 'No flights found',
+      });
+    });
+
+    it('counts only seated passengers and applies both infant pricing and the cabin filter', async () => {
+      searchResults.mockResolvedValueOnce([
+        { items: [outboundItem], totals: [{ count: 1 }] },
+      ]);
+      const response = await search()
+        .query({ ...typedQuery, cabinClass: 'Economy' })
+        .expect(200);
+      expect(response.body).toMatchObject({
+        passengers: { adults: 1, children: 1, infants: 1, seatsRequired: 2 },
+        items: [
+          {
+            cabins: [
+              {
+                cabinClass: 'Economy',
+                price: 17.4,
+                availableSeats: 2,
+                infantFare: 1.74,
+                totalFare: 36.54,
+              },
+            ],
+          },
+        ],
+      });
+      expect(flightModel.aggregate.mock.calls[0][0]).toContainEqual({
+        $set: {
+          cabins: {
+            $filter: {
+              input: '$cabins',
+              as: 'cabin',
+              cond: {
+                $and: [
+                  { $gte: ['$$cabin.availableSeats', 2] },
+                  { $eq: ['$$cabin.cabinClass', 'Economy'] },
+                ],
+              },
+            },
+          },
+        },
+      });
+    });
+
+    it('applies an inclusive price range to the same cabin as the seat and class filters', async () => {
+      searchResults.mockResolvedValueOnce([
+        { items: [outboundItem], totals: [{ count: 1 }] },
+      ]);
+      const response = await search()
+        .query({
+          ...typedQuery,
+          cabinClass: 'Economy',
+          minPrice: '17.40',
+          maxPrice: '17.4',
+        })
+        .expect(200);
+      expect(response.body).toMatchObject({
+        items: [{ cabins: [{ cabinClass: 'Economy', price: 17.4 }] }],
+        total: 1,
+      });
+      expect(flightModel.aggregate.mock.calls[0][0]).toContainEqual({
+        $set: {
+          cabins: {
+            $filter: {
+              input: '$cabins',
+              as: 'cabin',
+              cond: {
+                $and: [
+                  { $gte: ['$$cabin.availableSeats', 2] },
+                  { $eq: ['$$cabin.cabinClass', 'Economy'] },
+                  { $gte: ['$$cabin.price', 17.4] },
+                  { $lte: ['$$cabin.price', 17.4] },
+                ],
+              },
+            },
+          },
+        },
+      });
+    });
+
+    it.each([
+      ['price', { $min: '$cabins.price' }],
+      ['duration', { $subtract: ['$arrivalTimeUtc', '$departureTimeUtc'] }],
+    ])('sorts by %s before selecting a page', async (sortBy, expression) => {
+      searchResults.mockResolvedValueOnce([{ items: [], totals: [] }]);
+      await search()
+        .query({ ...query, page: 2, sortBy })
+        .expect(200);
+
+      const stages = flightModel.aggregate.mock.calls[0][0];
+      expect(stages.slice(-3, -1)).toEqual([
+        { $set: { sortValue: expression } },
+        { $sort: { sortValue: 1, departureTimeUtc: 1, _id: 1 } },
+      ]);
+      expect(
+        stages.find((stage) => '$facet' in stage)?.$facet.items[0],
+      ).toEqual({ $skip: 10 });
+    });
+
+    it('supports explicitly sorting by departure time', async () => {
+      searchResults.mockResolvedValueOnce([{ items: [], totals: [] }]);
+      await search()
+        .query({ ...query, sortBy: 'departureTime' })
+        .expect(200);
+      expect(flightModel.aggregate.mock.calls[0][0][1]).toEqual({
+        $sort: { departureTimeUtc: 1, _id: 1 },
+      });
+    });
+
+    it('rejects a reversed price range before querying flights', async () => {
+      await search()
+        .query({ ...query, minPrice: 100, maxPrice: 50 })
+        .expect(400)
+        .expect(({ body }: { body: { message: string } }) => {
+          expect(body.message).toBe('minPrice cannot exceed maxPrice');
+        });
+      expect(flightModel.aggregate).not.toHaveBeenCalled();
+    });
+
+    it('returns both directions with reversed airports, compatible times, and separate pagination', async () => {
+      const returnDeparture = new Date('2027-11-22T15:00:00Z');
+      const returnArrival = new Date('2027-11-22T20:00:00Z');
+      searchResults
+        .mockResolvedValueOnce([
+          {
+            earliestArrival: outboundItem.arrivalTimeUtc,
+            latestDeparture: outboundItem.departureTimeUtc,
+          },
+        ])
+        .mockResolvedValueOnce([
+          { earliestArrival: returnArrival, latestDeparture: returnDeparture },
+        ])
+        .mockResolvedValueOnce([
+          { items: [outboundItem], totals: [{ count: 1 }] },
+        ])
+        .mockResolvedValueOnce([
+          {
+            items: [
+              {
+                ...outboundItem,
+                departureAirport: 'LHR',
+                arrivalAirport: 'CAI',
+                departureTimeUtc: returnDeparture,
+                arrivalTimeUtc: returnArrival,
+              },
+            ],
+            totals: [{ count: 11 }],
+          },
+        ]);
+
+      const response = await search()
+        .query({
+          ...typedQuery,
+          returnDate: '2027-11-22',
+          returnPage: 2,
+          minPrice: 5,
+          maxPrice: 50,
+          sortBy: 'price',
+        })
+        .expect(200);
+      expect(response.body).toMatchObject({
+        tripType: 'round-trip',
+        passengers: { adults: 1, children: 1, infants: 1, seatsRequired: 2 },
+        outbound: { page: 1, total: 1 },
+        return: {
+          page: 2,
+          total: 11,
+          items: [
+            {
+              departureAirport: 'LHR',
+              arrivalAirport: 'CAI',
+              departureTimeLocal: '2027-11-22T15:00:00',
+              arrivalTimeLocal: '2027-11-22T22:00:00',
+              departureTimeZone: 'Europe/London',
+              arrivalTimeZone: 'Africa/Cairo',
+            },
+          ],
+        },
+      });
+      const outboundStages = flightModel.aggregate.mock.calls[2][0];
+      const returnStages = flightModel.aggregate.mock.calls[3][0];
+      expect(outboundStages[0]).toMatchObject({
+        $match: { arrivalTimeUtc: { $lt: returnDeparture } },
+      });
+      expect(returnStages[0]).toMatchObject({
+        $match: {
+          departureAirport: 'LHR',
+          arrivalAirport: 'CAI',
+          departureLocalDate: '2027-11-22',
+          departureTimeUtc: { $gt: outboundItem.arrivalTimeUtc },
+        },
+      });
+      expect(
+        returnStages.find((stage) => '$facet' in stage)?.$facet.items[0],
+      ).toEqual({ $skip: 10 });
+      for (const [stages] of flightModel.aggregate.mock.calls) {
+        expect(stages).toContainEqual({
+          $set: {
+            cabins: {
+              $filter: {
+                input: '$cabins',
+                as: 'cabin',
+                cond: {
+                  $and: [
+                    { $gte: ['$$cabin.availableSeats', 2] },
+                    { $gte: ['$$cabin.price', 5] },
+                    { $lte: ['$$cabin.price', 50] },
+                  ],
+                },
+              },
+            },
+          },
+        });
+      }
+      for (const stages of [outboundStages, returnStages]) {
+        expect(stages).toContainEqual({
+          $sort: { sortValue: 1, departureTimeUtc: 1, _id: 1 },
+        });
+      }
+    });
+
+    it('reports no round trip when the latest return leaves before the earliest arrival', async () => {
+      searchResults
+        .mockResolvedValueOnce([
+          {
+            earliestArrival: outboundItem.arrivalTimeUtc,
+            latestDeparture: outboundItem.departureTimeUtc,
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            earliestArrival: new Date('2027-11-22T08:00Z'),
+            latestDeparture: new Date('2027-11-22T03:00Z'),
+          },
+        ]);
+      const response = await search()
+        .query({ ...query, returnDate: '2027-11-22' })
+        .expect(200);
+      expect(response.body).toMatchObject({
+        outbound: { items: [], total: 0 },
+        return: { items: [], total: 0 },
+        message: 'No compatible round-trip flights found',
+      });
+      expect(flightModel.aggregate).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ['identical airports', { arrivalAirport: 'CAI' }],
+      ['unseeded airports', { arrivalAirport: 'AAA' }],
+      ['a malformed airport code', { departureAirport: 'C1I' }],
+      ['an impossible date', { departureDate: '2027-02-30' }],
+      ['an invalid date format', { departureDate: '2027-11-22T00:00Z' }],
+      ['a missing passenger count', { passengers: undefined }],
+      ['zero passengers', { passengers: 0 }],
+      ['a fractional passenger count', { passengers: 2.5 }],
+      ['an invalid page', { page: 0 }],
+      ['an unsafe page', { page: Number.MAX_SAFE_INTEGER }],
+      ['mixed passenger count formats', { adults: 1 }],
+      ['infants without an adult', { passengers: undefined, infants: 1 }],
+      [
+        'more infants than adults',
+        { passengers: undefined, adults: 1, infants: 2 },
+      ],
+      [
+        'an overflowing seat count',
+        {
+          passengers: undefined,
+          adults: Number.MAX_SAFE_INTEGER,
+          children: 1,
+        },
+      ],
+      ['an invalid return date', { returnDate: '2027-02-30' }],
+      ['a return page without a return date', { returnPage: 2 }],
+      ['an unsupported cabin class', { cabinClass: 'Luxury' }],
+      ['a negative minimum price', { minPrice: -1 }],
+      ['a nonnumeric maximum price', { maxPrice: 'free' }],
+      ['a blank price', { maxPrice: '' }],
+      ['an unsupported sort field', { sortBy: 'arrivalTime' }],
+    ])('rejects %s without querying flights', async (_label, params) => {
+      await search()
+        .query({ ...query, ...params })
+        .expect(400);
+      expect(flightModel.aggregate).not.toHaveBeenCalled();
+    });
   });
 
   describe('PATCH /api/flights/:id', () => {
