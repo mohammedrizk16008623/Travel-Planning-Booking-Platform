@@ -1,7 +1,11 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { IsNotEmpty, IsString } from 'class-validator';
 
-/** ACC-12: the current password confirms the deactivation. */
 export class DeactivateAccountDto {
+  @ApiProperty({
+    description: 'Current account password to confirm deactivation',
+    example: 'MyPassword123!',
+  })
   @IsString()
   @IsNotEmpty()
   password!: string;

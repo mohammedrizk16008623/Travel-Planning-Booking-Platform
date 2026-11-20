@@ -1778,4 +1778,29 @@ Follow-up prompt:
 Sync PAY-04 with the latest develop, verify the combined backend,
 then commit the currency changes, push the branch, and open its PR.
 
+
+================================================
+Date: 2026-11-20
+Student: Sam
+Tool: ChatGPT
+Related Requirement: ACC-12 - Account Deactivation
+
+Prompt:
+Help implement DELETE /api/users/me for
+registered users in the NestJS backend.
+Reuse the existing account deactivation logic,
+including password confirmation, booking checks,
+session invalidation, and cookie clearing.
+Ensure the endpoint is documented in Swagger.
+
+How the output was used:
+- Reviewed the existing account deactivation code.
+- Identified the existing POST deactivation endpoint.
+- Changed the route to DELETE /api/users/me.
+- Reused AccountDeactivationService.
+- Preserved password confirmation.
+- Preserved checks for upcoming confirmed bookings.
+- Preserved account status updates and session cleanup.
+- Added Swagger documentation for the password DTO.
+- Prepared build, test, lint, and Swagger verification.
 ================================================
