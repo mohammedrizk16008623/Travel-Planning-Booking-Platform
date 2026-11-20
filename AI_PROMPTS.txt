@@ -833,3 +833,64 @@ Verification:
   files (payments.service.spec.ts); not changed here.
 - I reviewed the changes before committing.
 ================================================
+
+================================================
+Date: 2026-11-19
+Student: Sam
+Tool: ChatGPT
+Related Requirement: ACC-13 - Create Moderator Accounts
+
+Prompt:
+Help implement POST /api/admin/moderators
+in the NestJS backend, including admin-only
+authorization, secure temporary passwords,
+moderator account creation, and linking
+moderators to existing providers.
+
+How the output was used:
+- Created CreateModeratorDto for input validation.
+- Created ModeratorsService and ModeratorsController.
+- Protected the endpoint with authentication
+  and role-based authorization guards.
+- Generated temporary passwords using crypto.
+- Hashed passwords using bcrypt.
+- Set mustChangePassword to true.
+- Linked hotel moderators to existing hotels.
+- Added duplicate-email and assignment checks.
+- Fixed TypeScript and ESLint errors.
+- Verified successful creation using Swagger.
+================================================
+
+================================================
+Date: 2026-11-19
+Student: Sam
+Tool: ChatGPT
+Related Requirement: GEN-09, GEN-10 - Content Moderation
+
+Prompt:
+Help implement the admin content moderation
+endpoints in the NestJS backend:
+GET /api/admin/reports,
+PATCH /api/admin/reports/:id, and
+DELETE /api/admin/content/:type/:id.
+Include MongoDB persistence, JWT authentication,
+role-based authorization, report resolution,
+content hiding and deletion, and Swagger support.
+
+How the output was used:
+- Created the ContentReport Mongoose schema.
+- Defined report statuses and content types.
+- Added a unique index to prevent duplicate reports.
+- Created ModerationService and ModerationController.
+- Implemented GET /api/admin/reports with pagination
+  and status filtering.
+- Implemented PATCH /api/admin/reports/:id to dismiss,
+  hide, or delete reported content.
+- Implemented DELETE /api/admin/content/:type/:id.
+- Protected endpoints using JWT and admin-role guards.
+- Integrated itinerary hiding and deletion.
+- Added validation for IDs, statuses, and resolutions.
+- Fixed TypeScript compilation errors.
+- Fixed Swagger optional query parameter documentation.
+- Verified the build, automated tests, and ESLint.
+================================================
