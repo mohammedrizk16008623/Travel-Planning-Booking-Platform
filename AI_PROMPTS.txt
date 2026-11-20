@@ -1883,3 +1883,24 @@ tests plus a real MongoDB test where two bookings race for one seat and
 exactly one wins.
 
 ================================================
+Date: 2026-11-20
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: All (docs/requirements), PAY-01..03 (lint), GEN-12 (seed check)
+
+Prompt:
+Create docs/requirements as the brief recommends, fix the lint and prettier
+errors in the payments files, and check the Countries, Cities and
+Attractions tabs of the official Mock Data sheet against the seed script.
+
+How the output was used:
+Claude generated docs/requirements/coverage.md from the workbook table and
+the Swagger document: all 104 requirements with endpoints and status (96
+done in the backend, 8 frontend-only for Milestone 2) plus the 9 optional
+bonuses. It ran eslint --fix on src/payments and fixed the rest by hand
+(typed mock calls, enum comparison, for(;;) loops, three spec casts); the
+code behaviour is unchanged and lint and tsc are clean. All four sheet
+tabs match scripts/seed-reference-data.cjs exactly, so the seed was not
+changed. I checked the table and reran the full test suite (1332 passing).
+
+================================================
