@@ -29,6 +29,21 @@ export class User {
   })
   email!: string;
 
+  @Prop({ default: false })
+  emailVerificationPending!: boolean;
+
+  @Prop({ type: Date })
+  emailVerifiedAt?: Date;
+
+  @Prop({ type: String, select: false })
+  emailVerificationTokenHash?: string;
+
+  @Prop({ type: Date, select: false })
+  emailVerificationIssuedAt?: Date;
+
+  @Prop({ type: Date, select: false })
+  emailVerificationExpiresAt?: Date;
+
   // Store a hashed password, never the original password.
   @Prop({ required: true, select: false })
   passwordHash!: string;
@@ -83,3 +98,5 @@ export class User {
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);
+
+UserSchema.index({ emailVerificationTokenHash: 1 }, { sparse: true });

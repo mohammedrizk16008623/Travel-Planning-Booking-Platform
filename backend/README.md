@@ -97,6 +97,14 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 
 Run `npm run postman:test` for the complete Postman/Newman regression collection against a disposable MongoDB replica set. For Postman import instructions, the route inventory and actual execution coverage, see [postman/README.md](postman/README.md).
 
+## Account verification and activity
+
+Set `SMTP_URL` and `SMTP_FROM` in `backend/.env` to enable email verification for new registrations. Use `smtps://` for implicit TLS or `smtp://` for STARTTLS. URL-encode any reserved characters in the SMTP username or password.
+
+- With verification enabled, registration reports `emailVerificationRequired` and `verificationEmailSent`. Submit the emailed code as `token` to `POST /api/auth/verify-email` in Swagger (`/api/docs`). The code expires after 24 hours and can only be used once.
+- If delivery fails or a code expires, call `POST /api/auth/resend-verification` with the account email and password. The server allows one resend per minute. Sign-in returns `EMAIL_VERIFICATION_REQUIRED` until the email has been verified.
+- `GET /api/users/me/activity` shows the signed-in account's history. Admins can use `GET /api/admin/accounts/:id/activity` to inspect an account, including the actor for admin actions. Both support pagination and filters by action and date range.
+
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).

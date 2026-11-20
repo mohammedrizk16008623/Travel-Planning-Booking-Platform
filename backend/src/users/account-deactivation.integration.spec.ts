@@ -11,6 +11,7 @@ import type {
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Connection, Types } from 'mongoose';
 
+import { AccountActivityService } from '../account-activity/account-activity.service';
 import { FlightBookingStatus } from '../flight-bookings/flight-bookings.constants';
 import {
   FlightBooking,
@@ -50,7 +51,10 @@ describe('Account deactivation (ACC-12, MongoDB)', () => {
           { name: HotelBooking.name, schema: HotelBookingSchema },
         ]),
       ],
-      providers: [AccountDeactivationService],
+      providers: [
+        AccountDeactivationService,
+        { provide: AccountActivityService, useValue: { record: jest.fn() } },
+      ],
     }).compile();
     service = moduleRef.get(AccountDeactivationService);
     connection = moduleRef.get(getConnectionToken());

@@ -8,6 +8,8 @@ import { Connection, Types } from 'mongoose';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 
+import { AccountActivityService } from '../account-activity/account-activity.service';
+import { EmailVerificationService } from '../auth/email-verification.service';
 import { AuthService } from '../auth/auth.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -124,6 +126,11 @@ describe('Reports and moderation (GEN-07, GEN-09, GEN-10, MongoDB)', () => {
       controllers: [ModerationController, ReportsController],
       providers: [
         AuthService,
+        { provide: AccountActivityService, useValue: { record: jest.fn() } },
+        {
+          provide: EmailVerificationService,
+          useValue: { createChallenge: () => undefined },
+        },
         JwtAuthGuard,
         RolesGuard,
         AuditLogsService,

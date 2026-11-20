@@ -11,11 +11,14 @@ import { InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
 import { HydratedDocument, Model } from 'mongoose';
 
+import { AccountActivityService } from '../account-activity/account-activity.service';
+import { AccountActivityAction } from '../account-activity/schemas/account-activity.schema';
 import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ChangeTemporaryPasswordDto } from './dto/change-temporary-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { EmailVerificationService } from './email-verification.service';
 
 /** ACC-05: failed attempts allowed before the account is locked. */
 export const MAX_FAILED_LOGIN_ATTEMPTS = 5;
@@ -33,6 +36,7 @@ export const SESSION_ACTIVITY_WRITE_INTERVAL_MS = 60 * 1000;
 
 /** ACC-07a / ACC-13: error code the frontend uses to show the new-password form. */
 export const PASSWORD_CHANGE_REQUIRED = 'PASSWORD_CHANGE_REQUIRED';
+export const EMAIL_VERIFICATION_REQUIRED = 'EMAIL_VERIFICATION_REQUIRED';
 
 const LOCKED_MESSAGE = 'Account temporarily locked. Please try again later.';
 const INVALID_CREDENTIALS = 'Invalid email or password';
@@ -51,6 +55,8 @@ export class AuthService {
     @InjectModel(User.name)
     private readonly userModel: Model<User>,
     private readonly jwtService: JwtService,
+    private readonly verification: EmailVerificationService,
+    private readonly activity: AccountActivityService,
   ) {}
 
   async register(registerDto: RegisterDto) {
@@ -67,6 +73,7 @@ export class AuthService {
 
     // Hash the password before saving it.
     const passwordHash = await bcrypt.hash(registerDto.password, 12);
+    const challenge = this.verification.createChallenge();
 
     try {
       // ACC-18: registration always creates a registered user, never an admin.
@@ -78,11 +85,23 @@ export class AuthService {
         status: UserStatus.ACTIVE,
         termsAccepted: registerDto.termsAccepted,
         privacyAccepted: registerDto.privacyAccepted,
+        ...challenge?.fields,
       });
 
-      // Never return the password or password hash.
+      await this.activity.record(
+        user._id,
+        AccountActivityAction.ACCOUNT_REGISTERED,
+      );
+      const verificationEmailSent = challenge
+        ? await this.verification.send(user.email, challenge.code)
+        : undefined;
+
       return {
         message: 'Registration successful',
+        ...(challenge && {
+          emailVerificationRequired: true,
+          verificationEmailSent,
+        }),
         user: {
           id: user._id.toString(),
           name: user.name,
@@ -116,6 +135,7 @@ export class AuthService {
    */
   async login(loginDto: LoginDto) {
     const user = await this.checkCredentials(loginDto.email, loginDto.password);
+    this.requireVerifiedEmail(user);
 
     if (user.mustChangePassword) {
       throw new ForbiddenException({
@@ -136,6 +156,17 @@ export class AuthService {
     };
   }
 
+  async resendVerificationEmail(dto: LoginDto) {
+    const user = await this.checkCredentials(dto.email, dto.password);
+    if (user.emailVerificationPending) {
+      await this.verification.resend(user._id, user.email);
+    }
+    return {
+      message:
+        'If your account still needs verification and the resend limit allows it, a new email will be sent.',
+    };
+  }
+
   /**
    * ACC-07a / ACC-13: the first login after an admin set a temporary
    * password. The temporary password is checked exactly like a login (it
@@ -144,6 +175,7 @@ export class AuthService {
    */
   async changeTemporaryPassword(dto: ChangeTemporaryPasswordDto) {
     const user = await this.checkCredentials(dto.email, dto.temporaryPassword);
+    this.requireVerifiedEmail(user);
 
     if (!user.mustChangePassword) {
       throw new BadRequestException(
@@ -177,6 +209,10 @@ export class AuthService {
       );
     }
 
+    await this.activity.record(
+      user._id,
+      AccountActivityAction.PASSWORD_CHANGED,
+    );
     user.mustChangePassword = false;
     const session = await this.startSession(user);
 
@@ -270,7 +306,7 @@ export class AuthService {
   }
 
   async logout(userId: string, sessionId: string): Promise<void> {
-    await this.userModel.updateOne(
+    const result = await this.userModel.updateOne(
       {
         _id: userId,
         activeSessionId: sessionId,
@@ -283,6 +319,9 @@ export class AuthService {
         },
       },
     );
+    if (result.modifiedCount === 1) {
+      await this.activity.record(userId, AccountActivityAction.LOGOUT);
+    }
   }
 
   async changePassword(
@@ -344,6 +383,8 @@ export class AuthService {
         'Password change failed. Please sign in again.',
       );
     }
+
+    await this.activity.record(userId, AccountActivityAction.PASSWORD_CHANGED);
 
     return {
       message: 'Password changed successfully. Please log in again.',
@@ -477,8 +518,14 @@ export class AuthService {
       );
     }
 
+    await this.activity.record(user._id, AccountActivityAction.LOGIN_FAILED);
+
     // ACC-05: the attempt that locks the account already shows the lockout.
     if (updatedUser.lockUntil && updatedUser.lockUntil > attemptTime) {
+      await this.activity.record(
+        user._id,
+        AccountActivityAction.ACCOUNT_LOCKED,
+      );
       throw new UnauthorizedException(LOCKED_MESSAGE);
     }
 
@@ -509,6 +556,7 @@ export class AuthService {
       throw new UnauthorizedException('Account is no longer active');
     }
 
+    await this.activity.record(user._id, AccountActivityAction.LOGIN_SUCCEEDED);
     return tokens;
   }
 
@@ -588,6 +636,7 @@ export class AuthService {
     if (
       !user ||
       user.status !== UserStatus.ACTIVE ||
+      user.emailVerificationPending === true ||
       user.mustChangePassword === true ||
       !user.refreshTokenHash ||
       !user.activeSessionId ||
@@ -634,6 +683,17 @@ export class AuthService {
 
   private inactivityCutoff(): Date {
     return new Date(Date.now() - SESSION_INACTIVITY_LIMIT_MS);
+  }
+
+  private requireVerifiedEmail(user: UserWithSecrets): void {
+    if (user.emailVerificationPending) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        error: 'Forbidden',
+        code: EMAIL_VERIFICATION_REQUIRED,
+        message: 'Verify your email address before you log in.',
+      });
+    }
   }
 
   private publicUser(user: UserWithSecrets) {
