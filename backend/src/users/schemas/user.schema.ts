@@ -44,6 +44,16 @@ export class User {
   @Prop({ type: Date, select: false })
   emailVerificationExpiresAt?: Date;
 
+  // ACC-07: an emailed password reset code, stored only as a SHA-256 hash.
+  @Prop({ type: String, select: false })
+  passwordResetTokenHash?: string;
+
+  @Prop({ type: Date, select: false })
+  passwordResetIssuedAt?: Date;
+
+  @Prop({ type: Date, select: false })
+  passwordResetExpiresAt?: Date;
+
   // Store a hashed password, never the original password.
   @Prop({ required: true, select: false })
   passwordHash!: string;
@@ -100,3 +110,4 @@ export class User {
 export const UserSchema = SchemaFactory.createForClass(User);
 
 UserSchema.index({ emailVerificationTokenHash: 1 }, { sparse: true });
+UserSchema.index({ passwordResetTokenHash: 1 }, { sparse: true });

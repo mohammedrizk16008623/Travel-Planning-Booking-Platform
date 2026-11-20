@@ -7,6 +7,9 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { EmailVerificationController } from './email-verification.controller';
 import { EmailVerificationService } from './email-verification.service';
+import { MailService } from './mail.service';
+import { PasswordRecoveryController } from './password-recovery.controller';
+import { PasswordRecoveryService } from './password-recovery.service';
 import { ConfigService } from '@nestjs/config';
 import { UsersController } from '../users/users.controller';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
@@ -37,10 +40,18 @@ import { RolesGuard } from './guards/roles.guard';
   controllers: [
     AuthController,
     EmailVerificationController,
+    PasswordRecoveryController,
     UsersController,
     AccountActivityController,
   ],
-  providers: [AuthService, EmailVerificationService, JwtAuthGuard, RolesGuard],
+  providers: [
+    AuthService,
+    EmailVerificationService,
+    MailService,
+    PasswordRecoveryService,
+    JwtAuthGuard,
+    RolesGuard,
+  ],
   exports: [AuthService, JwtAuthGuard, RolesGuard],
 })
 export class AuthModule {}
