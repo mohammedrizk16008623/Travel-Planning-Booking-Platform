@@ -5,6 +5,7 @@ import { AuthModule } from '../auth/auth.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { UsersModule } from '../users/users.module';
 
+import { Airline, AirlineSchema } from '../airlines/schemas/airline.schema';
 import { Hotel, HotelSchema } from '../hotels/schemas/hotel.schema';
 import {
   Itinerary,
@@ -39,6 +40,8 @@ import {
 } from '../hotel-bookings/schemas/hotel-booking.schema';
 import { AdminBookingsController } from './admin-bookings.controller';
 import { AdminBookingsService } from './admin-bookings.service';
+import { ProvidersController } from './providers.controller';
+import { ProvidersService } from './providers.service';
 
 @Module({
   imports: [
@@ -49,6 +52,7 @@ import { AdminBookingsService } from './admin-bookings.service';
     MongooseModule.forFeature([
       { name: AuditLog.name, schema: AuditLogSchema },
       { name: Hotel.name, schema: HotelSchema },
+      { name: Airline.name, schema: AirlineSchema },
       { name: ContentReport.name, schema: ContentReportSchema },
       { name: Itinerary.name, schema: ItinerarySchema },
       { name: FlightBooking.name, schema: FlightBookingSchema },
@@ -61,6 +65,7 @@ import { AdminBookingsService } from './admin-bookings.service';
     ModeratorsController,
     ModerationController,
     AdminBookingsController,
+    ProvidersController,
   ],
   providers: [
     AdminService,
@@ -68,6 +73,7 @@ import { AdminBookingsService } from './admin-bookings.service';
     ModeratorsService,
     ModerationService,
     AdminBookingsService,
+    ProvidersService,
   ],
 })
 export class AdminModule {}
