@@ -12,6 +12,7 @@ import { BlogModule } from './blog/blog.module';
 import { AdminModule } from './admin/admin.module';
 import { FlightsModule } from './flights/flights.module';
 import { HotelsModule } from './hotels/hotels.module';
+import { HotelBookingsModule } from './hotel-bookings/hotel-bookings.module';
 import { PaymentsModule } from './payments/payments.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { AirlinesModule } from './airlines/airlines.module';
@@ -43,6 +44,7 @@ import { AirlinesModule } from './airlines/airlines.module';
     AdminModule,
     FlightsModule,
     HotelsModule,
+    HotelBookingsModule,
     PaymentsModule,
     NotificationsModule,
     AirlinesModule,
