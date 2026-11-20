@@ -1086,3 +1086,26 @@ a zero bag allowance, invalid inputs, and moderator ownership. The
 backend build, airline-module lint, and 37 focused tests passed with
 simulated database operations.
 ================================================
+
+================================================
+Date: 2026-11-20
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-27, ITN-18, PAY-04
+
+Prompt:
+Check what is now merged in develop and implement ITN-27 (link booked flights
+and hotels to itinerary days, feeding the budget). The platform currency is EGP.
+
+How the output was used:
+Added POST /api/itineraries/:id/bookings. Hotel reservations are read through
+the hotel bookings module's getMine (only the user's own); flight bookings go
+through a FLIGHT_BOOKINGS_PORT that answers 503 until the flight bookings module
+exists. Only Confirmed or Completed bookings can be linked, once per itinerary,
+inside the transaction that re-checks the day. The budget summary shows linked
+bookings as a separate EGP total that is not converted, re-reading each
+booking's status so a later cancellation stops counting. Deleting a day or an
+itinerary removes its links. Found that loading the hotel bookings schema in
+tests fails because its status field has no explicit type; reported it instead
+of editing another member's module.
+================================================

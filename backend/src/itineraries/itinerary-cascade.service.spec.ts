@@ -8,6 +8,13 @@ import { TransportCost } from './schemas/transport-cost.schema';
 import { ImageStorageService } from './storage/image-storage.service';
 import { FAKE_SESSION } from './testing/fake-transaction';
 import { mockQuery } from './testing/mock-query';
+import { ItineraryBooking } from './schemas/itinerary-booking.schema';
+
+/** ITN-27 booking links: none in these tests. */
+const bookingLinkModelMock = {
+  find: jest.fn(() => mockQuery([])),
+  deleteMany: jest.fn(() => mockQuery({ deletedCount: 0 })),
+};
 
 describe('ItineraryCascadeService', () => {
   let service: ItineraryCascadeService;
@@ -34,6 +41,10 @@ describe('ItineraryCascadeService', () => {
         ItineraryCascadeService,
         { provide: `${Activity.name}Model`, useValue: activityModel },
         { provide: `${BudgetEntry.name}Model`, useValue: budgetEntryModel },
+        {
+          provide: `${ItineraryBooking.name}Model`,
+          useValue: bookingLinkModelMock,
+        },
         {
           provide: `${TransportCost.name}Model`,
           useValue: transportCostModel,
@@ -67,6 +78,11 @@ describe('ItineraryCascadeService', () => {
       dayId,
     });
     expect(budgetDelete.session).toHaveBeenCalledWith(FAKE_SESSION);
+    // ITN-27: the day's booking LINKS go too (the bookings themselves stay).
+    expect(bookingLinkModelMock.deleteMany).toHaveBeenCalledWith({
+      itineraryId,
+      dayId,
+    });
     expect(transportDelete.session).toHaveBeenCalledWith(FAKE_SESSION);
     // Returns file names; it does NOT delete files itself (that happens
     // only after the transaction commits).

@@ -10,6 +10,7 @@ import { AuthenticatedUser } from './auth/authenticated-user';
 import { BudgetSummaryService } from './budget-summary.service';
 import { ExchangeRatesService } from './exchange-rates/exchange-rates.service';
 import { ItinerariesService } from './itineraries.service';
+import { ItineraryBookingsService } from './itinerary-bookings.service';
 import { ReferenceDataService } from './reference-data.service';
 import { Activity } from './schemas/activity.schema';
 import { BudgetEntry } from './schemas/budget-entry.schema';
@@ -25,6 +26,17 @@ import {
 } from './schemas/reference-data.schema';
 import { TransportCost } from './schemas/transport-cost.schema';
 import { mockQuery } from './testing/mock-query';
+import { ItineraryBooking } from './schemas/itinerary-booking.schema';
+
+/*
+ * The test compiler builds each file on its own, so it cannot see that the
+ * hotel bookings module's `status` enum is a string and fails to load that
+ * schema (the real build is fine). These tests replace the reservations
+ * service anyway, so its module is swapped for an empty stand-in.
+ */
+jest.mock('../hotel-bookings/hotel-reservations.service', () => ({
+  HotelReservationsService: class HotelReservationsService {},
+}));
 
 const TestItinerary = model<Itinerary>('SummarySpecItinerary', ItinerarySchema);
 
@@ -61,6 +73,12 @@ function expectConsistent(summary: Summary) {
   );
 }
 
+/** ITN-27 booking links: none in these tests. */
+const bookingLinkModelMock = {
+  find: jest.fn(() => mockQuery([])),
+  deleteMany: jest.fn(() => mockQuery({ deletedCount: 0 })),
+};
+
 describe('BudgetSummaryService (ITN-14, ITN-18, ITN-09)', () => {
   let service: BudgetSummaryService;
   let itinerary: ItineraryDocument;
@@ -74,6 +92,7 @@ describe('BudgetSummaryService (ITN-14, ITN-18, ITN-09)', () => {
     distinct: jest.fn(() => mockQuery(['EGP', 'EUR', 'JPY', 'USD'])),
   };
   const exchangeRates = { getRates: jest.fn() };
+  const itineraryBookings = { bookingsForBudget: jest.fn() };
   const itinerariesService = { getOwnedOrThrow: jest.fn() };
 
   beforeEach(async () => {
@@ -81,11 +100,16 @@ describe('BudgetSummaryService (ITN-14, ITN-18, ITN-09)', () => {
     const moduleRef = await Test.createTestingModule({
       providers: [
         BudgetSummaryService,
+        { provide: ItineraryBookingsService, useValue: itineraryBookings },
         ReferenceDataService,
         { provide: ItinerariesService, useValue: itinerariesService },
         { provide: ExchangeRatesService, useValue: exchangeRates },
         { provide: `${BudgetEntry.name}Model`, useValue: budgetModel },
         { provide: `${Activity.name}Model`, useValue: activityModel },
+        {
+          provide: `${ItineraryBooking.name}Model`,
+          useValue: bookingLinkModelMock,
+        },
         { provide: `${TransportCost.name}Model`, useValue: transportModel },
         { provide: `${User.name}Model`, useValue: userModel },
         { provide: `${ITINERARY_COUNTRY_MODEL}Model`, useValue: countryModel },
@@ -94,6 +118,7 @@ describe('BudgetSummaryService (ITN-14, ITN-18, ITN-09)', () => {
       ],
     }).compile();
     service = moduleRef.get(BudgetSummaryService);
+    itineraryBookings.bookingsForBudget.mockResolvedValue([]);
 
     days = [new Types.ObjectId(), new Types.ObjectId(), new Types.ObjectId()];
     itinerary = TestItinerary.hydrate({
@@ -274,5 +299,37 @@ describe('BudgetSummaryService (ITN-14, ITN-18, ITN-09)', () => {
       byCityGroup: [],
       exchangeRates: null,
     });
+  });
+
+  it('ITN-27: linked bookings are a separate, unconverted EGP total; only counted ones add up', async () => {
+    itineraryBookings.bookingsForBudget.mockResolvedValue([
+      {
+        label: 'Nile Hotel',
+        amount: 1500.5,
+        dayId: days[0].toString(),
+        counted: true,
+        status: 'Confirmed',
+      },
+      {
+        label: 'Old hotel',
+        amount: 800,
+        dayId: days[1].toString(),
+        counted: false,
+        status: 'Cancelled',
+      },
+    ]);
+
+    const summary = (await summarize('EUR')) as unknown as {
+      total: number;
+      bookings: {
+        currency: string;
+        total: number;
+        items: { dayNumber: number }[];
+      };
+    };
+
+    expect(summary.bookings.currency).toBe('EGP');
+    expect(summary.bookings.total).toBe(1500.5);
+    expect(summary.bookings.items.map((i) => i.dayNumber)).toEqual([1, 2]);
   });
 });
