@@ -10,6 +10,7 @@ import { HotelPhotosService } from './hotel-photos.service';
 import { HotelsController } from './hotels.controller';
 import { HotelPhotoStorageService } from './storage/hotel-photo-storage.service';
 import { HotelsService } from './hotels.service';
+import { RoomAvailabilityService } from './room-availability.service';
 import { Hotel, HotelSchema } from './schemas/hotel.schema';
 import { Room, RoomSchema } from './schemas/room.schema';
 import {
@@ -32,7 +33,14 @@ import {
     HotelPhotosController,
     HotelPhotoFilesController,
   ],
-  providers: [HotelsService, HotelPhotosService, HotelPhotoStorageService],
-  exports: [HotelsService, MongooseModule], // Exports service & schemas for Alaa, Yassin, and Fady!
+  providers: [
+    HotelsService,
+    HotelPhotosService,
+    HotelPhotoStorageService,
+    // HTL-11/15/18: the one "is this room free?" check and the per-room lock,
+    // shared with the hotel-bookings module's holds.
+    RoomAvailabilityService,
+  ],
+  exports: [HotelsService, RoomAvailabilityService, MongooseModule], // Exports service & schemas for Alaa, Yassin, and Fady!
 })
 export class HotelsModule {}

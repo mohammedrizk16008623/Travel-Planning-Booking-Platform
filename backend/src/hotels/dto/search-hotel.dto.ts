@@ -1,15 +1,17 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
-  IsDateString,
   IsInt,
   IsNumber,
   IsOptional,
   IsString,
   IsIn,
+  Matches,
   Max,
   Min,
 } from 'class-validator';
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 export class SearchHotelsQueryDto {
   @ApiPropertyOptional({
@@ -32,14 +34,14 @@ export class SearchHotelsQueryDto {
     example: '2026-12-01',
     description: 'Check-in date (YYYY-MM-DD, not in the past)',
   })
-  @IsDateString()
+  @Matches(DATE_ONLY, { message: 'must be a date (YYYY-MM-DD)' })
   checkIn: string;
 
   @ApiProperty({
     example: '2026-12-05',
     description: 'Check-out date (YYYY-MM-DD, must be after checkIn)',
   })
-  @IsDateString()
+  @Matches(DATE_ONLY, { message: 'must be a date (YYYY-MM-DD)' })
   checkOut: string;
 
   @ApiProperty({
