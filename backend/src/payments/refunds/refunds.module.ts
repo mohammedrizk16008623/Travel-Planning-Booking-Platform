@@ -33,6 +33,7 @@ import {
   StripeProvider,
 } from './booking-refunds.service';
 
+import { RefundAuthorizationService } from './refund-authorization.service';
 import { RefundDetailsService } from './refund-details.service';
 import { RefundsController } from './refunds.controller';
 import { RefundReconciliationService } from './refund-reconciliation.service';
@@ -55,6 +56,7 @@ import { RefundRecoveryService } from './refund-recovery.service';
 
   providers: [
     BookingRefundsService,
+    RefundAuthorizationService,
     RefundDetailsService,
     RefundReconciliationService,
     RefundRecoveryService,
