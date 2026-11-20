@@ -1,10 +1,7 @@
 // src/hotels/hotels.module.ts
 import { Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { JwtModule } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
-import { UsersModule } from '../users/users.module';
-import { HotelRolesGuard, HotelsAuthGuard } from './auth/hotels-auth.guard';
+import { AuthModule } from '../auth/auth.module';
 import {
   HotelPhotoFilesController,
   HotelPhotosController,
@@ -22,19 +19,8 @@ import {
 
 @Module({
   imports: [
-    // Read-only access to the User model (account status and role checks).
-    UsersModule,
-    // Same secret as the login endpoint, so its tokens can be verified here.
-    JwtModule.registerAsync({
-      inject: [ConfigService],
-      useFactory: (configService: ConfigService) => {
-        const secret = configService.get<string>('JWT_SECRET');
-        if (!secret) {
-          throw new Error('JWT_SECRET is not configured');
-        }
-        return { secret };
-      },
-    }),
+    // Shared JwtAuthGuard and RolesGuard (and the AuthService they use).
+    AuthModule,
     MongooseModule.forFeature([
       { name: Hotel.name, schema: HotelSchema },
       { name: Room.name, schema: RoomSchema },
@@ -46,13 +32,7 @@ import {
     HotelPhotosController,
     HotelPhotoFilesController,
   ],
-  providers: [
-    HotelsService,
-    HotelPhotosService,
-    HotelPhotoStorageService,
-    HotelsAuthGuard,
-    HotelRolesGuard,
-  ],
+  providers: [HotelsService, HotelPhotosService, HotelPhotoStorageService],
   exports: [HotelsService, MongooseModule], // Exports service & schemas for Alaa, Yassin, and Fady!
 })
 export class HotelsModule {}
