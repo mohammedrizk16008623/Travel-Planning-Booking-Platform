@@ -1,0 +1,23 @@
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { AuthModule } from '../auth/auth.module';
+import {
+  ITINERARY_AIRPORT_MODEL,
+  RefAirportSchema,
+} from '../itineraries/schemas/reference-data.schema';
+import { FlightsController } from './flights.controller';
+import { FlightsService } from './flights.service';
+import { Flight, FlightSchema } from './schemas/flight.schema';
+
+@Module({
+  imports: [
+    AuthModule,
+    MongooseModule.forFeature([
+      { name: Flight.name, schema: FlightSchema },
+      { name: ITINERARY_AIRPORT_MODEL, schema: RefAirportSchema },
+    ]),
+  ],
+  controllers: [FlightsController],
+  providers: [FlightsService],
+})
+export class FlightsModule {}
