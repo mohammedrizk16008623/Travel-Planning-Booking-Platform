@@ -26,15 +26,11 @@ import {
 } from './dto/room-availability.dto';
 import { UpdateHotelPolicyDto } from './dto/hotel-policy.dto';
 import { SearchHotelsQueryDto } from './dto/search-hotel.dto';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { CurrentUserId } from './current-user-id.decorator';
 import { UserRole } from '../users/schemas/user.schema';
-import {
-  ACCESS_TOKEN_COOKIE,
-  CurrentHotelUser,
-  HotelRoles,
-  HotelRolesGuard,
-  HotelsAuthGuard,
-} from './auth/hotels-auth.guard';
-import type { HotelUser } from './auth/hotels-auth.guard';
 
 @ApiTags('Hotels & Rooms')
 @Controller('api/hotels')
@@ -42,9 +38,9 @@ export class HotelsController {
   constructor(private readonly hotelsService: HotelsService) {}
 
   @Post()
-  @UseGuards(HotelsAuthGuard, HotelRolesGuard)
-  @HotelRoles(UserRole.ADMIN)
-  @ApiCookieAuth(ACCESS_TOKEN_COOKIE)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Create a hotel profile (Admin - HTL-01)' })
   createHotel(@Body() dto: CreateHotelDto) {
     return this.hotelsService.createHotel(dto);
@@ -74,39 +70,39 @@ export class HotelsController {
   }
 
   @Patch(':id')
-  @UseGuards(HotelsAuthGuard, HotelRolesGuard)
-  @HotelRoles(UserRole.HOTEL_MODERATOR)
-  @ApiCookieAuth(ACCESS_TOKEN_COOKIE)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOTEL_MODERATOR)
+  @ApiCookieAuth('access_token')
   @ApiOperation({
     summary: 'Update assigned hotel profile (Hotel Moderator - HTL-01)',
   })
   updateHotel(
     @Param('id') id: string,
     @Body() dto: UpdateHotelDto,
-    @CurrentHotelUser() user: HotelUser,
+    @CurrentUserId() userId: string,
   ) {
-    return this.hotelsService.updateHotel(id, dto, user.userId);
+    return this.hotelsService.updateHotel(id, dto, userId);
   }
 
   @Post(':id/rooms')
-  @UseGuards(HotelsAuthGuard, HotelRolesGuard)
-  @HotelRoles(UserRole.HOTEL_MODERATOR)
-  @ApiCookieAuth(ACCESS_TOKEN_COOKIE)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOTEL_MODERATOR)
+  @ApiCookieAuth('access_token')
   @ApiOperation({
     summary: 'Add an individually bookable room to a hotel (HTL-03)',
   })
   addRoom(
     @Param('id') id: string,
     @Body() dto: CreateRoomDto,
-    @CurrentHotelUser() user: HotelUser,
+    @CurrentUserId() userId: string,
   ) {
-    return this.hotelsService.addRoom(id, dto, user.userId);
+    return this.hotelsService.addRoom(id, dto, userId);
   }
 
   @Patch(':id/rooms/:roomId')
-  @UseGuards(HotelsAuthGuard, HotelRolesGuard)
-  @HotelRoles(UserRole.HOTEL_MODERATOR)
-  @ApiCookieAuth(ACCESS_TOKEN_COOKIE)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOTEL_MODERATOR)
+  @ApiCookieAuth('access_token')
   @ApiOperation({
     summary: 'Edit room details, price, or active status (HTL-05, HTL-06)',
   })
@@ -114,24 +110,24 @@ export class HotelsController {
     @Param('id') id: string,
     @Param('roomId') roomId: string,
     @Body() dto: UpdateRoomDto,
-    @CurrentHotelUser() user: HotelUser,
+    @CurrentUserId() userId: string,
   ) {
-    return this.hotelsService.updateRoom(id, roomId, dto, user.userId);
+    return this.hotelsService.updateRoom(id, roomId, dto, userId);
   }
 
   @Delete(':id/rooms/:roomId')
-  @UseGuards(HotelsAuthGuard, HotelRolesGuard)
-  @HotelRoles(UserRole.HOTEL_MODERATOR)
-  @ApiCookieAuth(ACCESS_TOKEN_COOKIE)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOTEL_MODERATOR)
+  @ApiCookieAuth('access_token')
   @ApiOperation({
     summary: 'Delete a room that has never been reserved (HTL-06)',
   })
   deleteRoom(
     @Param('id') id: string,
     @Param('roomId') roomId: string,
-    @CurrentHotelUser() user: HotelUser,
+    @CurrentUserId() userId: string,
   ) {
-    return this.hotelsService.deleteRoom(id, roomId, user.userId);
+    return this.hotelsService.deleteRoom(id, roomId, userId);
   }
 
   @Get(':id/rooms/available')
@@ -149,9 +145,9 @@ export class HotelsController {
   }
 
   @Post(':id/rooms/:roomId/availability')
-  @UseGuards(HotelsAuthGuard, HotelRolesGuard)
-  @HotelRoles(UserRole.HOTEL_MODERATOR)
-  @ApiCookieAuth(ACCESS_TOKEN_COOKIE)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOTEL_MODERATOR)
+  @ApiCookieAuth('access_token')
   @ApiOperation({
     summary: 'Define non-overlapping bookable date ranges for a room (HTL-04)',
   })
@@ -159,15 +155,15 @@ export class HotelsController {
     @Param('id') id: string,
     @Param('roomId') roomId: string,
     @Body() dto: CreateRoomAvailabilityDto,
-    @CurrentHotelUser() user: HotelUser,
+    @CurrentUserId() userId: string,
   ) {
-    return this.hotelsService.addRoomAvailability(id, roomId, dto, user.userId);
+    return this.hotelsService.addRoomAvailability(id, roomId, dto, userId);
   }
 
   @Patch(':id/rooms/:roomId/availability')
-  @UseGuards(HotelsAuthGuard, HotelRolesGuard)
-  @HotelRoles(UserRole.HOTEL_MODERATOR)
-  @ApiCookieAuth(ACCESS_TOKEN_COOKIE)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOTEL_MODERATOR)
+  @ApiCookieAuth('access_token')
   @ApiOperation({
     summary:
       'Update bookable dates or block date ranges for a room (HTL-05, HTL-06)',
@@ -176,20 +172,15 @@ export class HotelsController {
     @Param('id') id: string,
     @Param('roomId') roomId: string,
     @Body() dto: UpdateRoomAvailabilityDto,
-    @CurrentHotelUser() user: HotelUser,
+    @CurrentUserId() userId: string,
   ) {
-    return this.hotelsService.updateRoomAvailability(
-      id,
-      roomId,
-      dto,
-      user.userId,
-    );
+    return this.hotelsService.updateRoomAvailability(id, roomId, dto, userId);
   }
 
   @Get(':id/availability')
-  @UseGuards(HotelsAuthGuard, HotelRolesGuard)
-  @HotelRoles(UserRole.HOTEL_MODERATOR)
-  @ApiCookieAuth(ACCESS_TOKEN_COOKIE)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOTEL_MODERATOR)
+  @ApiCookieAuth('access_token')
   @ApiOperation({
     summary: 'View each room status as Available, Booked, or Blocked (HTL-08)',
   })
@@ -199,20 +190,20 @@ export class HotelsController {
     @Param('id') id: string,
     @Query('startDate') startDate: string,
     @Query('endDate') endDate: string,
-    @CurrentHotelUser() user: HotelUser,
+    @CurrentUserId() userId: string,
   ) {
     return this.hotelsService.getHotelAvailabilityCalendar(
       id,
       startDate,
       endDate,
-      user.userId,
+      userId,
     );
   }
 
   @Put(':id/policies')
-  @UseGuards(HotelsAuthGuard, HotelRolesGuard)
-  @HotelRoles(UserRole.HOTEL_MODERATOR)
-  @ApiCookieAuth(ACCESS_TOKEN_COOKIE)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOTEL_MODERATOR)
+  @ApiCookieAuth('access_token')
   @ApiOperation({
     summary:
       'Set hotel check-in/out times and cancellation tiers (HTL-09, HTL-10)',
@@ -220,8 +211,8 @@ export class HotelsController {
   updatePolicies(
     @Param('id') id: string,
     @Body() dto: UpdateHotelPolicyDto,
-    @CurrentHotelUser() user: HotelUser,
+    @CurrentUserId() userId: string,
   ) {
-    return this.hotelsService.updatePolicies(id, dto, user.userId);
+    return this.hotelsService.updatePolicies(id, dto, userId);
   }
 }
