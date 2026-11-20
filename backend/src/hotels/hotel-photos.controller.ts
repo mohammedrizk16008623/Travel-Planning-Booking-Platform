@@ -27,16 +27,12 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 
+import { Roles } from '../auth/decorators/roles.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { CurrentUserId } from './current-user-id.decorator';
 import { UserRole } from '../users/schemas/user.schema';
 import type { UploadedImageFile } from '../itineraries/storage/uploaded-image-file';
-import {
-  ACCESS_TOKEN_COOKIE,
-  CurrentHotelUser,
-  HotelRoles,
-  HotelRolesGuard,
-  HotelsAuthGuard,
-} from './auth/hotels-auth.guard';
-import type { HotelUser } from './auth/hotels-auth.guard';
 import { HotelPhotosService } from './hotel-photos.service';
 import { HotelPhotoStorageService } from './storage/hotel-photo-storage.service';
 
@@ -50,9 +46,9 @@ export class HotelPhotosController {
   constructor(private readonly photosService: HotelPhotosService) {}
 
   @Post()
-  @UseGuards(HotelsAuthGuard, HotelRolesGuard)
-  @HotelRoles(UserRole.ADMIN, UserRole.HOTEL_MODERATOR)
-  @ApiCookieAuth(ACCESS_TOKEN_COOKIE)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.HOTEL_MODERATOR)
+  @ApiCookieAuth('access_token')
   @UseInterceptors(
     FileInterceptor('image', {
       limits: { fileSize: MAX_HOTEL_PHOTO_BYTES, files: 1 },
@@ -81,16 +77,16 @@ export class HotelPhotosController {
   @ApiConflictResponse({ description: 'Hotel already has 5 photos' })
   addPhoto(
     @Param('id') id: string,
-    @CurrentHotelUser() user: HotelUser,
+    @CurrentUserId() userId: string,
     @UploadedFile() file: UploadedImageFile | undefined,
   ) {
-    return this.photosService.addPhoto(id, user, file);
+    return this.photosService.addPhoto(id, userId, file);
   }
 
   @Delete(':fileName')
-  @UseGuards(HotelsAuthGuard, HotelRolesGuard)
-  @HotelRoles(UserRole.ADMIN, UserRole.HOTEL_MODERATOR)
-  @ApiCookieAuth(ACCESS_TOKEN_COOKIE)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.HOTEL_MODERATOR)
+  @ApiCookieAuth('access_token')
   @ApiOperation({
     summary: 'Remove an uploaded hotel photo (HTL-01, GEN-08)',
   })
@@ -99,9 +95,9 @@ export class HotelPhotosController {
   removePhoto(
     @Param('id') id: string,
     @Param('fileName') fileName: string,
-    @CurrentHotelUser() user: HotelUser,
+    @CurrentUserId() userId: string,
   ) {
-    return this.photosService.removePhoto(id, user, fileName);
+    return this.photosService.removePhoto(id, userId, fileName);
   }
 }
 

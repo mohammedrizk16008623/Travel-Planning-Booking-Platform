@@ -1,13 +1,7 @@
 import { Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { JwtModule } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
-import {
-  HotelRolesGuard,
-  HotelsAuthGuard,
-} from '../hotels/auth/hotels-auth.guard';
 import { HotelsModule } from '../hotels/hotels.module';
-import { UsersModule } from '../users/users.module';
+import { AuthModule } from '../auth/auth.module';
 import { HotelBookingsController } from './hotel-bookings.controller';
 import { HotelBookingsService } from './hotel-bookings.service';
 import { HotelModeratorReservationsController } from './hotel-moderator-reservations.controller';
@@ -23,18 +17,8 @@ import { Review, ReviewSchema } from './schemas/review.schema';
 
 @Module({
   imports: [
-    // User model + JWT verification, needed by HotelsAuthGuard.
-    UsersModule,
-    JwtModule.registerAsync({
-      inject: [ConfigService],
-      useFactory: (configService: ConfigService) => {
-        const secret = configService.get<string>('JWT_SECRET');
-        if (!secret) {
-          throw new Error('JWT_SECRET is not configured');
-        }
-        return { secret };
-      },
-    }),
+    // Shared JwtAuthGuard and RolesGuard (and the AuthService they use).
+    AuthModule,
     // Hotel, Room and RoomAvailability models (exported by HotelsModule).
     HotelsModule,
     MongooseModule.forFeature([
@@ -52,8 +36,6 @@ import { Review, ReviewSchema } from './schemas/review.schema';
     HotelReservationsService,
     HotelModeratorReservationsService,
     ReviewsService,
-    HotelsAuthGuard,
-    HotelRolesGuard,
   ],
   // The payments module calls confirmPayment(); later controllers reuse these.
   exports: [

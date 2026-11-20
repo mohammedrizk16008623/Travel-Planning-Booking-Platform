@@ -11,7 +11,7 @@ import { Model, Types } from 'mongoose';
 import { UserRole } from '../users/schemas/user.schema';
 import { detectImageType } from '../itineraries/storage/image-signature';
 import type { UploadedImageFile } from '../itineraries/storage/uploaded-image-file';
-import type { HotelUser } from './auth/hotels-auth.guard';
+import { AuthService } from '../auth/auth.service';
 import { Hotel, HotelDocument } from './schemas/hotel.schema';
 import {
   HotelPhotoStorageService,
@@ -39,11 +39,12 @@ export class HotelPhotosService {
   constructor(
     @InjectModel(Hotel.name) private readonly hotelModel: Model<HotelDocument>,
     private readonly storage: HotelPhotoStorageService,
+    private readonly authService: AuthService,
   ) {}
 
   private async getManageableHotel(
     hotelId: string,
-    user: HotelUser,
+    userId: string,
   ): Promise<HotelDocument> {
     if (!Types.ObjectId.isValid(hotelId)) {
       throw new BadRequestException('Invalid hotel ID format.');
@@ -52,10 +53,13 @@ export class HotelPhotosService {
     if (!hotel) {
       throw new NotFoundException('Hotel not found.');
     }
-    if (user.role === UserRole.ADMIN) {
+    // The shared JwtAuthGuard only attaches the user id, so the role is read
+    // the same way the shared RolesGuard reads it.
+    const { role } = await this.authService.getAuthenticatedUser(userId);
+    if (role === UserRole.ADMIN) {
       return hotel;
     }
-    if (!hotel.moderatorId || hotel.moderatorId.toString() !== user.userId) {
+    if (!hotel.moderatorId || hotel.moderatorId.toString() !== userId) {
       throw new ForbiddenException(
         'You are only allowed to manage your assigned hotel.',
       );
@@ -71,7 +75,7 @@ export class HotelPhotosService {
 
   async addPhoto(
     hotelId: string,
-    user: HotelUser,
+    userId: string,
     file: UploadedImageFile | undefined,
   ) {
     if (!file) {
@@ -89,7 +93,7 @@ export class HotelPhotosService {
     }
 
     // Cheap early check so a full hotel does not cost a disk write.
-    const hotel = await this.getManageableHotel(hotelId, user);
+    const hotel = await this.getManageableHotel(hotelId, userId);
     if (hotel.photos.length >= MAX_HOTEL_PHOTOS) {
       throw this.tooManyPhotos();
     }
@@ -115,8 +119,8 @@ export class HotelPhotosService {
     return updated;
   }
 
-  async removePhoto(hotelId: string, user: HotelUser, fileName: string) {
-    const hotel = await this.getManageableHotel(hotelId, user);
+  async removePhoto(hotelId: string, userId: string, fileName: string) {
+    const hotel = await this.getManageableHotel(hotelId, userId);
     const url = hotelPhotoUrl(fileName);
     if (!isStoredHotelPhotoName(fileName) || !hotel.photos.includes(url)) {
       throw new NotFoundException('Photo not found on this hotel.');
