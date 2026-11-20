@@ -85,15 +85,18 @@ export class HotelBooking {
   stripePaymentIntentId?: string;
 
 
+
   @Prop({
-    // Explicit, so the schema also loads where TypeScript type metadata is
-    // not emitted (Jest), e.g. in tests that import this module.
+    // Explicit type required for Mongoose schema initialization in Jest.
     type: String,
     required: true,
     enum: HotelBookingStatus,
     default: HotelBookingStatus.PENDING_PAYMENT,
   })
   status!: HotelBookingStatus;
+
+
+
 
   // HTL-18: 10-minute hold while Pending Payment
   @Prop({ type: Date, default: null })
