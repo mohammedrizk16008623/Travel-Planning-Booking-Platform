@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { HotelsModule } from '../hotels/hotels.module';
 import { AuthModule } from '../auth/auth.module';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { NotificationsService } from '../notifications/notifications.service';
+import { HOTEL_NOTIFICATIONS_PORT } from './hotel-bookings.constants';
 import { HotelBookingsController } from './hotel-bookings.controller';
 import { HotelBookingsService } from './hotel-bookings.service';
 import { HotelModeratorReservationsController } from './hotel-moderator-reservations.controller';
@@ -21,6 +24,8 @@ import { Review, ReviewSchema } from './schemas/review.schema';
     AuthModule,
     // Hotel, Room and RoomAvailability models (exported by HotelsModule).
     HotelsModule,
+    // GEN-01: confirmation and cancellation notifications.
+    NotificationsModule,
     MongooseModule.forFeature([
       { name: HotelBooking.name, schema: HotelBookingSchema },
       { name: Review.name, schema: ReviewSchema },
@@ -36,6 +41,9 @@ import { Review, ReviewSchema } from './schemas/review.schema';
     HotelReservationsService,
     HotelModeratorReservationsService,
     ReviewsService,
+    // GEN-01: the shared in-app notifications service fills the
+    // NotificationsPort that the booking services already call.
+    { provide: HOTEL_NOTIFICATIONS_PORT, useExisting: NotificationsService },
   ],
   // The payments module calls confirmPayment(); later controllers reuse these.
   exports: [

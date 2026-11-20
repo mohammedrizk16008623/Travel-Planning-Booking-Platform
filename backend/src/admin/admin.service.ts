@@ -3,6 +3,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   UnauthorizedException,
   Optional,
@@ -11,17 +12,46 @@ import { InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
 import { isValidObjectId, Model, QueryFilter } from 'mongoose';
 import { AuthService } from '../auth/auth.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
 import { AuditLogsService } from './audit-logs.service';
 
 @Injectable()
 export class AdminService {
+  private readonly logger = new Logger(AdminService.name);
+
   constructor(
     @InjectModel(User.name) private readonly userModel: Model<User>,
     private readonly authService: AuthService,
     @Optional()
     private readonly auditLogsService?: AuditLogsService,
+    // GEN-01: tells users that their account was suspended or reactivated.
+    @Optional()
+    private readonly notificationsService?: NotificationsService,
   ) {}
+
+  /**
+   * GEN-01: in-app notification for an account status change. A failure is
+   * logged and never undoes the suspension or reactivation.
+   */
+  private async notifyAccountStatus(
+    userId: string,
+    suspended: boolean,
+  ): Promise<void> {
+    try {
+      await this.notificationsService?.notify(userId, {
+        type: suspended ? 'account_suspended' : 'account_reactivated',
+        title: suspended
+          ? 'Your account was suspended'
+          : 'Your account was reactivated',
+        message: suspended
+          ? 'An administrator suspended your account. Contact support if you think this is a mistake.'
+          : 'An administrator reactivated your account. You can use the platform again.',
+      });
+    } catch (error) {
+      this.logger.warn(`Account status notification failed: ${String(error)}`);
+    }
+  }
 
   private generateTemporaryPassword(): string {
     let password: string;
@@ -100,6 +130,7 @@ export class AdminService {
       target._id.toString(),
       { previousStatus: UserStatus.ACTIVE, newStatus: UserStatus.SUSPENDED },
     );
+    await this.notifyAccountStatus(target._id.toString(), true);
 
     return {
       message: 'Account suspended successfully',
@@ -183,6 +214,7 @@ export class AdminService {
       target._id.toString(),
       { previousStatus: UserStatus.SUSPENDED, newStatus: UserStatus.ACTIVE },
     );
+    await this.notifyAccountStatus(target._id.toString(), false);
 
     return {
       message: 'Account reactivated successfully',
