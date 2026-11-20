@@ -1,8 +1,12 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
+import { AccountActivityController } from '../account-activity/account-activity.controller';
+import { AccountActivityModule } from '../account-activity/account-activity.module';
 import { UsersModule } from '../users/users.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { EmailVerificationController } from './email-verification.controller';
+import { EmailVerificationService } from './email-verification.service';
 import { ConfigService } from '@nestjs/config';
 import { UsersController } from '../users/users.controller';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
@@ -11,6 +15,7 @@ import { RolesGuard } from './guards/roles.guard';
 @Module({
   imports: [
     UsersModule,
+    AccountActivityModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => {
@@ -29,8 +34,13 @@ import { RolesGuard } from './guards/roles.guard';
       },
     }),
   ],
-  controllers: [AuthController, UsersController],
-  providers: [AuthService, JwtAuthGuard, RolesGuard],
+  controllers: [
+    AuthController,
+    EmailVerificationController,
+    UsersController,
+    AccountActivityController,
+  ],
+  providers: [AuthService, EmailVerificationService, JwtAuthGuard, RolesGuard],
   exports: [AuthService, JwtAuthGuard, RolesGuard],
 })
 export class AuthModule {}

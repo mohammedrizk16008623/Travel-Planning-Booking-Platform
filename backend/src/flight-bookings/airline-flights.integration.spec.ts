@@ -14,6 +14,8 @@ import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
 import { AirlineFlightBookingsService } from './airline-flight-bookings.service';
 import { AirlineFlightsController } from './airline-flights.controller';
 import { csvCell } from './csv';
+import { AccountActivityService } from '../account-activity/account-activity.service';
+import { EmailVerificationService } from '../auth/email-verification.service';
 import { AuthService } from '../auth/auth.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -127,6 +129,11 @@ describe('Airline flight routes over HTTP', () => {
         MyFlightBookingsService,
         AirlineFlightBookingsService,
         AuthService,
+        { provide: AccountActivityService, useValue: { record: jest.fn() } },
+        {
+          provide: EmailVerificationService,
+          useValue: { createChallenge: () => undefined },
+        },
         JwtAuthGuard,
         RolesGuard,
         { provide: FLIGHT_CATALOG_PORT, useValue: catalog.port },

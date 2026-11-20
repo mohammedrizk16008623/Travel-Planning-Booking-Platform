@@ -2,6 +2,8 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 
+import { AccountActivityService } from '../account-activity/account-activity.service';
+import { AccountActivityAction } from '../account-activity/schemas/account-activity.schema';
 import { User, UserStatus } from './schemas/user.schema';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 
@@ -10,6 +12,7 @@ export class UsersService {
   constructor(
     @InjectModel(User.name)
     private readonly userModel: Model<User>,
+    private readonly activity: AccountActivityService,
   ) {}
 
   // ACC-11: Retrieve the authenticated user's profile
@@ -67,6 +70,12 @@ export class UsersService {
 
     if (!user) {
       throw new UnauthorizedException('User not found or account is inactive');
+    }
+    if (Object.keys(updates).length > 0) {
+      await this.activity.record(
+        user._id,
+        AccountActivityAction.PROFILE_UPDATED,
+      );
     }
 
     return {

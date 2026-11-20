@@ -3,6 +3,8 @@ import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import * as bcrypt from 'bcrypt';
 
+import { AccountActivityService } from '../account-activity/account-activity.service';
+import { EmailVerificationService } from './email-verification.service';
 import { User } from '../users/schemas/user.schema';
 import {
   AuthService,
@@ -38,6 +40,11 @@ describe('AuthService sessions and temporary passwords', () => {
       imports: [JwtModule.register({ secret: 'test-secret' })],
       providers: [
         AuthService,
+        { provide: AccountActivityService, useValue: { record: jest.fn() } },
+        {
+          provide: EmailVerificationService,
+          useValue: { createChallenge: () => undefined },
+        },
         { provide: `${User.name}Model`, useValue: userModel },
       ],
     }).compile();

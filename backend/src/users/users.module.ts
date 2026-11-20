@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
+import { AccountActivityModule } from '../account-activity/account-activity.module';
 import {
   FlightBooking,
   FlightBookingSchema,
@@ -15,6 +16,7 @@ import { UsersService } from './users.service';
 
 @Module({
   imports: [
+    AccountActivityModule,
     MongooseModule.forFeature([
       { name: User.name, schema: UserSchema },
       // ACC-12: read-only, to block deactivation while bookings are upcoming.

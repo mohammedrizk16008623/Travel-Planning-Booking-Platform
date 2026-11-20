@@ -30,11 +30,21 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('register')
+  @ApiOperation({
+    summary: 'Register an account (ACC-01, ACC-02)',
+    description:
+      'When email verification is enabled, returns emailVerificationRequired and verificationEmailSent.',
+  })
   async register(@Body() registerDto: RegisterDto) {
     return this.authService.register(registerDto);
   }
 
   @Post('login')
+  @ApiOperation({
+    summary: 'Sign in to an account (ACC-04)',
+    description:
+      'Unverified registrations receive EMAIL_VERIFICATION_REQUIRED.',
+  })
   async login(
     @Body() loginDto: LoginDto,
     @Res({ passthrough: true }) response: Response,

@@ -11,6 +11,8 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { FlightNotifier } from './flight-notifier';
 import { sessionUsers } from './testing/session-users';
 import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
+import { AccountActivityService } from '../account-activity/account-activity.service';
+import { EmailVerificationService } from '../auth/email-verification.service';
 import { AuthService } from '../auth/auth.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -143,6 +145,11 @@ describe('Flight bookings over HTTP', () => {
         MyFlightBookingsService,
         FlightChangeService,
         AuthService,
+        { provide: AccountActivityService, useValue: { record: jest.fn() } },
+        {
+          provide: EmailVerificationService,
+          useValue: { createChallenge: () => undefined },
+        },
         JwtAuthGuard,
         RolesGuard,
         { provide: FLIGHT_CATALOG_PORT, useValue: catalog.port },

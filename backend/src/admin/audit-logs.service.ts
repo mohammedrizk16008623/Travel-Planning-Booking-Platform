@@ -1,13 +1,25 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
+import { AccountActivityService } from '../account-activity/account-activity.service';
+import { AccountActivityAction } from '../account-activity/schemas/account-activity.schema';
 import { AuditLog } from './schemas/audit-log.schema';
+
+const ACCOUNT_ACTIONS = new Map<string, AccountActivityAction>(
+  [
+    AccountActivityAction.ACCOUNT_SUSPENDED,
+    AccountActivityAction.ACCOUNT_REACTIVATED,
+    AccountActivityAction.PASSWORD_RESET,
+    AccountActivityAction.MODERATOR_CREATED,
+  ].map((action) => [action, action] as const),
+);
 
 @Injectable()
 export class AuditLogsService {
   constructor(
     @InjectModel(AuditLog.name)
     private readonly auditLogModel: Model<AuditLog>,
+    private readonly activity: AccountActivityService,
   ) {}
 
   // GEN-07: Record an administrative action.
@@ -25,6 +37,11 @@ export class AuditLogsService {
       targetId,
       details,
     });
+
+    const accountAction = ACCOUNT_ACTIONS.get(action);
+    if (targetType === 'User' && targetId && accountAction) {
+      await this.activity.record(targetId, accountAction, adminId);
+    }
   }
 
   async listAuditLogs(query: {
