@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Types } from 'mongoose';
+import { SchemaTypes, Types } from 'mongoose';
 import type { HydratedDocument } from 'mongoose';
 import { BaggagePolicy, BaggagePolicySchema } from './baggage-policy.schema';
 
@@ -16,7 +16,7 @@ export class Airline {
   @Prop({ type: String, default: null })
   logoUrl!: string | null;
 
-  @Prop({ type: Types.ObjectId, ref: 'User', default: null, index: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null, index: true })
   moderatorId!: Types.ObjectId | null;
 
   @Prop({ type: Boolean, default: true })

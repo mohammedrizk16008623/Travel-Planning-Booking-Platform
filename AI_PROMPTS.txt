@@ -1385,6 +1385,10 @@ own validation first, so every FLT-11/FLT-12 rule applies unchanged and its
 errors pass through. Found that FlightsModule does not export FlightsService, so
 the adapter is not registered yet; it needs a one-line export in the flights
 module by its owner.
+
+================================================
+
+================================================
 Student: Sam
 Tool: ChatGPT
 Related Requirement: ACC-17 - Admin View Bookings
@@ -1444,6 +1448,67 @@ Reviewed the suggested changes, addressed build and integration
 issues, and used automated testing to verify payment functionality.
 Followed Git guidance to synchronize with develop and manage
 feature/PAY-01-payment-processing separately from other requirements.
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ACC-12
+
+Prompt:
+(Same request as above: start with Sam's work and make the backend pristine.)
+Implement the missing ACC-12 account deactivation.
+
+How the output was used:
+Claude added POST /api/users/me/deactivate. The current password confirms it.
+It is blocked (409) while the user has an upcoming Confirmed flight or hotel
+booking, or a booking still awaiting payment (paying it later would confirm a
+booking for a gone account). The account is kept with status "deactivated"
+and its session ends. In my itineraries module, a deactivated user's public
+itineraries and their activity images are now hidden from search, the public
+view and cloning. Tests run against a real in-memory MongoDB, including a
+booking that appears in the middle of the deactivation.
+Related Requirement: ACC-13, ACC-15, GEN-07
+
+Prompt:
+(Same request: start with Sam's work and make the backend pristine.)
+Finish ACC-13 for airline moderators and add the missing ACC-15 provider
+deactivation.
+
+How the output was used:
+- ACC-13: POST /api/admin/moderators now creates hotel AND airline moderators
+  (airline was 501). The admin sets the temporary password, as the story says.
+  The account and the provider link are written in one transaction, so two
+  admins assigning the same provider at once give exactly one moderator.
+- ACC-15: PATCH /api/admin/{hotels|airlines}/:id/{deactivate|reactivate}. The
+  other modules already hide inactive providers from search and booking;
+  confirmed bookings stay valid; the moderator and travellers with upcoming
+  bookings get a notification.
+- GEN-07: moderator creation and provider changes are audit-logged.
+- Found that @nestjs/mongoose 12 turns `type: Types.ObjectId` into an untyped
+  field, so the audit log stored admin ids as strings that a lookup by id
+  never matched. Fixed in the audit log schema; every schema in the project
+  has the same pattern, reported to the team.
+Tests run over HTTP with the real guards and an in-memory MongoDB replica set.
+Related Requirement: ACC-04, ACC-05, ACC-06, ACC-07a, ACC-13, ACC-18, ACC-19
+
+Prompt:
+Let's start with Sam's work. I have access, I asked the TA. We must make sure
+the backend is pristine.
+
+How the output was used:
+Claude checked the authentication code against the stories and fixed what was
+missing:
+- ACC-06: every authenticated request now counts as activity, so a session
+  ends after 30 minutes without requests instead of 30 minutes after login;
+  added POST /api/auth/refresh, which rotates the refresh token.
+- Refresh tokens are now stored as a SHA-256 hash: bcrypt only reads the first
+  72 bytes, so it could not tell an old refresh token from the current one.
+- ACC-07a / ACC-13: an account with an admin-set temporary password gets
+  403 PASSWORD_CHANGE_REQUIRED at login and no session; it sets its own
+  password through POST /api/auth/change-temporary-password.
+- ACC-04 / ACC-05: "Account suspended" is shown only after the right password,
+  and the attempt that locks the account shows the lockout message.
+- ACC-18: added the admin seed script (npm run seed:admin).
+I reviewed the changes and ran the tests (including tests that break each
+protection on purpose), lint and the type check before committing.
 
 ================================================
 
@@ -1484,4 +1549,44 @@ develop. Created the dedicated branch
 feature/HTL-26-hotel-moderator-review-replies and kept unrelated
 flight module changes out of the feature.
 
-================================================
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: Cross-cutting (all modules), GEN-13
+
+Prompt:
+(Same message: yes, fix the id bug in all the schemas.)
+
+How the output was used:
+Claude found that with @nestjs/mongoose 12, `@Prop({ type: Types.ObjectId })`
+creates an untyped (Mixed) field instead of an ObjectId field, so an id
+passed as a string was saved as a string and later lookups by ObjectId
+missed it. Every schema used that pattern. It changed all 18 remaining
+schema files to `type: SchemaTypes.ObjectId` (one word per field), added a
+test that fails if any field with a `ref` is not a real ObjectId field, and
+added scripts/fix-string-object-ids.cjs (npm run fix:object-ids), which
+reports, and with --apply repairs, ids already saved as strings. All tests,
+the type check and the formatting of the changed lines pass.
+Related Requirement: GEN-07, GEN-09, GEN-10, ACC-12
+
+Prompt:
+Yes, you can edit the blog and Alaa's reviews files for the moderation work and
+"Deleted user". Yes, fix the id bug in all the schemas. Open the PRs anyway.
+
+How the output was used:
+- GEN-09: added POST /api/reports. A registered user reports a post, comment,
+  review or itinerary they can see, with a reason, at most once per item.
+- GEN-10: admins resolve reports (dismiss, hide, delete) and can hide or delete
+  any content directly (PATCH /api/admin/content/:type/:id/hide, DELETE
+  /api/admin/content/:type/:id). Posts, comments and reviews answered 501
+  before. Each module now has small moderation hooks that do their own
+  clean-up: comments and likes and image files for posts, comment counts for
+  comments, the hotel rating for reviews, and days, activities and image
+  files for itineraries (before, deleting an itinerary left all of that
+  behind). A report is claimed atomically, so two admins cannot resolve it in
+  two ways, and hiding or deleting content closes its other open reports.
+- GEN-07: every moderation action is audit-logged.
+- ACC-12: reviews by a deactivated account show "Deleted user".
+Tests run end to end over HTTP against an in-memory MongoDB with the real hooks
+of every module; each protection was also broken on purpose to check a test
+fails. The whole app was started once to check the module wiring.
+

@@ -25,6 +25,7 @@ import { ExchangeRatesService } from './exchange-rates/exchange-rates.service';
 import { FETCH_FN, FxRatesClient } from './exchange-rates/fxrates-client';
 import { ItinerariesController } from './itineraries.controller';
 import { ItinerariesService } from './itineraries.service';
+import { ItineraryModerationService } from './itinerary-moderation.service';
 import { ItineraryCascadeService } from './itinerary-cascade.service';
 import { ItineraryDaysController } from './itinerary-days.controller';
 import { ItineraryBookingsController } from './itinerary-bookings.controller';
@@ -162,6 +163,10 @@ import { TransportCostsService } from './transport-costs.service';
     ImageStorageService,
     ItineraryJwtAuthGuard,
     TravelerOnlyGuard,
+
+    // GEN-10: used by the admin moderation flow.
+    ItineraryModerationService,
   ],
+  exports: [ItineraryModerationService],
 })
 export class ItinerariesModule {}

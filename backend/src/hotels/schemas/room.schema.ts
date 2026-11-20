@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, SchemaTypes, Types } from 'mongoose';
 
 export type RoomDocument = Room & Document;
 
@@ -14,7 +14,12 @@ export enum RoomType {
 
 @Schema({ timestamps: true })
 export class Room {
-  @Prop({ type: Types.ObjectId, ref: 'Hotel', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Hotel',
+    required: true,
+    index: true,
+  })
   hotelId: Types.ObjectId;
 
   // HTL-03: Unique room number/name within the hotel (enforced via compound index below)

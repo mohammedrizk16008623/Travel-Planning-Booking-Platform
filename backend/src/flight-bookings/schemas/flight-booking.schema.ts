@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 import {
   CabinClass,
@@ -39,10 +39,10 @@ const AirportSnapshotSchema = SchemaFactory.createForClass(AirportSnapshot);
  */
 @Schema({ _id: false })
 export class BookedSegment {
-  @Prop({ type: Types.ObjectId, required: true })
+  @Prop({ type: SchemaTypes.ObjectId, required: true })
   flightId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, required: true })
+  @Prop({ type: SchemaTypes.ObjectId, required: true })
   airlineId!: Types.ObjectId;
 
   @Prop({ required: true })
@@ -208,14 +208,14 @@ const FlightChangeRecordSchema =
 
 @Schema({ timestamps: true, collection: 'flightbookings' })
 export class FlightBooking {
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
   userId!: Types.ObjectId;
 
   @Prop({ type: [BookedSegmentSchema], required: true })
   segments!: BookedSegment[];
 
   /** Ids of every flight in `segments`, for seat counting and FLT-29. */
-  @Prop({ type: [Types.ObjectId], required: true })
+  @Prop({ type: [SchemaTypes.ObjectId], required: true })
   flightIds!: Types.ObjectId[];
 
   @Prop({ type: Object, required: true })

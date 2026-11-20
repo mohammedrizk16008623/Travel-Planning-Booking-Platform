@@ -2,13 +2,20 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Patch,
+  Post,
   Req,
+  Res,
   UnauthorizedException,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import { ApiCookieAuth, ApiOperation } from '@nestjs/swagger';
+import type { Request, Response } from 'express';
 
 import { AuthService } from '../auth/auth.service';
+import { AccountDeactivationService } from './account-deactivation.service';
+import { DeactivateAccountDto } from './dto/deactivate-account.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UsersService } from './users.service';
 
@@ -17,6 +24,7 @@ export class UsersController {
   constructor(
     private readonly authService: AuthService,
     private readonly usersService: UsersService,
+    private readonly accountDeactivation: AccountDeactivationService,
   ) {}
 
   @Get('me')
@@ -50,5 +58,44 @@ export class UsersController {
     const session = await this.authService.verifyAccessToken(accessToken);
 
     return this.usersService.updateMyProfile(session.userId, updateProfileDto);
+  }
+
+  /**
+   * ACC-12: deactivate my own account. The current password confirms it.
+   * The session ends and the cookies are cleared.
+   */
+  @Post('me/deactivate')
+  @HttpCode(HttpStatus.OK)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({ summary: 'Deactivate my account (ACC-12)' })
+  async deactivateMe(
+    @Req() request: Request,
+    @Body() dto: DeactivateAccountDto,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const cookies = request.cookies as Record<string, string> | undefined;
+
+    const accessToken = cookies?.access_token;
+
+    if (!accessToken) {
+      throw new UnauthorizedException('Authentication required');
+    }
+
+    const session = await this.authService.verifyAccessToken(accessToken);
+
+    const result = await this.accountDeactivation.deactivate(
+      session.userId,
+      dto.password,
+    );
+
+    const options = {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax' as const,
+    };
+    response.clearCookie('access_token', { ...options, path: '/' });
+    response.clearCookie('refresh_token', { ...options, path: '/api/auth' });
+
+    return result;
   }
 }

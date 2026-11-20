@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 import { HotelBookingStatus } from '../hotel-bookings.constants';
 
 export type HotelBookingDocument = HydratedDocument<HotelBooking>;
@@ -8,7 +8,7 @@ export type HotelBookingDocument = HydratedDocument<HotelBooking>;
 @Schema({ _id: false })
 export class BookedRoom {
   // Field name `roomId` is read by HotelsService (rooms.roomId).
-  @Prop({ type: Types.ObjectId, ref: 'Room', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Room', required: true })
   roomId!: Types.ObjectId;
 
   // Snapshots so the booking stays readable even if the room changes later.
@@ -39,10 +39,20 @@ export const BookedRoomSchema = SchemaFactory.createForClass(BookedRoom);
 // Collection name is fixed: HotelsService reads 'hotelbookings' directly.
 @Schema({ timestamps: true, collection: 'hotelbookings' })
 export class HotelBooking {
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'User',
+    required: true,
+    index: true,
+  })
   userId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Hotel', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Hotel',
+    required: true,
+    index: true,
+  })
   hotelId!: Types.ObjectId;
 
   @Prop({ type: [BookedRoomSchema], required: true })

@@ -93,7 +93,7 @@ describe('Activities (HTTP, real uploads)', () => {
   };
   const otherUserId = new Types.ObjectId().toString();
   const adminId = new Types.ObjectId().toString();
-  const accounts: Record<string, { role: UserRole }> = {
+  const accounts: Record<string, { role: UserRole; status?: UserStatus }> = {
     [userId]: { role: UserRole.USER },
     [otherUserId]: { role: UserRole.USER },
     [adminId]: { role: UserRole.ADMIN },
@@ -106,7 +106,7 @@ describe('Activities (HTTP, real uploads)', () => {
               _id: new Types.ObjectId(id),
               name: 'Y',
               role: accounts[id].role,
-              status: UserStatus.ACTIVE,
+              status: accounts[id].status ?? UserStatus.ACTIVE,
               activeSessionId: 'test-session-id',
             }
           : null,
@@ -448,6 +448,18 @@ describe('Activities (HTTP, real uploads)', () => {
       setItinerary('public', true);
       await getImage().expect(404);
       await getImage().set('Cookie', cookie()).expect(200);
+    });
+
+    it("ACC-12: a deactivated owner's public images are no longer served", async () => {
+      setItinerary('public');
+      accounts[userId].status = UserStatus.DEACTIVATED;
+      try {
+        await getImage().expect(404);
+        await getImage().set('Cookie', cookieFor(otherUserId)).expect(404);
+      } finally {
+        delete accounts[userId].status;
+      }
+      await getImage().expect(200);
     });
 
     it('a tampered login cookie counts as a guest', async () => {

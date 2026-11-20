@@ -5,11 +5,11 @@ import { AuthModule } from '../auth/auth.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { UsersModule } from '../users/users.module';
 
+import { Airline, AirlineSchema } from '../airlines/schemas/airline.schema';
 import { Hotel, HotelSchema } from '../hotels/schemas/hotel.schema';
-import {
-  Itinerary,
-  ItinerarySchema,
-} from '../itineraries/schemas/itinerary.schema';
+import { BlogModule } from '../blog/blog.module';
+import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
+import { ItinerariesModule } from '../itineraries/itineraries.module';
 
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
@@ -23,6 +23,7 @@ import { ModeratorsService } from './moderators.service';
 
 import { ModerationController } from './moderation.controller';
 import { ModerationService } from './moderation.service';
+import { ReportsController } from './reports.controller';
 
 import {
   ContentReport,
@@ -39,6 +40,8 @@ import {
 } from '../hotel-bookings/schemas/hotel-booking.schema';
 import { AdminBookingsController } from './admin-bookings.controller';
 import { AdminBookingsService } from './admin-bookings.service';
+import { ProvidersController } from './providers.controller';
+import { ProvidersService } from './providers.service';
 
 @Module({
   imports: [
@@ -46,11 +49,15 @@ import { AdminBookingsService } from './admin-bookings.service';
     AuthModule,
     // GEN-01: account suspension / reactivation notifications.
     NotificationsModule,
+    // GEN-09 / GEN-10: each content module's moderation hooks.
+    BlogModule,
+    HotelBookingsModule,
+    ItinerariesModule,
     MongooseModule.forFeature([
       { name: AuditLog.name, schema: AuditLogSchema },
       { name: Hotel.name, schema: HotelSchema },
+      { name: Airline.name, schema: AirlineSchema },
       { name: ContentReport.name, schema: ContentReportSchema },
-      { name: Itinerary.name, schema: ItinerarySchema },
       { name: FlightBooking.name, schema: FlightBookingSchema },
       { name: HotelBooking.name, schema: HotelBookingSchema },
     ]),
@@ -60,7 +67,9 @@ import { AdminBookingsService } from './admin-bookings.service';
     AuditLogsController,
     ModeratorsController,
     ModerationController,
+    ReportsController,
     AdminBookingsController,
+    ProvidersController,
   ],
   providers: [
     AdminService,
@@ -68,6 +77,7 @@ import { AdminBookingsService } from './admin-bookings.service';
     ModeratorsService,
     ModerationService,
     AdminBookingsService,
+    ProvidersService,
   ],
 })
 export class AdminModule {}

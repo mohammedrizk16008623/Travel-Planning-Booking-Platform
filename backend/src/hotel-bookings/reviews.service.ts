@@ -19,11 +19,15 @@ import {
 } from './schemas/hotel-booking.schema';
 import { Review, ReviewDocument } from './schemas/review.schema';
 import { ReplyToReviewDto } from './dto/reply-to-review.dto';
+import { UserStatus } from '../users/schemas/user.schema';
 
 type ReviewWithAuthor = Omit<Review, 'userId'> & {
   _id: Types.ObjectId;
-  userId: { _id: Types.ObjectId; name: string } | null;
+  userId: { _id: Types.ObjectId; name: string; status: UserStatus } | null;
 };
+
+/** ACC-12: what a deactivated (or missing) reviewer is shown as. */
+export const DELETED_USER = 'Deleted user';
 
 /** HTL-23 (submit / edit / delete a review) and HTL-24 (public review list). */
 @Injectable()
@@ -90,6 +94,55 @@ export class ReviewsService {
     return { message: 'Review deleted.' };
   }
 
+
+  // ==========================================================================
+  // GEN-09 / GEN-10: hooks for the admin moderation flow (admin module)
+  // ==========================================================================
+
+  /** GEN-09: true if the review exists and is shown publicly. */
+  async isPubliclyVisible(reviewId: Types.ObjectId): Promise<boolean> {
+    return (
+      (await this.reviewModel
+        .exists({ _id: reviewId, isHidden: false })
+        .exec()) !== null
+    );
+  }
+
+  /**
+   * GEN-10: hide (or show again) any review. Hidden reviews are left out of
+   * the public list and of the hotel's average rating, so the rating is
+   * recalculated when the flag actually changes.
+   */
+  async setHidden(reviewId: Types.ObjectId, isHidden: boolean): Promise<void> {
+    const changed = await this.reviewModel
+      .findOneAndUpdate(
+        { _id: reviewId, isHidden: !isHidden },
+        { $set: { isHidden } },
+      )
+      .select('hotelId')
+      .lean()
+      .exec();
+    if (changed) {
+      await this.recalculateHotelRating(changed.hotelId);
+      return;
+    }
+    if (!(await this.reviewModel.exists({ _id: reviewId }).exec())) {
+      throw new NotFoundException('Review not found.');
+    }
+  }
+
+  /** GEN-10: delete any review and recalculate the hotel's rating. */
+  async adminRemove(reviewId: Types.ObjectId): Promise<void> {
+    const deleted = await this.reviewModel
+      .findOneAndDelete({ _id: reviewId })
+      .select('hotelId')
+      .lean()
+      .exec();
+    if (!deleted) {
+      throw new NotFoundException('Review not found.');
+    }
+    await this.recalculateHotelRating(deleted.hotelId);
+  }
 
   // ==========================================================================
   // HTL-26: Hotel moderator replies
@@ -227,7 +280,7 @@ export class ReviewsService {
         .sort({ createdAt: -1, _id: -1 })
         .skip((page - 1) * PAGE_SIZE)
         .limit(PAGE_SIZE)
-        .populate('userId', 'name')
+        .populate('userId', 'name status')
         .lean(),
     ]);
 
@@ -241,7 +294,10 @@ export class ReviewsService {
         id: r._id.toString(),
         rating: r.rating,
         comment: r.comment ?? null,
-        reviewerName: r.userId?.name ?? 'Former user',
+        reviewerName:
+          !r.userId || r.userId.status === UserStatus.DEACTIVATED
+            ? DELETED_USER
+            : r.userId.name,
 
         // HTL-26: Public moderator reply.
         moderatorReply: r.moderatorReply ?? null,

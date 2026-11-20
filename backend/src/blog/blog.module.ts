@@ -33,7 +33,8 @@ import { PostImageStorageService } from './storage/post-image-storage.service';
  * Blog and community (BLG-01..BLG-13, GEN-08 for post images).
  *
  * Reporting (GEN-09) and admin hiding/deleting (GEN-10) are handled by the
- * admin module; posts and comments carry an `isHidden` flag for it.
+ * admin module, through the hooks PostsService and CommentsService export
+ * (setHidden, adminRemove, isPubliclyVisible).
  */
 @Module({
   imports: [
@@ -81,8 +82,9 @@ import { PostImageStorageService } from './storage/post-image-storage.service';
     BlogAuthGuard,
     RegisteredUserGuard,
   ],
-  // GEN-10: the admin module hides comments through CommentsService.setHidden
-  // so the posts' comment counts stay correct.
-  exports: [CommentsService],
+  // GEN-09 / GEN-10: the admin moderation flow hides and deletes posts and
+  // comments through these services, so counts, comments, likes and image
+  // files stay consistent.
+  exports: [CommentsService, PostsService],
 })
 export class BlogModule {}

@@ -6,7 +6,7 @@ import {
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model, Types } from 'mongoose';
 
-import { User } from '../users/schemas/user.schema';
+import { User, UserStatus } from '../users/schemas/user.schema';
 import { AuthenticatedUser } from './auth/authenticated-user';
 import { PublicSearchQueryDto } from './dto/public-search-query.dto';
 import { ItinerariesService, PAGE_SIZE } from './itineraries.service';
@@ -31,6 +31,8 @@ import { ImageStorageService } from './storage/image-storage.service';
  * - setting an itinerary Private removes it from search immediately,
  * - a deleted itinerary is simply gone,
  * - an itinerary hidden by an admin is not shown to anyone else.
+ * ACC-12 adds one more: an itinerary whose owner deactivated their account is
+ * hidden too (checked separately, the owner's status lives on the user).
  */
 const PUBLICLY_VISIBLE = {
   visibility: ItineraryVisibility.PUBLIC,
@@ -111,6 +113,9 @@ export class PublicItinerariesService {
       conditions.push({ $expr: { $lte: [{ $size: '$days' }, query.maxDays] } });
     }
 
+    // ACC-12: a deactivated user's public itineraries are hidden.
+    conditions.push({ ownerId: { $nin: await this.deactivatedOwnerIds() } });
+
     const filter = { $and: conditions };
     const page = query.page ?? 1;
     const [items, total] = await Promise.all([
@@ -143,7 +148,7 @@ export class PublicItinerariesService {
       .findOne({ _id: id, ...PUBLICLY_VISIBLE })
       .lean()
       .exec();
-    if (!itinerary) {
+    if (!itinerary || (await this.isOwnerDeactivated(itinerary.ownerId))) {
       throw new NotFoundException('Itinerary not found');
     }
 
@@ -182,7 +187,7 @@ export class PublicItinerariesService {
       .findOne({ _id: id, ...PUBLICLY_VISIBLE })
       .lean()
       .exec();
-    if (!source) {
+    if (!source || (await this.isOwnerDeactivated(source.ownerId))) {
       throw new NotFoundException('Itinerary not found');
     }
 
@@ -298,6 +303,22 @@ export class PublicItinerariesService {
     }
 
     return this.itinerariesService.buildDetail(created!);
+  }
+
+  /** ACC-12: accounts are deactivated, never deleted. */
+  private async deactivatedOwnerIds(): Promise<Types.ObjectId[]> {
+    return this.userModel
+      .distinct('_id', { status: UserStatus.DEACTIVATED })
+      .exec() as Promise<Types.ObjectId[]>;
+  }
+
+  private async isOwnerDeactivated(ownerId: Types.ObjectId): Promise<boolean> {
+    const owner = await this.userModel
+      .findById(ownerId)
+      .select('status')
+      .lean()
+      .exec();
+    return owner?.status === UserStatus.DEACTIVATED;
   }
 
   private async authorName(ownerId: Types.ObjectId): Promise<string> {
