@@ -421,7 +421,10 @@ describe('Hotel bookings and reviews (MongoDB)', () => {
       '%s is rejected by validation (400, not a 500)',
       async (_label, dto, body) => {
         const errors = await validate(
-          plainToInstance(dto as never, body) as object,
+          plainToInstance<object, object>(
+            dto as new () => object,
+            body as object,
+          ),
         );
         expect(errors.length).toBeGreaterThan(0);
       },
