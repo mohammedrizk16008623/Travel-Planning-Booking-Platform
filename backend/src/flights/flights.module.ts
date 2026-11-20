@@ -5,6 +5,10 @@ import {
   ITINERARY_AIRPORT_MODEL,
   RefAirportSchema,
 } from '../itineraries/schemas/reference-data.schema';
+import {
+  Notification,
+  NotificationSchema,
+} from '../notifications/schemas/notification.schema';
 import { FlightsController } from './flights.controller';
 import { FlightsService } from './flights.service';
 import { Flight, FlightSchema } from './schemas/flight.schema';
@@ -14,6 +18,7 @@ import { Flight, FlightSchema } from './schemas/flight.schema';
     AuthModule,
     MongooseModule.forFeature([
       { name: Flight.name, schema: FlightSchema },
+      { name: Notification.name, schema: NotificationSchema },
       { name: ITINERARY_AIRPORT_MODEL, schema: RefAirportSchema },
     ]),
   ],

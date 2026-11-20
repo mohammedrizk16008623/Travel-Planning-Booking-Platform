@@ -19,6 +19,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiServiceUnavailableResponse,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -32,6 +33,7 @@ import { CreateCabinDto } from './dto/create-cabin.dto';
 import { CreateFlightDto } from './dto/create-flight.dto';
 import { SearchFlightsQueryDto } from './dto/search-flights-query.dto';
 import { UpdateCabinDto } from './dto/update-cabin.dto';
+import { UpdateFlightScheduleDto } from './dto/update-flight-schedule.dto';
 import { FlightsService } from './flights.service';
 
 @ApiTags('Flights')
@@ -72,6 +74,38 @@ export class FlightsController {
       throw new UnauthorizedException('Authentication required');
     }
     return this.flights.create(request.user.userId, dto);
+  }
+
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({
+    summary: 'Edit the schedule of an assigned airline flight (FLT-05)',
+    description:
+      'Dates and times entered in this request are local to the selected airport. An airport-only change preserves the existing UTC instant. Airports cannot change once the flight has any booking.',
+  })
+  @ApiOkResponse({ description: 'The updated flight schedule' })
+  @ApiBadRequestResponse({ description: 'Invalid flight ID or schedule' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  @ApiForbiddenResponse({ description: 'Assigned airline moderator required' })
+  @ApiNotFoundResponse({ description: 'Flight not found' })
+  @ApiConflictResponse({
+    description:
+      'Flight, booking state, or duplicate local departure date prevents the edit',
+  })
+  @ApiServiceUnavailableResponse({
+    description: 'Confirmed-booking notification integration is unavailable',
+  })
+  updateSchedule(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', ParseObjectIdPipe) flightId: string,
+    @Body() dto: UpdateFlightScheduleDto,
+  ) {
+    if (!request.user) {
+      throw new UnauthorizedException('Authentication required');
+    }
+    return this.flights.updateSchedule(request.user.userId, flightId, dto);
   }
 
   @Post(':id/cabins')

@@ -5,18 +5,22 @@ import {
   Injectable,
   NotFoundException,
   UnauthorizedException,
+  Optional,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
 import { isValidObjectId, Model, QueryFilter } from 'mongoose';
 import { AuthService } from '../auth/auth.service';
 import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
+import { AuditLogsService } from './audit-logs.service';
 
 @Injectable()
 export class AdminService {
   constructor(
     @InjectModel(User.name) private readonly userModel: Model<User>,
     private readonly authService: AuthService,
+    @Optional()
+    private readonly auditLogsService?: AuditLogsService,
   ) {}
 
   private generateTemporaryPassword(): string {
@@ -88,6 +92,14 @@ export class AdminService {
 
       throw new BadRequestException('Only active accounts can be suspended');
     }
+
+    await this.auditLogsService?.recordAction(
+      admin._id.toString(),
+      'ACCOUNT_SUSPENDED',
+      'User',
+      target._id.toString(),
+      { previousStatus: UserStatus.ACTIVE, newStatus: UserStatus.SUSPENDED },
+    );
 
     return {
       message: 'Account suspended successfully',
@@ -163,6 +175,14 @@ export class AdminService {
         'Only suspended accounts can be reactivated',
       );
     }
+
+    await this.auditLogsService?.recordAction(
+      admin._id.toString(),
+      'ACCOUNT_REACTIVATED',
+      'User',
+      target._id.toString(),
+      { previousStatus: UserStatus.SUSPENDED, newStatus: UserStatus.ACTIVE },
+    );
 
     return {
       message: 'Account reactivated successfully',
@@ -356,6 +376,14 @@ export class AdminService {
     if (result.matchedCount !== 1) {
       throw new NotFoundException('User or moderator not found');
     }
+
+    await this.auditLogsService?.recordAction(
+      admin._id.toString(),
+      'PASSWORD_RESET',
+      'User',
+      target._id.toString(),
+      { role: target.role },
+    );
 
     // Display once to the authorized admin; never log plaintext.
     return {
