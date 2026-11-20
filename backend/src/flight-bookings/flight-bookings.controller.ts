@@ -163,7 +163,7 @@ export class FlightBookingsController {
   @ApiOperation({
     summary: 'Cancel a Confirmed booking before departure (FLT-26)',
     description:
-      "Refund follows each flight's cancellation policy at the time of cancelling. The seats are released and the user is notified.",
+      'The outbound flight’s accepted cancellation tiers determine the refund on the entire booking. The seats are released and the user is notified.',
   })
   @ApiOkResponse({ description: 'The cancelled booking with its refund' })
   @ApiBadRequestResponse({

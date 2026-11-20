@@ -55,6 +55,20 @@ function isDuplicateKeyError(error: unknown): boolean {
   return (error as { code?: number } | null)?.code === 11000;
 }
 
+/**
+ * A paid booking or change that can no longer get its seats (the flight was
+ * cancelled, departed or lost seats meanwhile): the payments module must
+ * refund the charge, so the 409 says so.
+ */
+export function refundOnConflict(error: unknown): never {
+  if (error instanceof ConflictException) {
+    throw new ConflictException(
+      `${error.message} The payment must be refunded.`,
+    );
+  }
+  throw error;
+}
+
 /** Lock / counter keys ("<flightId>:<cabinClass>") of a booking's flights. */
 export function cabinKeys(booking: {
   segments: { flightId: Types.ObjectId; cabinClass: CabinClass }[];
@@ -406,6 +420,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       }
 
       // 3. One Pending Payment booking for all flights.
+      const holdExpiresAt = new Date(Date.now() + HOLD_MINUTES * 60 * 1000);
       const [created] = await this.bookingModel.create(
         [
           {
@@ -422,14 +437,14 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
             departureTime: segments[0].departureTime,
             arrivalTime: segments[segments.length - 1].arrivalTime,
             status: FlightBookingStatus.PENDING_PAYMENT,
-            holdExpiresAt: new Date(Date.now() + HOLD_MINUTES * 60 * 1000),
+            holdExpiresAt,
           },
         ],
         { session },
       );
 
       // 4. The flight's own seat counters (flight search, cabin edits).
-      await this.syncSeatCounters(lockKeys, session);
+      await this.syncSeatCounters(lockKeys, session, holdExpiresAt);
       return created;
     });
 
@@ -551,31 +566,39 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
         ticketNumber: generateTicketNumber(),
       }));
       try {
-        const confirmed = await this.bookingModel
-          .findOneAndUpdate(
-            {
-              _id,
-              status: FlightBookingStatus.PENDING_PAYMENT,
-              holdExpiresAt: { $gt: new Date() },
-              // Details not changed since we read them.
-              detailsSubmittedAt: booking.detailsSubmittedAt,
-            },
-            {
-              $set: {
-                status: FlightBookingStatus.CONFIRMED,
-                bookingReference: generateBookingReference(),
-                confirmedAt: new Date(),
-                passengers,
-                ...(paymentId ? { paymentId } : {}),
+        const keys = cabinKeys(booking);
+        const confirmed = await this.withCabinLocks(keys, async (session) => {
+          const updated = await this.bookingModel
+            .findOneAndUpdate(
+              {
+                _id,
+                status: FlightBookingStatus.PENDING_PAYMENT,
+                holdExpiresAt: { $gt: new Date() },
+                // Details not changed since we read them.
+                detailsSubmittedAt: booking.detailsSubmittedAt,
               },
-            },
-            { new: true },
-          )
-          .lean()
-          .exec();
+              {
+                $set: {
+                  status: FlightBookingStatus.CONFIRMED,
+                  bookingReference: generateBookingReference(),
+                  confirmedAt: new Date(),
+                  passengers,
+                  ...(paymentId ? { paymentId } : {}),
+                },
+              },
+              { new: true, session },
+            )
+            .lean()
+            .exec();
+          if (updated) {
+            await this.syncSeatCounters(keys, session, new Date()).catch(
+              refundOnConflict,
+            );
+          }
+          return updated;
+        });
 
         if (confirmed) {
-          await this.refreshSeatCounters(cabinKeys(confirmed));
           await this.notifyConfirmed(confirmed);
           return detailView(confirmed);
         }
@@ -680,13 +703,23 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
    * Copies the counts of the given cabins ("<flightId>:<cabinClass>") into
    * the flight documents, inside a transaction that holds their cabin locks.
    */
-  async syncSeatCounters(keys: string[], session: ClientSession) {
+  async syncSeatCounters(
+    keys: string[],
+    session: ClientSession,
+    mustDepartAfter?: Date,
+  ) {
     const catalog = this.catalog;
     if (!catalog?.syncSeatCounters) return;
     for (const key of [...new Set(keys)].sort()) {
       const [flightId, cabinClass] = splitCabinKey(key);
       const counts = await this.seatCounts(flightId, cabinClass, session);
-      await catalog.syncSeatCounters(flightId, cabinClass, counts, session);
+      await catalog.syncSeatCounters(
+        flightId,
+        cabinClass,
+        counts,
+        session,
+        mustDepartAfter,
+      );
     }
   }
 

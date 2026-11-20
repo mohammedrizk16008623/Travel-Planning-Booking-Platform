@@ -477,4 +477,64 @@ describe('Airline profiles (HTTP)', () => {
       expect(findById(airlineId)?.baggagePolicy).toBeNull();
     });
   });
+
+  describe('PUT /api/airlines/:id/cancellation-policy (FLT-09)', () => {
+    let airlineId: string;
+    let fixture = 0;
+    const policy = {
+      tiers: [
+        { daysBeforeDeparture: 0, refundPercentage: 10 },
+        { daysBeforeDeparture: 7, refundPercentage: 80.5 },
+      ],
+    };
+    const path = () => `/api/airlines/${airlineId}/cancellation-policy`;
+    const put = (actor = assignedModerator.toString()) =>
+      http().put(path()).set('Cookie', `access_token=${actor}`);
+
+    beforeEach(async () => {
+      const airline = await airlineModel.create({
+        name: 'Cancellation Policy Airline',
+        code: `CP${++fixture}`,
+        moderatorId: assignedModerator,
+      });
+      airlineId = airline._id.toString();
+    });
+
+    it('stores the tiers in descending order and supports clearing them', async () => {
+      const ordered = { tiers: [...policy.tiers].reverse() };
+      await put().send(policy).expect(200, ordered);
+      expect(findById(airlineId)?.toObject().cancellationPolicy).toEqual(
+        ordered,
+      );
+
+      await put().send({ tiers: [] }).expect(200, { tiers: [] });
+      expect(findById(airlineId)?.toObject().cancellationPolicy).toEqual({
+        tiers: [],
+      });
+    });
+
+    it('requires the assigned airline moderator', async () => {
+      await http().put(path()).send(policy).expect(401);
+      await put(UserRole.ADMIN).send(policy).expect(403);
+      await put(otherModerator.toString()).send(policy).expect(403);
+      expect(findById(airlineId)?.cancellationPolicy).toBeNull();
+    });
+
+    it.each([
+      { tiers: [null] },
+      { tiers: [{ daysBeforeDeparture: -1, refundPercentage: 10 }] },
+      { tiers: [{ daysBeforeDeparture: 1.5, refundPercentage: 10 }] },
+      { tiers: [{ daysBeforeDeparture: 0, refundPercentage: 101 }] },
+      { tiers: [{ daysBeforeDeparture: 0, refundPercentage: -1 }] },
+      {
+        tiers: [
+          { daysBeforeDeparture: 7, refundPercentage: 10 },
+          { daysBeforeDeparture: 7, refundPercentage: 80 },
+        ],
+      },
+    ])('rejects an invalid tier list %j', async (payload) => {
+      await put().send(payload).expect(400);
+      expect(findById(airlineId)?.cancellationPolicy).toBeNull();
+    });
+  });
 });
