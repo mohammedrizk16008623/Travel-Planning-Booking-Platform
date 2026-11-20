@@ -11,7 +11,7 @@ import {
   Res,
   UnauthorizedException,
 } from '@nestjs/common';
-import { ApiOperation } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
@@ -117,6 +117,7 @@ export class AuthController {
 
   @Get('me')
   @Header('Cache-Control', 'private, no-store')
+  @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Get the current signed-in user (ACC-19)' })
   async getMe(@Req() request: Request) {
     const accessToken = readCookie(request, ACCESS_COOKIE);
@@ -132,6 +133,9 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Log out: end the session and clear the cookies (ACC-06)',
+  })
   async logout(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
@@ -168,6 +172,8 @@ export class AuthController {
 
   @Patch('change-password')
   @HttpCode(HttpStatus.OK)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({ summary: 'Change my password (ACC-08)' })
   async changePassword(
     @Body() changePasswordDto: ChangePasswordDto,
     @Req() request: Request,

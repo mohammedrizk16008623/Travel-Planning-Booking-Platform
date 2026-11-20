@@ -1779,3 +1779,26 @@ Sync PAY-04 with the latest develop, verify the combined backend,
 then commit the currency changes, push the branch, and open its PR.
 
 ================================================
+Date: 2026-11-20
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: ACC-07, ACC-15, PAY-02, GEN-05
+
+Prompt:
+In a new branch, add the optional ACC-07 password recovery, finish ACC-15
+and add the PAY-02 endpoints from the API table. Fix the smaller gaps:
+activity history page size, the missing variables in .env.example and
+setup instructions in the README. The backend is evaluated through
+Swagger UI, so make sure everything shows there.
+
+How the output was used:
+Claude added POST /api/auth/forgot-password and reset-password (hashed
+single-use code, one hour, one email a minute, sessions end on reset),
+GET /api/auth/verify-email, the PATCH /api/admin/providers/:type/:id
+routes, and GET/POST /api/bookings/:type/:id/(accept-)policies, which
+record the acceptance time that payment checks. It set the activity page
+size to 10, documented every environment variable, wrote the setup steps
+and enabled the Swagger plugin with cookie login so every request body
+shows. I reviewed it and ran npm test, lint and a Swagger UI check.
+
+================================================

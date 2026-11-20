@@ -25,7 +25,7 @@ jest.mock('nodemailer', () => ({
   createTransport: () => ({ sendMail: mockSendMail }),
 }));
 
-describe('Account verification and activity (ACC-02, ACC-07)', () => {
+describe('Account verification (ACC-02) and activity history', () => {
   jest.setTimeout(30_000);
 
   let mongo: MongoMemoryServer;

@@ -34,7 +34,7 @@ export class AccountActivityService {
     query: AccountActivityQueryDto,
     includeActor = false,
   ) {
-    const { page = 1, limit = 20, action, startDate, endDate } = query;
+    const { page = 1, limit = 10, action, startDate, endDate } = query;
     const start = startDate ? new Date(startDate) : undefined;
     const end = endDate ? new Date(endDate) : undefined;
 

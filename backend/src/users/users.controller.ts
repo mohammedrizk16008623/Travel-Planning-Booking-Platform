@@ -29,6 +29,8 @@ export class UsersController {
   ) {}
 
   @Get('me')
+  @ApiCookieAuth('access_token')
+  @ApiOperation({ summary: 'View my profile (ACC-11)' })
   async getMe(@Req() request: Request) {
     const cookies = request.cookies as Record<string, string> | undefined;
 
@@ -44,6 +46,8 @@ export class UsersController {
   }
 
   @Patch('me')
+  @ApiCookieAuth('access_token')
+  @ApiOperation({ summary: 'Update my profile (ACC-09)' })
   async updateMe(
     @Req() request: Request,
     @Body() updateProfileDto: UpdateProfileDto,

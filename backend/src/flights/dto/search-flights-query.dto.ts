@@ -141,7 +141,7 @@ export class SearchFlightsQueryDto {
   @IsIn(SORT_FIELDS)
   sortBy?: FlightSearchSort;
 
-  @ApiPropertyOptional({ example: 1, default: 1, minimum: 1 })
+  @ApiPropertyOptional({ type: Number, example: 1, default: 1, minimum: 1 })
   @Transform(parseInteger)
   @IsInt()
   @Min(1)
