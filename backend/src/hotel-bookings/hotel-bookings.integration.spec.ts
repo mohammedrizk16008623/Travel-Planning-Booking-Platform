@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { getConnectionToken, MongooseModule } from '@nestjs/mongoose';
 import { Test, TestingModule } from '@nestjs/testing';
 import { plainToInstance } from 'class-transformer';
@@ -6,6 +10,7 @@ import { validate } from 'class-validator';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { Connection, Types } from 'mongoose';
 
+import { FlightBookingPayments } from '../flight-bookings/flight-booking-payments';
 import { RoomAvailabilityService } from '../hotels/room-availability.service';
 import { Hotel, HotelSchema } from '../hotels/schemas/hotel.schema';
 import {
@@ -13,6 +18,9 @@ import {
   RoomAvailabilitySchema,
 } from '../hotels/schemas/room-availability.schema';
 import { Room, RoomSchema } from '../hotels/schemas/room.schema';
+import { BookingPaymentAdapter } from '../payments/booking-payment.adapter';
+import { assertPaymentEligible } from '../payments/payment-eligibility';
+import { CreateHotelBookingDto } from './dto/hotel-booking.dto';
 import { CreateReviewDto, UpdateReviewDto } from './dto/review.dto';
 import { HOTEL_NOTIFICATIONS_PORT } from './hotel-bookings.constants';
 import { HotelBookingsService } from './hotel-bookings.service';
@@ -36,6 +44,7 @@ describe('Hotel bookings and reviews (MongoDB)', () => {
   let bookings: HotelBookingsService;
   let reservations: HotelReservationsService;
   let reviews: ReviewsService;
+  let payments: BookingPaymentAdapter;
   const notify = jest.fn(() => Promise.resolve());
 
   const userId = new Types.ObjectId();
@@ -43,6 +52,7 @@ describe('Hotel bookings and reviews (MongoDB)', () => {
   const hotelId = new Types.ObjectId();
   const roomA = new Types.ObjectId();
   const roomB = new Types.ObjectId();
+  const policyUpdatedAt = new Date('2026-11-01T12:00:00.000Z');
   const col = (name: string) => connection.collection(name);
 
   const day = (n: number) => {
@@ -73,6 +83,8 @@ describe('Hotel bookings and reviews (MongoDB)', () => {
         HotelReservationsService,
         ReviewsService,
         RoomAvailabilityService,
+        BookingPaymentAdapter,
+        { provide: FlightBookingPayments, useValue: {} },
         { provide: HOTEL_NOTIFICATIONS_PORT, useValue: { notify } },
       ],
     }).compile();
@@ -80,6 +92,7 @@ describe('Hotel bookings and reviews (MongoDB)', () => {
     bookings = moduleRef.get(HotelBookingsService);
     reservations = moduleRef.get(HotelReservationsService);
     reviews = moduleRef.get(ReviewsService);
+    payments = moduleRef.get(BookingPaymentAdapter);
     await Promise.all(
       Object.values(connection.models).map((m) => m.syncIndexes()),
     );
@@ -106,7 +119,7 @@ describe('Hotel bookings and reviews (MongoDB)', () => {
       policy: {
         checkInTime: '14:00',
         checkOutTime: '11:00',
-        updatedAt: new Date(),
+        updatedAt: policyUpdatedAt,
         cancellationTiers: [
           { daysBeforeCheckIn: 7, refundPercentage: 100 },
           { daysBeforeCheckIn: 2, refundPercentage: 50 },
@@ -146,18 +159,24 @@ describe('Hotel bookings and reviews (MongoDB)', () => {
     );
   });
 
-  const hold = (
+  const holdInput = (
     from: number,
     to: number,
     rooms = [{ roomId: roomA.toString(), adults: 2 }],
-  ) =>
-    bookings.createHold(userId.toString(), {
-      hotelId: hotelId.toString(),
-      checkIn: day(from),
-      checkOut: day(to),
-      rooms: rooms.map((r) => ({ childrenAges: [], ...r })),
-      acceptPolicies: true,
-    });
+  ): CreateHotelBookingDto => ({
+    hotelId: hotelId.toString(),
+    checkIn: day(from),
+    checkOut: day(to),
+    rooms: rooms.map((r) => ({ childrenAges: [], ...r })),
+    acceptPolicies: true,
+    policyUpdatedAt: policyUpdatedAt.toISOString(),
+  });
+
+  const hold = (
+    from: number,
+    to: number,
+    rooms?: Parameters<typeof holdInput>[2],
+  ) => bookings.createHold(userId.toString(), holdInput(from, to, rooms));
 
   const confirm = (id: string, pi = 'pi_test_1') =>
     bookings.confirmPaymentForStripe(id, pi);
@@ -189,6 +208,83 @@ describe('Hotel bookings and reviews (MongoDB)', () => {
     });
     return _id.toString();
   }
+
+  describe('hotel policy acceptance (PAY-02)', () => {
+    it('requires the displayed timestamp when the checkbox is checked', async () => {
+      const dto = plainToInstance(CreateHotelBookingDto, {
+        ...holdInput(10, 12),
+        policyUpdatedAt: undefined,
+      });
+      const errors = await validate(dto);
+      expect(errors.map((error) => error.property)).toContain(
+        'policyUpdatedAt',
+      );
+      await expect(bookings.createHold(userId.toString(), dto)).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('rejects a policy changed since the traveler viewed it without holding rooms', async () => {
+      const dto = holdInput(10, 12);
+      await col('hotels').updateOne(
+        { _id: hotelId },
+        {
+          $set: {
+            'policy.checkInTime': '15:00',
+            'policy.updatedAt': new Date(),
+          },
+        },
+      );
+
+      await expect(bookings.createHold(userId.toString(), dto)).rejects.toThrow(
+        'Hotel policy changed.',
+      );
+      expect(await col('hotelbookings').countDocuments()).toBe(0);
+      expect(await col('rooms').countDocuments({ hasBeenReserved: true })).toBe(
+        0,
+      );
+    });
+
+    it('keeps payment blocked for a hold created without acceptance', async () => {
+      const held = await bookings.createHold(userId.toString(), {
+        ...holdInput(10, 12),
+        acceptPolicies: false,
+      });
+      expect(held.policiesAcceptedAt).toBeNull();
+      expect(held.acceptedPolicyUpdatedAt).toBeNull();
+      const payable = await payments.getPayableBooking(
+        'hotel',
+        held.id,
+        userId.toString(),
+      );
+      expect(() => assertPaymentEligible(payable, userId.toString())).toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('stores acceptance of the displayed version and blocks payment if the version later changes', async () => {
+      const held = await hold(10, 12);
+      expect(held.policiesAcceptedAt).toBeInstanceOf(Date);
+      expect(held.acceptedPolicyUpdatedAt).toEqual(policyUpdatedAt);
+      const payable = await payments.getPayableBooking(
+        'hotel',
+        held.id,
+        userId.toString(),
+      );
+      expect(payable?.policiesAcceptedAt).toEqual(held.policiesAcceptedAt);
+      expect(() =>
+        assertPaymentEligible(payable, userId.toString()),
+      ).not.toThrow();
+
+      await col('hotels').updateOne(
+        { _id: hotelId },
+        { $set: { 'policy.updatedAt': new Date() } },
+      );
+      await expect(
+        payments.getPayableBooking('hotel', held.id, userId.toString()),
+      ).rejects.toThrow(ConflictException);
+    });
+  });
 
   describe('hold and payment (HTL-16, HTL-17, HTL-18)', () => {
     it('one Pending Payment reservation for several rooms, prices copied, total right', async () => {

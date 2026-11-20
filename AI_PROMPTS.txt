@@ -1711,3 +1711,26 @@ After Ahmed approved the upstream build fix, Codex named the hotel
 details return type in a separate commit without changing its response.
 
 ================================================
+Date: 2026-11-20
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: PAY-02
+
+Prompt:
+Start PAY-02 from develop and check how hotel and flight checkout already
+show and record the provider's policies. Make sure the hotel booking records
+the policy version the traveler actually saw when they accepted it. Keep
+the existing flight hold and payment flow, and test that payment is blocked
+when acceptance is missing or the hotel policy has changed.
+
+How the output was used:
+Codex linked hotel policy acceptance to the timestamp from hotel details,
+returned the recorded acceptance in the hold response, and added regression
+checks for missing acceptance, stale policies, and payment eligibility.
+The API contract describes both hotel and flight policy acceptance.
+
+Follow-up prompt:
+Bring the PAY-02 branch up to date with develop, verify the backend,
+then commit, push, and open a pull request into develop.
+
+================================================

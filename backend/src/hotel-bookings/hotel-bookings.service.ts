@@ -115,6 +115,11 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
     const { checkIn, checkOut, nights } = parseStay(dto.checkIn, dto.checkOut);
     const userObjectId = toObjectId(userId, 'user id');
     const hotelObjectId = toObjectId(dto.hotelId, 'hotelId');
+    if (dto.acceptPolicies === true && !dto.policyUpdatedAt) {
+      throw new BadRequestException(
+        'policyUpdatedAt is required to accept the hotel policy',
+      );
+    }
 
     const rooms = dto.rooms.map((room) => ({
       roomId: room.roomId,
@@ -155,6 +160,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
           checkOut,
           nights,
           acceptPolicies: dto.acceptPolicies,
+          policyUpdatedAt: dto.policyUpdatedAt,
         }),
     );
     return this.toHoldResponse(booking);
@@ -171,6 +177,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
       checkOut: Date;
       nights: number;
       acceptPolicies?: boolean;
+      policyUpdatedAt?: string;
     },
   ): Promise<HotelBookingDocument> {
     const { roomIds, checkIn, checkOut, nights } = p;
@@ -184,6 +191,23 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
       .lean();
     if (!hotel || !hotel.isActive) {
       throw new NotFoundException('Active hotel not found.');
+    }
+
+    const policyVersion = hotel.policy?.updatedAt;
+    let acceptedPolicyUpdatedAt: Date | null = null;
+    if (p.acceptPolicies === true) {
+      if (
+        !(policyVersion instanceof Date) ||
+        Number.isNaN(policyVersion.getTime())
+      ) {
+        throw new ConflictException('Hotel policy version is unavailable');
+      }
+      if (p.policyUpdatedAt !== policyVersion.toISOString()) {
+        throw new ConflictException(
+          'Hotel policy changed. Review the current policy and accept it again.',
+        );
+      }
+      acceptedPolicyUpdatedAt = policyVersion;
     }
 
     const dbRooms = await this.roomModel
@@ -255,20 +279,6 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
     const bookingCurrency =
       process.env.PAYMENT_BOOKING_CURRENCY?.trim().toUpperCase();
 
-    // Explicit acceptance applies to the policy version
-    // that was loaded in this booking transaction.
-    const acceptedAt = p.acceptPolicies === true ? new Date() : null;
-
-    const policyVersion = hotel.policy?.updatedAt ?? null;
-
-    if (
-      acceptedAt &&
-      (!(policyVersion instanceof Date) ||
-        Number.isNaN(policyVersion.getTime()))
-    ) {
-      throw new ConflictException('Hotel policy version is unavailable');
-    }
-
     const [booking] = await this.bookingModel.create(
       [
         {
@@ -283,8 +293,8 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
           holdExpiresAt: new Date(Date.now() + HOLD_MINUTES * 60 * 1000),
 
           currency: bookingCurrency,
-          policiesAcceptedAt: acceptedAt,
-          acceptedPolicyUpdatedAt: acceptedAt ? policyVersion : null,
+          policiesAcceptedAt: acceptedPolicyUpdatedAt ? new Date() : null,
+          acceptedPolicyUpdatedAt,
         },
       ],
       { session },
@@ -438,6 +448,8 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
       nights: booking.nights,
       rooms: booking.rooms,
       totalPrice: booking.totalPrice,
+      policiesAcceptedAt: booking.policiesAcceptedAt ?? null,
+      acceptedPolicyUpdatedAt: booking.acceptedPolicyUpdatedAt ?? null,
       holdExpiresAt: booking.holdExpiresAt,
       holdMinutes: HOLD_MINUTES,
     };
