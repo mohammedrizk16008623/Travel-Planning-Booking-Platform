@@ -35,6 +35,8 @@ export class HotelBookingsController {
   @ApiOperation({
     summary:
       'Book one or more rooms of a hotel and hold them for 10 minutes (HTL-16, HTL-18)',
+    description:
+      'Read the hotel policy first. To accept it for payment, send acceptPolicies: true and the displayed policy.updatedAt as policyUpdatedAt (PAY-02).',
   })
   create(@Body() dto: CreateHotelBookingDto, @CurrentUserId() userId: string) {
     return this.bookingsService.createHold(userId, dto);

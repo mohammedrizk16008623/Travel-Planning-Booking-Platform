@@ -11,11 +11,13 @@ import {
   Matches,
   Max,
   Min,
+  ValidateIf,
   ValidateNested,
   IsBoolean,
 } from 'class-validator';
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const POLICY_VERSION = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 export class BookingRoomDto {
   @ApiProperty({ example: '674a1f0c2b8e4a0012345678' })
@@ -66,10 +68,24 @@ export class CreateHotelBookingDto {
 
   @ApiPropertyOptional({
     description:
-      'Explicit confirmation that the customer accepts the current hotel policies',
+      'Explicit acceptance of the hotel policy displayed for checkout (PAY-02)',
     example: true,
   })
   @IsOptional()
   @IsBoolean()
   acceptPolicies?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Copy policy.updatedAt from GET /api/hotels/:id. Required when acceptPolicies is true.',
+    example: '2026-11-20T11:30:00.000Z',
+  })
+  @ValidateIf(
+    (booking: CreateHotelBookingDto) =>
+      booking.acceptPolicies === true || booking.policyUpdatedAt !== undefined,
+  )
+  @Matches(POLICY_VERSION, {
+    message: 'policyUpdatedAt must be the UTC timestamp from the hotel policy',
+  })
+  policyUpdatedAt?: string;
 }

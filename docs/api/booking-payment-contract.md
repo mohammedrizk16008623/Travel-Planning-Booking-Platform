@@ -83,6 +83,21 @@ All values must originate from authoritative booking records.
 Amounts use the currency's smallest unit according to
 Stripe's currency rules.
 
+### Policy acceptance (PAY-02)
+
+- **Hotel checkout.** Display `policy.checkInTime`, `policy.checkOutTime`, and
+  `policy.cancellationTiers` from `GET /api/hotels/:id`. When the traveler
+  checks the acceptance box, send `acceptPolicies: true` and the exact
+  `policy.updatedAt` string as `policyUpdatedAt` in `POST /api/hotel-bookings`.
+  The hold response includes `policiesAcceptedAt` and `acceptedPolicyUpdatedAt`.
+  A missing version with acceptance returns `400`. A changed version returns
+  `409` so the traveler can review the current terms before booking again.
+- **Flight checkout.** Display the `policies` for each segment returned by
+  `POST /api/flight-bookings/hold`. When the traveler accepts those terms,
+  submit `acceptPolicies: true` with that hold ID and passenger details to
+  `POST /api/flight-bookings`. The hold stores the baggage and cancellation
+  terms, and the booking response includes `policiesAcceptedAt`.
+
 ## 5. Payment Eligibility
 
 Payment initiation requires:
