@@ -16,6 +16,7 @@ import { TransportCost } from './schemas/transport-cost.schema';
 import { ImageStorageService } from './storage/image-storage.service';
 import { FAKE_SESSION, fakeConnection } from './testing/fake-transaction';
 import { mockQuery } from './testing/mock-query';
+import { ItineraryBooking } from './schemas/itinerary-booking.schema';
 
 const cloner: AuthenticatedUser = {
   userId: new Types.ObjectId().toString(),
@@ -24,6 +25,12 @@ const cloner: AuthenticatedUser = {
 };
 
 type Filter = { $and: Record<string, unknown>[] };
+
+/** ITN-27 booking links: none in these tests. */
+const bookingLinkModelMock = {
+  find: jest.fn(() => mockQuery([])),
+  deleteMany: jest.fn(() => mockQuery({ deletedCount: 0 })),
+};
 
 describe('PublicItinerariesService (ITN-20, ITN-21)', () => {
   let service: PublicItinerariesService;
@@ -51,6 +58,10 @@ describe('PublicItinerariesService (ITN-20, ITN-21)', () => {
         { provide: `${Itinerary.name}Model`, useValue: itineraryModel },
         { provide: `${Activity.name}Model`, useValue: activityModel },
         { provide: `${BudgetEntry.name}Model`, useValue: budgetModel },
+        {
+          provide: `${ItineraryBooking.name}Model`,
+          useValue: bookingLinkModelMock,
+        },
         { provide: `${TransportCost.name}Model`, useValue: transportModel },
         { provide: `${User.name}Model`, useValue: userModel },
         { provide: getConnectionToken(), useValue: connection },

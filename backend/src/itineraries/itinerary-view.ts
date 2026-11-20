@@ -7,6 +7,11 @@ import {
   toActivityView,
 } from './activity-view';
 import {
+  BookingLinkSource,
+  BookingLinkView,
+  toBookingLinkView,
+} from './booking-link-view';
+import {
   BudgetEntrySource,
   BudgetEntryView,
   toBudgetEntryView,
@@ -148,6 +153,8 @@ export interface ItineraryChildren {
   activities?: ActivitySource[];
   budgetEntries?: BudgetEntrySource[];
   transportCosts?: TransportCostSource[];
+  /** ITN-27: owner view only (never shown on public itineraries). */
+  bookings?: BookingLinkSource[];
 }
 
 function groupByDay<T extends { dayId: Types.ObjectId }>(
@@ -174,11 +181,13 @@ export function toItineraryDetail(
   const activitiesByDay = groupByDay(children.activities ?? []);
   const budgetsByDay = groupByDay(children.budgetEntries ?? []);
   const transportByDay = groupByDay(children.transportCosts ?? []);
+  const bookingsByDay = groupByDay(children.bookings ?? []);
 
   const days: (DayView & {
     activities: ActivityView[];
     budgetEntries: BudgetEntryView[];
     transportCosts: TransportCostView[];
+    bookings: BookingLinkView[];
   })[] = buildDays(source).map((day) => ({
     ...day,
     activities: sortActivities(activitiesByDay.get(day.id) ?? []).map(
@@ -186,6 +195,7 @@ export function toItineraryDetail(
     ),
     budgetEntries: (budgetsByDay.get(day.id) ?? []).map(toBudgetEntryView),
     transportCosts: (transportByDay.get(day.id) ?? []).map(toTransportCostView),
+    bookings: (bookingsByDay.get(day.id) ?? []).map(toBookingLinkView),
   }));
 
   return {

@@ -28,12 +28,20 @@ import { TransportCost } from './schemas/transport-cost.schema';
 import { ImageStorageService } from './storage/image-storage.service';
 import { fakeConnection } from './testing/fake-transaction';
 import { mockQuery } from './testing/mock-query';
+import { ItineraryBooking } from './schemas/itinerary-booking.schema';
 
 /**
  * Public routes over HTTP, registered TOGETHER with the login-protected
  * ItinerariesController (as in the real module), to prove that guests reach
  * "public/..." and everything else still requires login.
  */
+
+/** ITN-27 booking links: none in these tests. */
+const bookingLinkModelMock = {
+  find: jest.fn(() => mockQuery([])),
+  deleteMany: jest.fn(() => mockQuery({ deletedCount: 0 })),
+};
+
 describe('Public itineraries (HTTP)', () => {
   let app: INestApplication<App>;
   const publicItinerary = {
@@ -82,6 +90,10 @@ describe('Public itineraries (HTTP)', () => {
         { provide: `${Itinerary.name}Model`, useValue: itineraryModel },
         { provide: `${Activity.name}Model`, useValue: childModel },
         { provide: `${BudgetEntry.name}Model`, useValue: childModel },
+        {
+          provide: `${ItineraryBooking.name}Model`,
+          useValue: bookingLinkModelMock,
+        },
         { provide: `${TransportCost.name}Model`, useValue: childModel },
         {
           provide: `${ITINERARY_COUNTRY_MODEL}Model`,
