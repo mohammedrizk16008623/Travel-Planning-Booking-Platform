@@ -1205,3 +1205,42 @@ itinerary removes its links. Found that loading the hotel bookings schema in
 tests fails because its status field has no explicit type; reported it instead
 of editing another member's module.
 ================================================
+================================================
+Date: 2026-11-20
+Student: Tarek
+Tool: Claude (Claude Code)
+Related Requirement: GEN-01
+
+Prompt:
+Check GEN-01 to GEN-06 on the latest develop against the official
+requirements sheet before starting anything, then do the GEN-01 part:
+connect the events that must create in-app notifications to the shared
+notifications module, without breaking or changing what teammates built.
+
+How the output was used:
+- Checked GEN-01 to GEN-06 on develop: GEN-05 and GEN-06 are met for the
+  features built so far; GEN-02 to GEN-04 are frontend (Milestone 2). For
+  GEN-01 the inbox existed, but hotel booking notifications were silently
+  skipped (no provider for HOTEL_NOTIFICATIONS_PORT) and account suspension
+  sent none. Flight bookings, refunds and provider suspension are not built
+  yet; the flight schedule change already writes to the inbox.
+- On branch feature/GEN-01-notification-events (from develop), only added
+  code: HotelBookingsModule now provides HOTEL_NOTIFICATIONS_PORT with the
+  shared NotificationsService, so the existing confirmation and
+  cancellation notifications reach the inbox; AdminService notifies the
+  user after a suspension or reactivation (optional, like the audit log; a
+  failure never undoes the action).
+- Added type: String to HotelBooking.status (no behaviour change): without
+  it the schema cannot load in Jest, which broke blog.wiring.spec.ts on
+  develop after ITN-27.
+
+Verification:
+- New gen-01-events.spec.ts (5 tests): suspension/reactivation notify,
+  refused suspension sends nothing, failure does not undo it, hotel
+  services receive the shared service (confirmed to fail without the
+  wiring). Full suite 884/884; nest build passes.
+- Live check of the compiled app on a throwaway in-memory database (not
+  Atlas): 12/12, including suspend -> reactivate in the user's inbox and a
+  real hotel cancellation producing its notification.
+- I reviewed the changes before committing.
+================================================
