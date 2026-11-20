@@ -42,6 +42,17 @@ interface AirlineAssignment {
   moderatorId: Types.ObjectId;
 }
 
+interface FlightDetailsAirline {
+  _id: Types.ObjectId;
+  code: string;
+  name: string;
+  logoUrl?: string | null;
+  isActive: boolean;
+  cancellationPolicy?: {
+    tiers: { daysBeforeDeparture: number; refundPercentage: number }[];
+  } | null;
+}
+
 interface FlightTimeZones {
   departureTimeZone: string;
   arrivalTimeZone: string;
@@ -58,6 +69,87 @@ export class FlightsService implements OnModuleInit {
 
   async onModuleInit(): Promise<void> {
     await this.flights.init();
+  }
+
+  async getDetails(id: string) {
+    const flight = await this.flights.findById(id).lean().exec();
+    if (!flight) throw new NotFoundException('Flight not found');
+
+    const [airline, airports] = await Promise.all([
+      this.connection.collection<FlightDetailsAirline>('airlines').findOne(
+        { _id: flight.airlineId },
+        {
+          projection: {
+            code: 1,
+            name: 1,
+            logoUrl: 1,
+            isActive: 1,
+            'cancellationPolicy.tiers.daysBeforeDeparture': 1,
+            'cancellationPolicy.tiers.refundPercentage': 1,
+          },
+        },
+      ),
+      this.airportReferences(flight.departureAirport, flight.arrivalAirport),
+    ]);
+    if (!airline)
+      throw new NotFoundException('Airline not found for this flight');
+
+    const departureAirport = airports.find(
+      ({ iata_code }) => iata_code === flight.departureAirport,
+    );
+    const arrivalAirport = airports.find(
+      ({ iata_code }) => iata_code === flight.arrivalAirport,
+    );
+    if (!departureAirport?.time_zone || !arrivalAirport?.time_zone) {
+      throw new InternalServerErrorException(
+        'Flight airport reference data is unavailable',
+      );
+    }
+
+    const departureMs = flight.departureTimeUtc.getTime();
+    const arrivalMs = flight.arrivalTimeUtc.getTime();
+    const tiers = airline.cancellationPolicy?.tiers;
+    return {
+      id: flight._id.toString(),
+      flightNumber: flight.flightNumber,
+      status:
+        flight.status === FlightStatus.SCHEDULED && departureMs <= Date.now()
+          ? FlightStatus.DEPARTED
+          : flight.status,
+      airline: {
+        id: airline._id.toString(),
+        name: airline.name,
+        code: airline.code,
+        logoUrl: airline.logoUrl ?? null,
+        isActive: airline.isActive,
+      },
+      departureAirport: this.airportView(departureAirport),
+      arrivalAirport: this.airportView(arrivalAirport),
+      departureTimeUtc: flight.departureTimeUtc,
+      arrivalTimeUtc: flight.arrivalTimeUtc,
+      departureTimeLocal: airportLocalTimeFormatter(departureAirport.time_zone)(
+        departureMs,
+      ),
+      arrivalTimeLocal: airportLocalTimeFormatter(arrivalAirport.time_zone)(
+        arrivalMs,
+      ),
+      durationMinutes: (arrivalMs - departureMs) / 60_000,
+      cabins: (flight.cabins ?? []).map((cabin) => ({
+        ...this.cabinView(cabin),
+        availableSeats: Math.max(
+          0,
+          cabin.totalSeats - (cabin.bookedSeats ?? 0) - (cabin.heldSeats ?? 0),
+        ),
+      })),
+      cancellationPolicy: Array.isArray(tiers)
+        ? {
+            tiers: tiers.map(({ daysBeforeDeparture, refundPercentage }) => ({
+              daysBeforeDeparture,
+              refundPercentage,
+            })),
+          }
+        : null,
+    };
   }
 
   async search(query: SearchFlightsQueryDto) {
@@ -468,14 +560,31 @@ export class FlightsService implements OnModuleInit {
         'Departure and arrival airports must be different',
       );
     }
-    const airports = await this.airports
-      .find({ iata_code: { $in: [departureAirport, arrivalAirport] } })
-      .select('iata_code time_zone -_id')
-      .lean()
-      .exec();
+    const airports = await this.airportReferences(
+      departureAirport,
+      arrivalAirport,
+    );
     return {
       departureTimeZone: this.airportTimeZone(airports, departureAirport),
       arrivalTimeZone: this.airportTimeZone(airports, arrivalAirport),
+    };
+  }
+
+  private airportReferences(departureAirport: string, arrivalAirport: string) {
+    return this.airports
+      .find({ iata_code: { $in: [departureAirport, arrivalAirport] } })
+      .select('iata_code name city_id country_code time_zone -_id')
+      .lean()
+      .exec();
+  }
+
+  private airportView(airport: RefAirport) {
+    return {
+      iata: airport.iata_code,
+      name: airport.name,
+      cityId: airport.city_id,
+      countryCode: airport.country_code,
+      timeZone: airport.time_zone,
     };
   }
 

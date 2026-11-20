@@ -51,14 +51,42 @@ describe('POST /api/flights', () => {
   const conflictingModerator = new Types.ObjectId();
   const airline = new Types.ObjectId();
   const otherAirline = new Types.ObjectId();
+  interface AirlineFixture {
+    _id: Types.ObjectId;
+    name: string;
+    code: string;
+    logoUrl: string | null;
+    isActive: boolean;
+    moderatorId: Types.ObjectId;
+    cancellationPolicy?: {
+      tiers: {
+        daysBeforeDeparture: number;
+        refundPercentage: number;
+        internalNote?: string;
+      }[];
+    };
+  }
+  const airlineRecords = new Map<string, AirlineFixture>();
   const assignments = new Map([
     [moderator.toString(), [airline]],
     [otherModerator.toString(), [otherAirline]],
     [conflictingModerator.toString(), [airline, otherAirline]],
   ]);
   const airportRecords = [
-    { iata_code: 'CAI', time_zone: 'Africa/Cairo' },
-    { iata_code: 'LHR', time_zone: 'Europe/London' },
+    {
+      iata_code: 'CAI',
+      name: 'Cairo International Airport',
+      city_id: 'cairo',
+      country_code: 'EG',
+      time_zone: 'Africa/Cairo',
+    },
+    {
+      iata_code: 'LHR',
+      name: 'Heathrow Airport',
+      city_id: 'london',
+      country_code: 'GB',
+      time_zone: 'Europe/London',
+    },
   ];
   const flightModel = {
     init: jest.fn(),
@@ -175,6 +203,8 @@ describe('POST /api/flights', () => {
       if (name !== 'airlines')
         throw new Error(`Unexpected collection: ${name}`);
       return {
+        findOne: ({ _id }: { _id: Types.ObjectId }) =>
+          Promise.resolve(airlineRecords.get(_id.toString()) ?? null),
         find: ({ moderatorId }: { moderatorId: Types.ObjectId }) => ({
           limit: (limit: number) => ({
             toArray: () =>
@@ -239,6 +269,15 @@ describe('POST /api/flights', () => {
 
   beforeEach(() => {
     stored.clear();
+    airlineRecords.clear();
+    airlineRecords.set(airline.toString(), {
+      _id: airline,
+      name: 'EgyptAir',
+      code: 'MS',
+      logoUrl: '/api/airlines/logos/example.png',
+      isActive: true,
+      moderatorId: moderator,
+    });
     flightModel.aggregate.mockClear();
     searchResults.mockReset();
     jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-20T00:00:00Z'));
@@ -408,6 +447,123 @@ describe('POST /api/flights', () => {
       201, 409,
     ]);
     expect(stored.size).toBe(1);
+  });
+
+  describe('GET /api/flights/:id', () => {
+    let flightId: string;
+    const details = (id = flightId) => http().get(`/api/flights/${id}`);
+
+    beforeEach(async () => {
+      const response = await create().send(input).expect(201);
+      flightId = (response.body as { id: string }).id;
+    });
+
+    it('returns public flight, cabin, and cancellation details with airport-local times', async () => {
+      const configuredAirline = airlineRecords.get(airline.toString())!;
+      configuredAirline.cancellationPolicy = {
+        tiers: [
+          {
+            daysBeforeDeparture: 7,
+            refundPercentage: 100,
+            internalNote: 'private',
+          },
+          { daysBeforeDeparture: 0, refundPercentage: 0 },
+        ],
+      };
+
+      const cabinResponse = await http()
+        .post(`/api/flights/${flightId}/cabins`)
+        .set('Cookie', `access_token=${moderator.toString()}`)
+        .send({
+          cabinClass: 'Economy',
+          price: 4500,
+          totalSeats: 120,
+          freeBaggageAllowance: 1,
+          maxWeightPerBagKg: 23,
+        })
+        .expect(201);
+      const { id: cabinId } = cabinResponse.body as { id: string };
+      const cabin = findFlight(flightId)!.cabins[0];
+      cabin.bookedSeats = 100;
+      cabin.heldSeats = 10;
+
+      await details()
+        .expect(200)
+        .expect({
+          id: flightId,
+          flightNumber: 'MS777',
+          status: 'Scheduled',
+          airline: {
+            id: airline.toString(),
+            name: 'EgyptAir',
+            code: 'MS',
+            logoUrl: '/api/airlines/logos/example.png',
+            isActive: true,
+          },
+          departureAirport: {
+            iata: 'CAI',
+            name: 'Cairo International Airport',
+            cityId: 'cairo',
+            countryCode: 'EG',
+            timeZone: 'Africa/Cairo',
+          },
+          arrivalAirport: {
+            iata: 'LHR',
+            name: 'Heathrow Airport',
+            cityId: 'london',
+            countryCode: 'GB',
+            timeZone: 'Europe/London',
+          },
+          departureTimeUtc: '2027-06-15T07:00:00.000Z',
+          arrivalTimeUtc: '2027-06-15T12:30:00.000Z',
+          departureTimeLocal: '2027-06-15T10:00:00',
+          arrivalTimeLocal: '2027-06-15T13:30:00',
+          durationMinutes: 330,
+          cabins: [
+            {
+              id: cabinId,
+              cabinClass: 'Economy',
+              totalSeats: 120,
+              price: 4500,
+              freeBaggageAllowance: 1,
+              maxWeightPerBagKg: 23,
+              availableSeats: 10,
+            },
+          ],
+          cancellationPolicy: {
+            tiers: [
+              { daysBeforeDeparture: 7, refundPercentage: 100 },
+              { daysBeforeDeparture: 0, refundPercentage: 0 },
+            ],
+          },
+        });
+    });
+
+    it('returns null for an unconfigured cancellation policy and no cabins for a new flight', async () => {
+      const response = await details().expect(200);
+      expect(response.body).toMatchObject({
+        cancellationPolicy: null,
+        cabins: [],
+      });
+    });
+
+    it('reports departed status after the scheduled time and preserves cancelled status', async () => {
+      const flight = findFlight(flightId)!;
+      jest.mocked(Date.now).mockReturnValue(flight.departureTimeUtc.getTime());
+      const departed = await details().expect(200);
+      expect(departed.body).toMatchObject({ status: 'Departed' });
+
+      flight.status = FlightStatus.CANCELLED;
+      const cancelled = await details().expect(200);
+      expect(cancelled.body).toMatchObject({ status: 'Cancelled' });
+    });
+
+    it('rejects malformed flight IDs and returns 404 for a missing flight or airline', async () => {
+      await details('not-an-id').expect(400);
+      await details(new Types.ObjectId().toString()).expect(404);
+      airlineRecords.delete(airline.toString());
+      await details().expect(404);
+    });
   });
 
   describe('GET /api/flights/search', () => {

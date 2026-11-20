@@ -53,6 +53,21 @@ export class FlightsController {
     return this.flights.search(query);
   }
 
+  @Get(':id')
+  @ApiOperation({
+    summary: 'Get public flight details (FLT-17)',
+    description:
+      'Returns airport-local times, duration, cabin availability and baggage allowances, and the airline cancellation policy when configured.',
+  })
+  @ApiOkResponse({
+    description: 'Flight details. An unset cancellation policy is null.',
+  })
+  @ApiBadRequestResponse({ description: 'Invalid flight ID' })
+  @ApiNotFoundResponse({ description: 'Flight or airline not found' })
+  getDetails(@Param('id', ParseObjectIdPipe) id: string) {
+    return this.flights.getDetails(id);
+  }
+
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.AIRLINE_MODERATOR)
