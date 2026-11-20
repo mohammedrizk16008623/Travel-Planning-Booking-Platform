@@ -18,7 +18,7 @@ Status:
 | Cross-cutting | 18 | 11 | 7 |
 | **All** | **104** | **96** | **8** |
 
-Optional bonuses implemented: 9 (see [Optional bonus requirements](#optional-bonus-requirements)).
+Optional bonuses implemented: 11 (see [Optional bonus requirements](#optional-bonus-requirements)).
 
 ## Accounts & Admin
 
@@ -174,3 +174,5 @@ Optional per section 12 of the brief; built after the mandatory set.
 | ITN-28 | Itinerary PDF export | `GET /api/itineraries/{id}/pdf` | Done |
 | BLG-13 | Attach an itinerary to a blog post | `PATCH /api/posts/{id}/itinerary` | Done |
 | GEN-01-B | Email notifications | Sent by SMTP after the action commits (`src/notifications/notification-email.service.ts`); no endpoint of its own. | Done |
+| BON-01 | Admin analytics: bookings and revenue per provider | `GET /api/admin/analytics/providers` | Done |
+| BON-02 | Favourites: saved hotels and public itineraries | `GET /api/favourites`<br>`PUT /api/favourites/{type}/{id}`<br>`DELETE /api/favourites/{type}/{id}` | Done |
