@@ -13,6 +13,7 @@ import {
 } from './schemas/stripe-webhook-event.schema';
 
 import { PaymentsService } from './payments.service';
+import { PaymentsRecoveryService } from './payments-recovery.service';
 import { PaymentsController } from './payments.controller';
 import { StripeClient } from './stripe.config';
 import { BookingPaymentAdapter } from './booking-payment.adapter';
@@ -49,6 +50,7 @@ import { BOOKING_PAYMENT_PROVIDER } from './interfaces/booking-payment.interface
 
   providers: [
     PaymentsService,
+    PaymentsRecoveryService,
     StripeClient,
     ItineraryJwtAuthGuard,
     {

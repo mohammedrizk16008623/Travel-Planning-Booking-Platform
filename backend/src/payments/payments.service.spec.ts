@@ -7,6 +7,7 @@ import {
   BookingType,
   Payment,
   PaymentStatus,
+  PaymentRefundStatus,
 } from './schemas/payment.schema';
 import { BOOKING_PAYMENT_PROVIDER } from './interfaces/booking-payment.interface';
 import {
@@ -24,21 +25,32 @@ describe('PaymentsService', () => {
 
   const exec = jest.fn();
 
-  const mockStripeClient = {
-    client: {
-      paymentIntents: {
-        create: jest.fn(),
-        retrieve: jest.fn(),
-      },
+const mockStripeClient = {
+  client: {
+    paymentIntents: {
+      create: jest.fn(),
+      retrieve: jest.fn(),
+      cancel: jest.fn(),
     },
-  };
+    refunds: {
+      create: jest.fn(),
+      retrieve: jest.fn(),
+      list: jest.fn(),
+    },
+  },
+};
+
 
 const mockBookingProvider = {
   getBookingForUser: jest.fn(),
   getPayableBooking: jest.fn(),
+  getBookingExpirationState: jest.fn(),
   confirmPaidBooking: jest.fn(),
   expireBookingHold: jest.fn(),
+  confirmPaidBookingAtomically: jest.fn(),
+
 };
+
 
   const mockPaymentModel = {
     findById: jest.fn(),
@@ -831,7 +843,9 @@ const mockBookingProvider = {
       }),
     });
     mockWebhookEventModel.updateOne.mockResolvedValue({ modifiedCount: 1 });
-    mockBookingProvider.confirmPaidBooking.mockResolvedValue(undefined);
+    mockBookingProvider.confirmPaidBookingAtomically.mockResolvedValue(
+  'confirmed',
+);
 
     const event = {
       id: 'evt_success_test',
@@ -843,7 +857,7 @@ const mockBookingProvider = {
 
     expect(result).toEqual({ received: true, processed: true });
 
-    expect(mockBookingProvider.confirmPaidBooking).toHaveBeenCalledWith(
+    expect(mockBookingProvider.confirmPaidBookingAtomically).toHaveBeenCalledWith(
       BookingType.FLIGHT,
       bookingId,
       paymentIntentId,
@@ -953,7 +967,7 @@ const mockBookingProvider = {
       }),
     });
 
-    mockBookingProvider.confirmPaidBooking.mockRejectedValue(
+    mockBookingProvider.confirmPaidBookingAtomically.mockRejectedValue(
       new Error('Booking service unavailable'),
     );
 
@@ -995,7 +1009,7 @@ const mockBookingProvider = {
       errorMessage: 'Booking service unavailable',
     });
 
-    expect(mockBookingProvider.confirmPaidBooking).toHaveBeenCalledTimes(1);
+    expect(mockBookingProvider.confirmPaidBookingAtomically).toHaveBeenCalledTimes(1);
 
     expect(mockWebhookEventModel.updateOne).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1009,6 +1023,215 @@ const mockBookingProvider = {
         },
       }),
     );
+  });
+
+  it('never confirms an expired booking after Stripe payment succeeds', async () => {
+    jest
+      .spyOn(service, 'claimPaymentWebhook')
+      .mockResolvedValue('test-payment-lock');
+
+    jest.spyOn(service, 'releasePaymentWebhook').mockResolvedValue(true);
+
+    const paymentId = new Types.ObjectId();
+    const bookingId = new Types.ObjectId().toHexString();
+    const paymentIntentId = 'pi_booking_failure_test';
+
+    const payment = {
+      _id: paymentId,
+      id: paymentId.toHexString(),
+      bookingType: BookingType.FLIGHT,
+      bookingId,
+      stripePaymentIntentId: paymentIntentId,
+      amountMinor: 5000,
+      currency: 'USD',
+      status: PaymentStatus.PROCESSING,
+      bookingConfirmationStatus: BookingConfirmationStatus.NOT_REQUIRED,
+    };
+
+    const intent = {
+      id: paymentIntentId,
+      object: 'payment_intent',
+      amount: 5000,
+      currency: 'usd',
+      status: 'succeeded',
+      metadata: {
+        paymentId: paymentId.toHexString(),
+        bookingType: BookingType.FLIGHT,
+        bookingId,
+      },
+    };
+
+    mockPaymentModel.findOne.mockReturnValue({
+      exec: jest.fn().mockResolvedValue(payment),
+    });
+
+    mockWebhookEventModel.findOneAndUpdate.mockImplementation(
+      (_filter: unknown, update: { $set: { processingToken: string } }) => ({
+        exec: jest.fn().mockResolvedValue({
+          processingToken: update.$set.processingToken,
+        }),
+      }),
+    );
+
+    mockPaymentModel.updateOne.mockResolvedValue({
+      matchedCount: 1,
+      modifiedCount: 1,
+    });
+
+    mockPaymentModel.findById.mockReturnValue({
+      exec: jest.fn().mockResolvedValue({
+        ...payment,
+        status: PaymentStatus.SUCCEEDED,
+        bookingConfirmationStatus: BookingConfirmationStatus.PENDING,
+      }),
+    });
+
+    mockBookingProvider.confirmPaidBookingAtomically.mockResolvedValue(
+  'expired',
+);
+
+    mockWebhookEventModel.updateOne.mockResolvedValue({
+      matchedCount: 1,
+      modifiedCount: 1,
+    });
+    mockStripeClient.client.refunds.list.mockResolvedValue({
+      data: [], has_more: false,
+    });
+    mockStripeClient.client.refunds.create.mockResolvedValue({
+      id: 're_expired_booking',
+      payment_intent: paymentIntentId,
+      amount: 5000,
+      currency: 'usd',
+      status: 'succeeded',
+      metadata: { paymentId: paymentId.toHexString(), purpose: 'expired_booking' },
+    });
+
+    const event = {
+      id: 'evt_booking_failure_test',
+      type: 'payment_intent.succeeded',
+      data: { object: intent },
+    } as unknown as Stripe.Event;
+
+    await expect(service.processStripeWebhook(event)).resolves.toEqual({
+      received: true, processed: true,
+    });
+
+    expect(mockBookingProvider.confirmPaidBookingAtomically).toHaveBeenCalledTimes(1);
+    expect(mockBookingProvider.confirmPaidBooking).not.toHaveBeenCalled();
+    expect(mockStripeClient.client.refunds.create).toHaveBeenCalledWith(
+      {
+        payment_intent: paymentIntentId,
+        amount: 5000,
+        metadata: {
+          paymentId: paymentId.toHexString(),
+          purpose: 'expired_booking',
+        },
+      },
+      { idempotencyKey: `expired-booking-refund-${paymentId.toHexString()}` },
+    );
+    expect(mockPaymentModel.updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: paymentId }),
+      { $set: { refundStatus: PaymentRefundStatus.REQUIRED } },
+    );
+    expect(mockPaymentModel.updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        _id: paymentId,
+        webhookProcessingToken: 'test-payment-lock',
+      }),
+      { $set: {
+        refundStatus: PaymentRefundStatus.SUCCEEDED,
+        stripeRefundId: 're_expired_booking',
+      } },
+    );
+    const confirmationWrites = mockPaymentModel.updateOne.mock.calls.filter(
+      (call: unknown[]) =>
+        (call[1] as { $set?: { bookingConfirmationStatus?: BookingConfirmationStatus } })
+          .$set?.bookingConfirmationStatus === BookingConfirmationStatus.CONFIRMED,
+    );
+    expect(confirmationWrites).toHaveLength(0);
+  });
+
+  describe('expired booking refund recovery', () => {
+    const paymentId = new Types.ObjectId();
+    const paymentIntentId = 'pi_refund_recovery';
+    const base = {
+      _id: paymentId,
+      id: paymentId.toHexString(),
+      bookingType: BookingType.FLIGHT,
+      bookingId: 'expired-booking',
+      amountMinor: 5000,
+      currency: 'USD',
+      stripePaymentIntentId: paymentIntentId,
+      status: PaymentStatus.SUCCEEDED,
+      bookingConfirmationStatus: BookingConfirmationStatus.PENDING,
+      refundStatus: PaymentRefundStatus.REQUESTING,
+    };
+
+    beforeEach(() => {
+      jest.spyOn(service, 'claimPaymentWebhook').mockResolvedValue('refund-lock');
+      jest.spyOn(service, 'releasePaymentWebhook').mockResolvedValue(true);
+      mockPaymentModel.updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
+    });
+
+    it('recovers an existing Stripe refund without issuing a duplicate', async () => {
+      mockPaymentModel.findById.mockReturnValue({
+        exec: jest.fn().mockResolvedValue(base),
+      });
+      mockStripeClient.client.refunds.list.mockResolvedValue({
+        data: [{
+          id: 're_existing',
+          payment_intent: paymentIntentId,
+          amount: 5000,
+          currency: 'usd',
+          status: 'succeeded',
+          metadata: { paymentId: paymentId.toHexString(), purpose: 'expired_booking' },
+        }],
+        has_more: false,
+      });
+
+      await expect(service.recoverExpiredBookingRefund(paymentId.toHexString()))
+        .resolves.toBe(PaymentRefundStatus.SUCCEEDED);
+      expect(mockStripeClient.client.refunds.create).not.toHaveBeenCalled();
+      expect(mockPaymentModel.updateOne).toHaveBeenCalledWith(
+        expect.objectContaining({ webhookProcessingToken: 'refund-lock' }),
+        { $set: { refundStatus: PaymentRefundStatus.SUCCEEDED,
+          stripeRefundId: 're_existing' } },
+      );
+    });
+
+    it('refuses another Stripe POST after an uncertain prior request', async () => {
+      mockPaymentModel.findById.mockReturnValue({
+        exec: jest.fn().mockResolvedValue(base),
+      });
+      mockStripeClient.client.refunds.list.mockResolvedValue({
+        data: [], has_more: false,
+      });
+
+      await expect(service.recoverExpiredBookingRefund(paymentId.toHexString()))
+        .rejects.toThrow('Uncertain refund requires reconciliation');
+      expect(mockStripeClient.client.refunds.create).not.toHaveBeenCalled();
+    });
+
+    it('rechecks a known pending refund without requesting another', async () => {
+      mockPaymentModel.findById.mockReturnValue({
+        exec: jest.fn().mockResolvedValue({ ...base,
+          refundStatus: PaymentRefundStatus.PENDING,
+          stripeRefundId: 're_pending',
+        }),
+      });
+      mockStripeClient.client.refunds.retrieve.mockResolvedValue({
+        id: 're_pending',
+        payment_intent: paymentIntentId,
+        amount: 5000,
+        currency: 'usd',
+        status: 'succeeded',
+        metadata: { paymentId: paymentId.toHexString(), purpose: 'expired_booking' },
+      });
+
+      await expect(service.recoverExpiredBookingRefund(paymentId.toHexString()))
+        .resolves.toBe(PaymentRefundStatus.SUCCEEDED);
+      expect(mockStripeClient.client.refunds.create).not.toHaveBeenCalled();
+    });
   });
 
   it('recovers a failed webhook without creating another Stripe PaymentIntent', async () => {
@@ -1112,9 +1335,9 @@ const mockBookingProvider = {
     );
 
     // First booking confirmation fails; second succeeds.
-    mockBookingProvider.confirmPaidBooking
-      .mockRejectedValueOnce(new Error('Booking service unavailable'))
-      .mockResolvedValueOnce(undefined);
+    mockBookingProvider.confirmPaidBookingAtomically
+  .mockRejectedValueOnce(new Error('Booking service unavailable'))
+  .mockResolvedValueOnce('confirmed');
 
     // FIRST DELIVERY: Payment succeeds, booking fails.
     await expect(service.processStripeWebhook(event)).rejects.toThrow(
@@ -1141,7 +1364,7 @@ const mockBookingProvider = {
     );
     expect(webhookStatus).toBe(WebhookEventStatus.COMPLETED);
 
-    expect(mockBookingProvider.confirmPaidBooking).toHaveBeenCalledTimes(2);
+    expect(mockBookingProvider.confirmPaidBookingAtomically).toHaveBeenCalledTimes(2);
 
     expect(mockWebhookEventModel.findOneAndUpdate).toHaveBeenCalledTimes(2);
 
@@ -1229,7 +1452,7 @@ const mockBookingProvider = {
     ).toHaveBeenCalledWith(paymentIntentId);
 
     expect(mockPaymentModel.updateOne).not.toHaveBeenCalled();
-    expect(mockBookingProvider.confirmPaidBooking).not.toHaveBeenCalled();
+    expect(mockBookingProvider.confirmPaidBookingAtomically).not.toHaveBeenCalled();
 
     expect(mockWebhookEventModel.updateOne).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1320,7 +1543,7 @@ const mockBookingProvider = {
     });
 
     expect(mockPaymentModel.updateOne).not.toHaveBeenCalled();
-    expect(mockBookingProvider.confirmPaidBooking).not.toHaveBeenCalled();
+    expect(mockBookingProvider.confirmPaidBookingAtomically).not.toHaveBeenCalled();
   });
 
   afterEach(() => {
@@ -1460,6 +1683,15 @@ const mockBookingProvider = {
     mockWebhookEventModel.updateOne.mockReset();
     mockPaymentModel.findById.mockReset();
     mockStripeClient.client.paymentIntents.retrieve.mockReset();
+    mockStripeClient.client.paymentIntents.cancel.mockReset();
+    mockStripeClient.client.refunds.create.mockReset();
+    mockStripeClient.client.refunds.retrieve.mockReset();
+    mockStripeClient.client.refunds.list.mockReset();
+    mockBookingProvider.getBookingExpirationState.mockReset();
+    mockBookingProvider.confirmPaidBookingAtomically.mockReset();
+    mockBookingProvider.confirmPaidBookingAtomically.mockResolvedValue(
+    'confirmed',
+    );
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -1860,4 +2092,395 @@ describe('getPaymentForUser - historical payment access', () => {
       ).rejects.toThrow(ServiceUnavailableException);
     });
   });
+
+
+
+
+
+
+  describe('cancelPaymentForExpiredBooking', () => {
+    const paymentId = '507f1f77bcf86cd799439011';
+    const bookingId = '507f1f77bcf86cd799439012';
+    const paymentObjectId = new Types.ObjectId(paymentId);
+
+    const makePayment = () => ({
+      id: paymentId,
+      _id: paymentObjectId,
+      bookingType: BookingType.FLIGHT,
+      bookingId,
+      amountMinor: 15000,
+      currency: 'USD',
+      stripePaymentIntentId: 'pi_expiration_test',
+      status: PaymentStatus.PROCESSING,
+      bookingConfirmationStatus: BookingConfirmationStatus.NOT_REQUIRED,
+    });
+
+    const makeIntent = (status: string) => ({
+      id: 'pi_expiration_test',
+      amount: 15000,
+      currency: 'usd',
+      status,
+      metadata: {
+        paymentId,
+        bookingType: BookingType.FLIGHT,
+        bookingId,
+      },
+    });
+
+    beforeEach(() => {
+      mockPaymentModel.findById.mockImplementation(() => ({
+        exec: jest.fn().mockResolvedValue(makePayment()),
+      }));
+
+      // Return the dynamically generated token.
+      mockPaymentModel.findOneAndUpdate.mockImplementation(
+        (
+          _filter: unknown,
+          update: {
+            $set: {
+              webhookProcessingToken: string;
+            };
+          },
+        ) => ({
+          exec: jest.fn().mockResolvedValue({
+            webhookProcessingToken:
+              update.$set.webhookProcessingToken,
+          }),
+        }),
+      );
+
+      mockPaymentModel.updateOne.mockResolvedValue({
+        matchedCount: 1,
+        modifiedCount: 1,
+      });
+
+      mockBookingProvider.getBookingExpirationState.mockResolvedValue({
+        bookingId,
+        status: 'Expired',
+        holdExpiresAt: new Date(Date.now() - 60_000),
+      });
+
+      mockStripeClient.client.paymentIntents.retrieve.mockResolvedValue(
+        makeIntent('requires_payment_method'),
+      );
+
+      mockStripeClient.client.paymentIntents.cancel.mockResolvedValue(
+        makeIntent('canceled'),
+      );
+    });
+
+    it('cancels a payment for an expired booking', async () => {
+      const result = await service.cancelPaymentForExpiredBooking(
+        paymentId,
+      );
+
+      expect(result).toBe('canceled');
+
+      expect(
+        mockBookingProvider.getBookingExpirationState,
+      ).toHaveBeenCalledWith(
+        BookingType.FLIGHT,
+        bookingId,
+      );
+
+      expect(
+        mockStripeClient.client.paymentIntents.cancel,
+      ).toHaveBeenCalledWith('pi_expiration_test');
+
+      // One update persists cancellation; another releases the lock.
+      expect(mockPaymentModel.updateOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          _id: paymentObjectId,
+          webhookProcessingToken: expect.any(String),
+        }),
+        {
+          $set: {
+            status: PaymentStatus.CANCELED,
+          },
+        },
+      );
+    });
+
+    it('does not cancel a confirmed booking payment', async () => {
+      mockBookingProvider.getBookingExpirationState.mockResolvedValue({
+        bookingId,
+        status: 'Confirmed',
+        holdExpiresAt: new Date(Date.now() - 60_000),
+      });
+
+      const result = await service.cancelPaymentForExpiredBooking(
+        paymentId,
+      );
+
+      expect(result).toBe('not_expired');
+
+      expect(
+        mockStripeClient.client.paymentIntents.cancel,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('does not cancel a booking whose hold is still valid', async () => {
+      mockBookingProvider.getBookingExpirationState.mockResolvedValue({
+        bookingId,
+        status: 'Pending Payment',
+        holdExpiresAt: new Date(Date.now() + 60_000),
+      });
+
+      const result = await service.cancelPaymentForExpiredBooking(
+        paymentId,
+      );
+
+      expect(result).toBe('not_expired');
+
+      expect(
+        mockStripeClient.client.paymentIntents.cancel,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('synchronizes an already canceled Stripe PaymentIntent', async () => {
+      mockStripeClient.client.paymentIntents.retrieve.mockResolvedValue(
+        makeIntent('canceled'),
+      );
+
+      const result = await service.cancelPaymentForExpiredBooking(
+        paymentId,
+      );
+
+      expect(result).toBe('already_canceled');
+
+      expect(
+        mockStripeClient.client.paymentIntents.cancel,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('does not cancel a successfully paid intent', async () => {
+      mockStripeClient.client.paymentIntents.retrieve.mockResolvedValue(
+        makeIntent('succeeded'),
+      );
+
+      const result = await service.cancelPaymentForExpiredBooking(
+        paymentId,
+      );
+
+      expect(result).toBe('reconciliation_required');
+
+      expect(
+        mockStripeClient.client.paymentIntents.cancel,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('does not cancel when another worker owns the payment lock', async () => {
+      mockPaymentModel.findOneAndUpdate.mockReturnValue({
+        exec: jest.fn().mockResolvedValue(null),
+      });
+
+      await expect(
+        service.cancelPaymentForExpiredBooking(paymentId),
+      ).rejects.toThrow(ServiceUnavailableException);
+
+      expect(
+        mockStripeClient.client.paymentIntents.retrieve,
+      ).not.toHaveBeenCalled();
+
+      expect(
+        mockStripeClient.client.paymentIntents.cancel,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('rejects mismatched Stripe payment details', async () => {
+      mockStripeClient.client.paymentIntents.retrieve.mockResolvedValue({
+        ...makeIntent('requires_payment_method'),
+        amount: 99999,
+      });
+
+      await expect(
+        service.cancelPaymentForExpiredBooking(paymentId),
+      ).rejects.toThrow(ConflictException);
+
+      expect(
+        mockStripeClient.client.paymentIntents.cancel,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('does not persist cancellation when Stripe fails', async () => {
+      mockStripeClient.client.paymentIntents.cancel.mockRejectedValue(
+        new Error('Stripe cancellation temporarily unavailable'),
+      );
+
+      await expect(
+        service.cancelPaymentForExpiredBooking(paymentId),
+      ).rejects.toThrow(
+        'Stripe cancellation temporarily unavailable',
+      );
+
+      const cancellationUpdates =
+        mockPaymentModel.updateOne.mock.calls.filter(
+          (call: unknown[]) => {
+            const update = call[1] as {
+              $set?: { status?: PaymentStatus };
+            };
+
+            return update?.$set?.status === PaymentStatus.CANCELED;
+          },
+        );
+
+      expect(cancellationUpdates).toHaveLength(0);
+    });
+
+
+it('recovers when Stripe canceled the intent but local persistence failed', async () => {
+  // Simulate successful cancellation at Stripe.
+  mockStripeClient.client.paymentIntents.cancel.mockResolvedValue(
+    makeIntent('canceled'),
+  );
+
+  // The first cancellation persistence attempt fails,
+  // while lock release succeeds.
+  mockPaymentModel.updateOne
+    .mockResolvedValueOnce({
+      matchedCount: 0,
+      modifiedCount: 0,
+    })
+    .mockResolvedValueOnce({
+      matchedCount: 1,
+      modifiedCount: 1,
+    });
+
+  await expect(
+    service.cancelPaymentForExpiredBooking(paymentId),
+  ).rejects.toThrow(ServiceUnavailableException);
+
+  expect(
+    mockStripeClient.client.paymentIntents.cancel,
+  ).toHaveBeenCalledTimes(1);
+
+  // On retry, Stripe confirms that the intent
+  // was already canceled.
+  mockStripeClient.client.paymentIntents.retrieve.mockResolvedValue(
+    makeIntent('canceled'),
+  );
+
+  mockPaymentModel.updateOne.mockResolvedValue({
+    matchedCount: 1,
+    modifiedCount: 1,
+  });
+
+  const result =
+    await service.cancelPaymentForExpiredBooking(paymentId);
+
+  expect(result).toBe('already_canceled');
+
+  // The retry must not attempt Stripe cancellation again.
+  expect(
+    mockStripeClient.client.paymentIntents.cancel,
+  ).toHaveBeenCalledTimes(1);
+
+  expect(mockPaymentModel.updateOne).toHaveBeenCalledWith(
+    expect.objectContaining({
+      _id: paymentObjectId,
+      webhookProcessingToken: expect.any(String),
+    }),
+    {
+      $set: {
+        status: PaymentStatus.CANCELED,
+      },
+    },
+  );
+});
+
+
+it('does not persist cancellation after losing its processing lease', async () => {
+  // Stripe reports successful cancellation.
+  mockStripeClient.client.paymentIntents.cancel.mockResolvedValue(
+    makeIntent('canceled'),
+  );
+
+  // Simulate MongoDB rejecting the cancellation update
+  // because the processing lease is no longer valid.
+  mockPaymentModel.updateOne
+    .mockResolvedValueOnce({
+      matchedCount: 0,
+      modifiedCount: 0,
+    })
+    .mockResolvedValueOnce({
+      matchedCount: 0,
+      modifiedCount: 0,
+    });
+
+  await expect(
+    service.cancelPaymentForExpiredBooking(paymentId),
+  ).rejects.toThrow(ServiceUnavailableException);
+
+  const cancellationUpdate =
+    mockPaymentModel.updateOne.mock.calls.find(
+      (call: unknown[]) => {
+        const update = call[1] as {
+          $set?: { status?: PaymentStatus };
+        };
+
+        return update?.$set?.status === PaymentStatus.CANCELED;
+      },
+    );
+
+  expect(cancellationUpdate).toBeDefined();
+
+  const filter = cancellationUpdate?.[0] as {
+    webhookProcessingToken: string;
+    webhookProcessingLeaseExpiresAt: {
+      $gt: Date;
+    };
+  };
+
+  expect(typeof filter.webhookProcessingToken).toBe('string');
+
+  expect(
+    filter.webhookProcessingLeaseExpiresAt.$gt,
+  ).toBeInstanceOf(Date);
+
+  expect(
+    mockStripeClient.client.paymentIntents.cancel,
+  ).toHaveBeenCalledTimes(1);
+});
+
+
+it('recovers when Stripe cancellation succeeds but its response is lost', async () => {
+  mockStripeClient.client.paymentIntents.retrieve
+    .mockResolvedValueOnce(makeIntent('requires_payment_method'))
+    .mockResolvedValueOnce(makeIntent('canceled'));
+
+  mockStripeClient.client.paymentIntents.cancel.mockRejectedValue(
+    new Error('Stripe response lost'),
+  );
+
+  const result = await service.cancelPaymentForExpiredBooking(
+    paymentId,
+  );
+
+  expect(result).toBe('canceled');
+
+  expect(
+    mockStripeClient.client.paymentIntents.retrieve,
+  ).toHaveBeenCalledTimes(2);
+
+  expect(
+    mockStripeClient.client.paymentIntents.cancel,
+  ).toHaveBeenCalledTimes(1);
+
+  expect(mockPaymentModel.updateOne).toHaveBeenCalledWith(
+    expect.objectContaining({
+      _id: paymentObjectId,
+      webhookProcessingToken: expect.any(String),
+    }),
+    {
+      $set: {
+        status: PaymentStatus.CANCELED,
+      },
+    },
+  );
+});
+
+
+  });
+
+
 });

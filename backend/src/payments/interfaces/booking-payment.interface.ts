@@ -1,4 +1,6 @@
 import { PayableBooking } from '../payment-eligibility';
+import { BookingType } from '../schemas/payment.schema';
+
 
 export interface BookingPaymentProvider {
   getPayableBooking(
@@ -23,6 +25,27 @@ export interface BookingPaymentProvider {
   bookingId: string,
   userId: string,
   ): Promise<{ bookingId: string; userId: string } | null>;
+
+
+getBookingExpirationState(
+  bookingType: 'flight' | 'hotel',
+  bookingId: string,
+): Promise<{
+  bookingId: string;
+  status: string;
+  holdExpiresAt: Date;
+} | null>;
+
+confirmPaidBookingAtomically(
+  bookingType: BookingType,
+  bookingId: string,
+  stripePaymentIntentId: string,
+): Promise<BookingConfirmationOutcome>;
+
 }
 
 export const BOOKING_PAYMENT_PROVIDER = Symbol('BOOKING_PAYMENT_PROVIDER');
+
+export type BookingConfirmationOutcome =
+  | 'confirmed'
+  | 'expired';

@@ -19,6 +19,18 @@ export enum BookingConfirmationStatus {
   CONFIRMED = 'confirmed',
 }
 
+
+export enum PaymentRefundStatus {
+  NOT_REQUIRED = 'not_required',
+  REQUIRED = 'required',
+  REQUESTING = 'requesting',
+  PENDING = 'pending',
+  SUCCEEDED = 'succeeded',
+  FAILED = 'failed',
+  RECONCILIATION_REQUIRED = 'reconciliation_required',
+}
+
+
 export enum BookingType {
   FLIGHT = 'flight',
   HOTEL = 'hotel',
@@ -80,6 +92,25 @@ export class Payment {
     required: true,
   })
   bookingConfirmationStatus!: BookingConfirmationStatus;
+
+
+  @Prop({
+    type: String,
+    enum: Object.values(PaymentRefundStatus),
+    default: PaymentRefundStatus.NOT_REQUIRED,
+    required: true,
+  })
+  refundStatus!: PaymentRefundStatus;
+
+  @Prop({
+    type: String,
+    sparse: true,
+  })
+  stripeRefundId?: string;
+
+  @Prop({ type: Date })
+  refundRequestedAt?: Date;
+
 
   @Prop({ type: String })
   webhookProcessingToken?: string;

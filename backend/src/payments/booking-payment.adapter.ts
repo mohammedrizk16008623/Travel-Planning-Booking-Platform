@@ -1,5 +1,8 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { BookingPaymentProvider } from './interfaces/booking-payment.interface';
+import {
+  BookingPaymentProvider,
+  BookingConfirmationOutcome,
+} from './interfaces/booking-payment.interface';
 import { PayableBooking } from './payment-eligibility';
 
 @Injectable()
@@ -37,4 +40,24 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
       ),
     );
   }
+
+
+getBookingExpirationState(): Promise<{
+  bookingId: string;
+  status: string;
+  holdExpiresAt: Date;
+} | null> {
+  return Promise.reject(
+    new ServiceUnavailableException(
+      'Booking payment integration is not configured',
+    ),
+  );
+}
+confirmPaidBookingAtomically(): Promise<BookingConfirmationOutcome> {
+  return Promise.reject(
+    new ServiceUnavailableException(
+      'Booking payment integration is not configured',
+    ),
+  );
+}
 }
