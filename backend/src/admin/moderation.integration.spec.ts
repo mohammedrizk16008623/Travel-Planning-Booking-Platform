@@ -38,6 +38,8 @@ import { Review, ReviewSchema } from '../hotel-bookings/schemas/review.schema';
 import { Hotel, HotelSchema } from '../hotels/schemas/hotel.schema';
 import { ItineraryCascadeService } from '../itineraries/itinerary-cascade.service';
 import { ItineraryModerationService } from '../itineraries/itinerary-moderation.service';
+import { ItinerariesService } from '../itineraries/itineraries.service';
+import { ReferenceDataModule } from '../itineraries/reference-data.module';
 import {
   Activity,
   ActivitySchema,
@@ -104,6 +106,7 @@ describe('Reports and moderation (GEN-07, GEN-09, GEN-10, MongoDB)', () => {
     });
     moduleRef = await Test.createTestingModule({
       imports: [
+        ReferenceDataModule,
         JwtModule.register({ secret: 'test-secret' }),
         MongooseModule.forRoot(mongo.getUri()),
         MongooseModule.forFeature([
@@ -141,6 +144,7 @@ describe('Reports and moderation (GEN-07, GEN-09, GEN-10, MongoDB)', () => {
         PostAccessService,
         ReviewsService,
         ItineraryModerationService,
+        ItinerariesService,
         ItineraryCascadeService,
         // Fakes: files, notifications, and services the hooks never call.
         { provide: PostImageStorageService, useValue: postFiles },
@@ -274,6 +278,8 @@ describe('Reports and moderation (GEN-07, GEN-09, GEN-10, MongoDB)', () => {
       _id,
       ownerId: authorId,
       title: 'Egypt',
+      countries: ['EG'],
+      startDate: new Date('2027-02-01T00:00:00.000Z'),
       visibility: 'public',
       isHidden: false,
       days: [{ _id: dayId, cityId: 'cairo' }],
@@ -283,7 +289,7 @@ describe('Reports and moderation (GEN-07, GEN-09, GEN-10, MongoDB)', () => {
       itineraryId: _id,
       dayId,
       name: 'Pyramids',
-      images: [{ fileName: 'act-img.png' }],
+      images: [{ _id: new Types.ObjectId(), fileName: 'act-img.png' }],
     });
     await col('budget_entries').insertOne({ itineraryId: _id, dayId });
     return _id;
@@ -579,6 +585,33 @@ describe('Reports and moderation (GEN-07, GEN-09, GEN-10, MongoDB)', () => {
   // ---- GEN-10 direct moderation -----------------------------------------
 
   describe('direct hide and delete (GEN-10)', () => {
+    it('lets admins read a hidden review and itinerary through the moderation API', async () => {
+      const {
+        reviewIds: [review],
+      } = await hotelWithReviews([4]);
+      const plan = await itinerary({ isHidden: true });
+      await http()
+        .patch(`/api/admin/content/review/${review.toString()}/hide`)
+        .set('Cookie', await asAdmin())
+        .expect(200);
+      for (const [type, id] of [
+        ['review', review.toString()],
+        ['itinerary', plan.toString()],
+      ]) {
+        const url = `/api/admin/content/${type}/${id}`;
+        const response = await http()
+          .get(url)
+          .set('Cookie', await asAdmin())
+          .expect(200);
+        expect(response.body).toMatchObject({ id, isHidden: true });
+        await http()
+          .get(url)
+          .set('Cookie', await asUser())
+          .expect(403);
+        await http().get(url).expect(401);
+      }
+    });
+
     it('deletes a post with its comments, likes and image files', async () => {
       const postId = await post();
       await comment(postId);

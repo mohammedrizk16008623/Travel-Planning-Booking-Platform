@@ -37,6 +37,8 @@ import { RefundDetailsService } from './refund-details.service';
 import { RefundsController } from './refunds.controller';
 import { RefundReconciliationService } from './refund-reconciliation.service';
 import { RefundRecoveryService } from './refund-recovery.service';
+import { RefundNotificationsService } from './refund-notifications.service';
+import { RefundAuthorizationService } from './refund-authorization.service';
 
 @Module({
   imports: [
@@ -55,9 +57,11 @@ import { RefundRecoveryService } from './refund-recovery.service';
 
   providers: [
     BookingRefundsService,
+    RefundAuthorizationService,
     RefundDetailsService,
     RefundReconciliationService,
     RefundRecoveryService,
+    RefundNotificationsService,
 
     {
       provide: REFUNDS_STRIPE,
@@ -89,6 +93,7 @@ import { RefundRecoveryService } from './refund-recovery.service';
     BookingRefundsService,
     RefundDetailsService,
     RefundReconciliationService,
+    RefundNotificationsService,
   ],
 })
 export class RefundsModule {}

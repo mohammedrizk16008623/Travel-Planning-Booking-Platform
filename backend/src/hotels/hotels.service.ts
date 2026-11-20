@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model, Types } from 'mongoose';
+import { paginateList } from '../common/list-pagination';
 import { PLATFORM_CURRENCY } from '../itineraries/common/platform-currency';
 import { Hotel, HotelDocument } from './schemas/hotel.schema';
 import { Room, RoomDocument, RoomType } from './schemas/room.schema';
@@ -98,6 +99,9 @@ export type HotelDetails = Omit<Hotel, 'moderatorId'> & {
   _id: Types.ObjectId;
   currency: typeof PLATFORM_CURRENCY;
   availableRooms?: AvailableRoom[];
+  availableRoomsPagination?: ReturnType<
+    typeof paginateList<AvailableRoom>
+  >['meta'];
 };
 
 type RoomCalendarEntry = {
@@ -322,6 +326,7 @@ export class HotelsService {
     hotelId: string,
     checkIn?: string,
     checkOut?: string,
+    roomPage = 1,
   ): Promise<HotelDetails> {
     if ((checkIn === undefined) !== (checkOut === undefined)) {
       throw new BadRequestException(
@@ -335,15 +340,21 @@ export class HotelsService {
       throw new NotFoundException('Hotel not found.');
     }
 
-    const availableRooms =
+    const rooms =
       checkIn !== undefined && checkOut !== undefined
-        ? await this.getAvailableRoomsForHotel(hotelId, checkIn, checkOut)
+        ? paginateList(
+            await this.getAvailableRoomsForHotel(hotelId, checkIn, checkOut),
+            roomPage,
+          )
         : undefined;
 
     return {
       ...publicHotel(hotel),
       currency: PLATFORM_CURRENCY,
-      ...(availableRooms !== undefined ? { availableRooms } : {}),
+      ...(rooms && {
+        availableRooms: rooms.items,
+        availableRoomsPagination: rooms.meta,
+      }),
     };
   }
 

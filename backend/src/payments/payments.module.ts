@@ -16,6 +16,7 @@ import { PaymentsService } from './payments.service';
 import { PaymentsRecoveryService } from './payments-recovery.service';
 import { PaymentsController } from './payments.controller';
 import { StripeClient } from './stripe.config';
+import { RefundsModule } from './refunds/refunds.module';
 import { BookingPaymentAdapter } from './booking-payment.adapter';
 import { BOOKING_PAYMENT_PROVIDER } from './interfaces/booking-payment.interface';
 
@@ -39,6 +40,7 @@ import {
     UsersModule,
     HotelBookingsModule,
     FlightBookingsModule,
+    RefundsModule,
 
     JwtModule.registerAsync({
       inject: [ConfigService],

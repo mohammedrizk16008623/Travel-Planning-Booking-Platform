@@ -64,6 +64,16 @@ export class ModerationController {
     );
   }
 
+  @Get('content/:type/:id')
+  @ApiCookieAuth('access_token')
+  @ApiOperation({ summary: 'Inspect reported or hidden content (GEN-10)' })
+  readContent(
+    @Param() { type, id }: ContentParams,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.moderationService.readContent(type, id, request.user!.userId);
+  }
+
   @Patch('content/:type/:id/hide')
   @ApiCookieAuth('access_token')
   @ApiOperation({

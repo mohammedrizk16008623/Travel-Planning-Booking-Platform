@@ -21,6 +21,7 @@ import { FlightsController } from './flights.controller';
 import { FlightsService } from './flights.service';
 import type { CabinInventory } from './schemas/cabin-inventory.schema';
 import { Flight, FlightSchema, FlightStatus } from './schemas/flight.schema';
+import { NotificationEmailService } from '../notifications/notification-email.service';
 
 describe('POST /api/flights', () => {
   let app: INestApplication<App>;
@@ -33,6 +34,7 @@ describe('POST /api/flights', () => {
   });
   const beforeCabinUpdate = jest.fn();
   const beforeScheduleUpdate = jest.fn();
+  const sendNotificationEmail = jest.fn(() => Promise.resolve());
   const transactionSession = { flightScheduleTest: true };
   const confirmedUserIds = jest.fn<
     Promise<Types.ObjectId[]>,
@@ -330,6 +332,10 @@ describe('POST /api/flights', () => {
           useValue: { insertMany: insertNotifications },
         },
         {
+          provide: NotificationEmailService,
+          useValue: { sendNotification: sendNotificationEmail },
+        },
+        {
           provide: FLIGHT_SCHEDULE_BOOKING_READER,
           useValue: { confirmedUserIds },
         },
@@ -377,6 +383,7 @@ describe('POST /api/flights', () => {
     searchResults.mockReset();
     confirmedUserIds.mockReset().mockResolvedValue([]);
     insertNotifications.mockReset().mockResolvedValue(undefined);
+    sendNotificationEmail.mockClear();
     jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-20T00:00:00Z'));
   });
 
@@ -1177,6 +1184,11 @@ describe('POST /api/flights', () => {
         transactionSession,
       );
       expect(insertNotifications).toHaveBeenCalledTimes(1);
+      expect(sendNotificationEmail).toHaveBeenCalledTimes(2);
+      expect(sendNotificationEmail).toHaveBeenCalledWith(
+        first.toString(),
+        expect.objectContaining({ type: 'flight_schedule_changed' }),
+      );
       const [docs, options] = insertNotifications.mock.calls[0];
       expect(options).toEqual({ session: transactionSession });
       expect(docs.map(({ userId }) => userId?.toString())).toEqual([
@@ -1205,6 +1217,7 @@ describe('POST /api/flights', () => {
       );
 
       await patch().send(revisedTimes).expect(503);
+      expect(sendNotificationEmail).not.toHaveBeenCalled();
       expect(findFlight(flightId)?.departureLocalDate).toBe('2027-06-15');
     });
   });

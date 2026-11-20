@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AuthModule } from '../auth/auth.module';
 import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import {
   ITINERARY_AIRPORT_MODEL,
   RefAirportSchema,
@@ -19,6 +20,7 @@ import { Flight, FlightSchema } from './schemas/flight.schema';
     AuthModule,
     // FLIGHT_SCHEDULE_BOOKING_READER: who to notify of a schedule change.
     FlightBookingsModule,
+    NotificationsModule,
     MongooseModule.forFeature([
       { name: Flight.name, schema: FlightSchema },
       { name: Notification.name, schema: NotificationSchema },

@@ -78,6 +78,7 @@ BookingRefundSchema.index(
   { unique: true, name: 'one_refund_per_booking_reason' },
 );
 BookingRefundSchema.index({ paymentId: 1 });
+BookingRefundSchema.index({ stripeRefundId: 1 }, { sparse: true });
 
 BookingRefundSchema.index({
   status: 1,

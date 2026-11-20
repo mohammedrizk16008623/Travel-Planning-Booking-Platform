@@ -15,6 +15,7 @@ import { AuthService } from '../auth/auth.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
 import { AuditLogsService } from './audit-logs.service';
+import { LIST_PAGE_SIZE, parseListPage } from '../common/list-pagination';
 
 @Injectable()
 export class AdminService {
@@ -254,28 +255,8 @@ export class AdminService {
       throw new ForbiddenException('Administrator access required');
     }
 
-    const parsePositiveInteger = (
-      value: string | undefined,
-      fallback: number,
-      maximum: number,
-    ): number => {
-      if (value === undefined) return fallback;
-
-      if (!/^[1-9]\d*$/.test(value)) {
-        throw new BadRequestException('Invalid pagination parameters');
-      }
-
-      const parsed = Number(value);
-
-      if (!Number.isSafeInteger(parsed) || parsed > maximum) {
-        throw new BadRequestException('Invalid pagination parameters');
-      }
-
-      return parsed;
-    };
-
-    const page = parsePositiveInteger(query.page, 1, 1000000);
-    const limit = parsePositiveInteger(query.limit, 10, 100);
+    const page = parseListPage(query.page, query.limit);
+    const limit = LIST_PAGE_SIZE;
 
     if (
       query.role &&

@@ -190,6 +190,13 @@ prevent duplicate transitions and inconsistent inventory.
   including refunds when appropriate.
 - Duplicate and out-of-order webhook events must not
   cause inconsistent payment or booking states.
+- Subscribe the Stripe test webhook to `refund.created`,
+  `refund.updated`, and `refund.failed` in addition to the existing
+  PaymentIntent events. Booking refund events update the stored outcome and
+  send the traveller one notification per terminal outcome (GEN-01).
+- An airline cancellation ends any remaining seat holds on that flight
+  immediately. Their recorded deadline and Expired status are updated
+  together (FLT-06, GEN-11).
 
 ## 10. Security Requirements
 

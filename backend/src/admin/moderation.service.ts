@@ -6,10 +6,12 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import { LIST_PAGE_SIZE, parseListPage } from '../common/list-pagination';
 import { CommentsService } from '../blog/comments.service';
 import { PostsService } from '../blog/posts.service';
 import { ReviewsService } from '../hotel-bookings/reviews.service';
 import { ItineraryModerationService } from '../itineraries/itinerary-moderation.service';
+import { UserRole } from '../users/schemas/user.schema';
 import { AuditLogsService } from './audit-logs.service';
 import { CreateReportDto } from './dto/create-report.dto';
 import { Resolution } from './dto/moderation.dto';
@@ -25,6 +27,7 @@ import {
  * files, an itinerary's days and activities), so nothing is left behind.
  */
 interface ContentHandler {
+  read(id: Types.ObjectId, adminId: string): Promise<unknown>;
   isPubliclyVisible(id: Types.ObjectId): Promise<boolean>;
   setHidden(id: Types.ObjectId, isHidden: boolean): Promise<void>;
   remove(id: Types.ObjectId): Promise<void>;
@@ -56,26 +59,39 @@ export class ModerationService {
   ) {
     this.handlers = {
       [ContentType.POST]: {
+        read: (id, adminId) =>
+          posts.findOne(
+            id.toString(),
+            { userId: adminId, name: '', role: UserRole.ADMIN },
+            1,
+          ),
         isPubliclyVisible: (id) => posts.isPubliclyVisible(id),
         setHidden: (id, hidden) => posts.setHidden(id, hidden),
         remove: (id) => posts.adminRemove(id),
       },
       [ContentType.COMMENT]: {
+        read: (id) => comments.getForModeration(id),
         isPubliclyVisible: (id) => comments.isPubliclyVisible(id),
         setHidden: (id, hidden) => comments.setHidden(id.toString(), hidden),
         remove: (id) => comments.adminRemove(id),
       },
       [ContentType.REVIEW]: {
+        read: (id) => reviews.getForModeration(id),
         isPubliclyVisible: (id) => reviews.isPubliclyVisible(id),
         setHidden: (id, hidden) => reviews.setHidden(id, hidden),
         remove: (id) => reviews.adminRemove(id),
       },
       [ContentType.ITINERARY]: {
+        read: (id) => itineraries.getForModeration(id),
         isPubliclyVisible: (id) => itineraries.isPubliclyVisible(id),
         setHidden: (id, hidden) => itineraries.setHidden(id, hidden),
         remove: (id) => itineraries.remove(id),
       },
     };
+  }
+
+  readContent(type: ContentType, id: string, adminId: string) {
+    return this.handlers[type].read(new Types.ObjectId(id), adminId);
   }
 
   /**
@@ -125,18 +141,8 @@ export class ModerationService {
       throw new BadRequestException('Invalid report status');
     }
 
-    const page = Number(pageText);
-    const limit = Number(limitText);
-
-    if (
-      !Number.isSafeInteger(page) ||
-      page < 1 ||
-      !Number.isSafeInteger(limit) ||
-      limit < 1 ||
-      limit > 100
-    ) {
-      throw new BadRequestException('Invalid pagination');
-    }
+    const page = parseListPage(pageText, limitText);
+    const limit = LIST_PAGE_SIZE;
 
     const filter: { status: ReportStatus } = {
       status: status as ReportStatus,

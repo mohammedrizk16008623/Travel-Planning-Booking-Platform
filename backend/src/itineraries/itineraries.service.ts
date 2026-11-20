@@ -171,14 +171,20 @@ export class ItinerariesService {
    * The owner's detail view with each day's activities. Used by every
    * endpoint that returns a whole itinerary, so they all have one shape.
    */
-  async buildDetail(itinerary: ItineraryDocument) {
+  async buildDetail(itinerary: ItineraryDocument, includeBookingLinks = true) {
     const filter = { itineraryId: itinerary._id };
     const [activities, budgetEntries, transportCosts, bookings] =
       await Promise.all([
         this.activityModel.find(filter).lean().exec(),
         this.budgetEntryModel.find(filter).lean().exec(),
         this.transportCostModel.find(filter).lean().exec(),
-        this.bookingLinkModel.find(filter).sort({ createdAt: 1 }).lean().exec(),
+        includeBookingLinks
+          ? this.bookingLinkModel
+              .find(filter)
+              .sort({ createdAt: 1 })
+              .lean()
+              .exec()
+          : [],
       ]);
     return toItineraryDetail(itinerary, {
       activities,
