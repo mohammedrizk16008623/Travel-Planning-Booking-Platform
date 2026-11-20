@@ -1,4 +1,3 @@
-
 import {
   Body,
   Controller,
@@ -24,7 +23,6 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import type { AuthenticatedRequest } from '../auth/guards/jwt-auth.guard';
-
 
 @ApiTags('Hotel Reviews')
 @Controller('api')
@@ -100,9 +98,7 @@ export class ReviewsController {
     @Req() request: AuthenticatedRequest,
   ) {
     if (!request.user?.userId) {
-      throw new UnauthorizedException(
-        'Authentication required',
-      );
+      throw new UnauthorizedException('Authentication required');
     }
 
     return this.reviewsService.replyToReview(

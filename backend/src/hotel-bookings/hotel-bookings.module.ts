@@ -60,7 +60,8 @@ import { Review, ReviewSchema } from './schemas/review.schema';
         refunds.forBookingType(BookingType.HOTEL),
     },
   ],
-  // The payments module calls confirmPayment(); later controllers reuse these.
+  // The payments module calls confirmPaymentForStripe(); other modules
+  // reuse the rest.
   exports: [
     HotelBookingsService,
     HotelReservationsService,

@@ -18,7 +18,11 @@ import {
   HOLD_MINUTES,
 } from './flight-bookings.constants';
 import type { RefundPort } from './flight-bookings.constants';
-import { cabinKeys, FlightBookingsService } from './flight-bookings.service';
+import {
+  cabinKeys,
+  FlightBookingsService,
+  refundOnConflict,
+} from './flight-bookings.service';
 import {
   ageOn,
   localDate,
@@ -215,7 +219,13 @@ export class FlightChangeService {
           .lean()
           .exec();
         // The new flight's counters, in the same transaction.
-        if (updated) await this.bookings.syncSeatCounters([newKey], session);
+        if (updated) {
+          await this.bookings.syncSeatCounters(
+            [newKey],
+            session,
+            updated.pendingChange?.expiresAt ?? new Date(),
+          );
+        }
         return updated;
       },
     );
@@ -315,30 +325,49 @@ export class FlightChangeService {
     const flight = await this.bookings
       .requireCatalog()
       .findFlightForBooking(pending.segment.flightId.toString());
-    if (!flight || !flight.bookable) {
+    if (!flight || !flight.bookable || flight.departureTime <= now) {
       throw new ConflictException(
         `Flight ${pending.segment.flightNumber} can no longer be booked; the payment must be refunded.`,
       );
     }
 
     const index = pending.segmentIndex;
-    const applied = await this.bookingModel
-      .findOneAndUpdate(
-        {
-          ...this.unchanged(booking, index),
-          'pendingChange.requestedAt': pending.requestedAt,
-          'pendingChange.expiresAt': { $gt: now },
-        },
-        {
-          $set: this.appliedFields(booking, index, pending.segment, now, {
-            acceptedAt: pending.requestedAt,
-            paymentId,
-          }),
-        },
-        { new: true },
-      )
-      .lean()
-      .exec();
+    const targetKeys = cabinKeys({ segments: [pending.segment] });
+    const applied = await this.bookings.withCabinLocks(
+      targetKeys,
+      async (session) => {
+        const changedAt = new Date();
+        const updated = await this.bookingModel
+          .findOneAndUpdate(
+            {
+              ...this.unchanged(booking, index),
+              'pendingChange.requestedAt': pending.requestedAt,
+              'pendingChange.expiresAt': { $gt: changedAt },
+            },
+            {
+              $set: this.appliedFields(
+                booking,
+                index,
+                pending.segment,
+                changedAt,
+                {
+                  acceptedAt: pending.requestedAt,
+                  paymentId,
+                },
+              ),
+            },
+            { new: true, session },
+          )
+          .lean()
+          .exec();
+        if (updated) {
+          await this.bookings
+            .syncSeatCounters(targetKeys, session, new Date())
+            .catch(refundOnConflict);
+        }
+        return updated;
+      },
+    );
     if (!applied) {
       const latest = (await this.bookingModel
         .findById(_id)
@@ -349,9 +378,9 @@ export class FlightChangeService {
         'The pending flight change was replaced, expired or cancelled; the payment must be refunded.',
       );
     }
-    // Old flight: seat freed; new flight: held seat now booked.
+    // The target cabin was updated in the transaction. Refresh the old cabin.
     await this.bookings.refreshSeatCounters(
-      cabinKeys({ segments: [booking.segments[index], pending.segment] }),
+      cabinKeys({ segments: [booking.segments[index]] }),
     );
     await this.notifyChanged(applied);
     return detailView(applied);

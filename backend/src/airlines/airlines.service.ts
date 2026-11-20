@@ -13,6 +13,7 @@ import type { UploadedImageFile } from '../itineraries/storage/uploaded-image-fi
 import { CreateAirlineDto } from './dto/create-airline.dto';
 import { UpdateAirlineDto } from './dto/update-airline.dto';
 import type { UpdateBaggagePolicyDto } from './dto/update-baggage-policy.dto';
+import type { UpdateCancellationPolicyDto } from './dto/update-cancellation-policy.dto';
 import { Airline } from './schemas/airline.schema';
 import type { AirlineDocument } from './schemas/airline.schema';
 import { AirlineLogoStorageService } from './storage/airline-logo-storage.service';
@@ -112,10 +113,38 @@ export class AirlinesService implements OnModuleInit {
       extraBagPrice: dto.extraBagPrice,
       maxExtraBagsPerPassenger: dto.maxExtraBagsPerPassenger,
     };
+    await this.updateOwnedPolicy(id, moderatorId, { baggagePolicy: policy });
+    return policy;
+  }
+
+  async updateCancellationPolicy(
+    id: string,
+    moderatorId: string,
+    dto: UpdateCancellationPolicyDto,
+  ): Promise<UpdateCancellationPolicyDto> {
+    const policy = {
+      tiers: dto.tiers
+        .map(({ daysBeforeDeparture, refundPercentage }) => ({
+          daysBeforeDeparture,
+          refundPercentage,
+        }))
+        .sort((a, b) => b.daysBeforeDeparture - a.daysBeforeDeparture),
+    };
+    await this.updateOwnedPolicy(id, moderatorId, {
+      cancellationPolicy: policy,
+    });
+    return policy;
+  }
+
+  private async updateOwnedPolicy(
+    id: string,
+    moderatorId: string,
+    changes: Partial<Pick<Airline, 'baggagePolicy' | 'cancellationPolicy'>>,
+  ): Promise<void> {
     const updated = await this.airlines
       .findOneAndUpdate(
         { _id: id, moderatorId },
-        { $set: { baggagePolicy: policy } },
+        { $set: changes },
         { returnDocument: 'after', runValidators: true },
       )
       .exec();
@@ -124,7 +153,6 @@ export class AirlinesService implements OnModuleInit {
       this.requireAssignedModerator(await this.requireAirline(id), moderatorId);
       throw new ConflictException('Airline changed during the update. Retry.');
     }
-    return policy;
   }
 
   private async requireAirline(id: string): Promise<AirlineDocument> {

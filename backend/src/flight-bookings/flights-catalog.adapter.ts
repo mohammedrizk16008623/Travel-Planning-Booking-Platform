@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model, Types } from 'mongoose';
 
 import { Airline } from '../airlines/schemas/airline.schema';
+import { effectiveFlightStatus } from '../flights/flight-status';
 import { Flight, FlightStatus } from '../flights/schemas/flight.schema';
 import { PLATFORM_CURRENCY } from '../itineraries/common/platform-currency';
 import {
@@ -57,6 +58,10 @@ export class FlightsCatalogAdapter implements FlightCatalogPort {
     if (!airline) return null;
 
     const policy = airline.baggagePolicy;
+    const status = effectiveFlightStatus(
+      flight.status,
+      flight.departureTimeUtc,
+    );
     return {
       id: flight._id.toString(),
       airline: {
@@ -71,9 +76,8 @@ export class FlightsCatalogAdapter implements FlightCatalogPort {
       departureTime: flight.departureTimeUtc,
       arrivalTime: flight.arrivalTimeUtc,
       // ACC-15: a deactivated airline's flights cannot be booked.
-      bookable:
-        flight.status === FlightStatus.SCHEDULED && airline.isActive !== false,
-      status: flight.status,
+      bookable: status === FlightStatus.SCHEDULED && airline.isActive !== false,
+      status,
       // PAY-04: one platform currency for every price.
       currency: PLATFORM_CURRENCY,
       cabins: (flight.cabins ?? []).map((cabin) => ({
@@ -92,22 +96,40 @@ export class FlightsCatalogAdapter implements FlightCatalogPort {
           maxExtraBags: policy?.maxExtraBagsPerPassenger ?? 0,
         },
       })),
-      // FLT-09 (airline cancellation policy) is not in the airline schema
-      // yet. With no tiers a user cancellation refunds nothing; an airline
-      // cancellation (FLT-06) always refunds in full.
-      cancellationTiers: [],
+      // Snapshots use hours so bookings created with the existing shape
+      // retain their agreed thresholds.
+      cancellationTiers: (airline.cancellationPolicy?.tiers ?? []).map(
+        ({ daysBeforeDeparture, refundPercentage }) => ({
+          hoursBeforeDeparture: daysBeforeDeparture * 24,
+          refundPercentage,
+        }),
+      ),
     };
   }
 
   async markFlightCancelled(flightId: string): Promise<void> {
     if (!Types.ObjectId.isValid(flightId)) return;
-    // Idempotent; a flight that already departed keeps its status.
-    await this.flights
+    const result = await this.flights
       .updateOne(
-        { _id: flightId, status: FlightStatus.SCHEDULED },
+        {
+          _id: flightId,
+          status: FlightStatus.SCHEDULED,
+          departureTimeUtc: { $gt: new Date() },
+        },
         { $set: { status: FlightStatus.CANCELLED } },
       )
       .exec();
+    if (
+      result.matchedCount === 0 &&
+      !(await this.flights.exists({
+        _id: flightId,
+        status: FlightStatus.CANCELLED,
+      }))
+    ) {
+      throw new ConflictException(
+        'Only scheduled flights before departure can be cancelled.',
+      );
+    }
   }
 
   /**
@@ -121,12 +143,17 @@ export class FlightsCatalogAdapter implements FlightCatalogPort {
     cabinClass: CabinClass,
     counts: { bookedSeats: number; heldSeats: number },
     session?: ClientSession,
+    mustDepartAfter?: Date,
   ): Promise<void> {
     const used = counts.bookedSeats + counts.heldSeats;
     const result = await this.flights
       .updateOne(
         {
           _id: new Types.ObjectId(flightId),
+          ...(mustDepartAfter && {
+            status: FlightStatus.SCHEDULED,
+            departureTimeUtc: { $gt: mustDepartAfter },
+          }),
           cabins: {
             $elemMatch: { cabinClass, totalSeats: { $gte: used } },
           },
@@ -143,6 +170,20 @@ export class FlightsCatalogAdapter implements FlightCatalogPort {
       )
       .exec();
     if (result.matchedCount === 0) {
+      if (mustDepartAfter) {
+        const stillScheduled = await this.flights
+          .exists({
+            _id: flightId,
+            status: FlightStatus.SCHEDULED,
+            departureTimeUtc: { $gt: mustDepartAfter },
+          })
+          .session(session ?? null);
+        if (!stillScheduled) {
+          throw new ConflictException(
+            'This flight was cancelled or departs before the booking could be completed.',
+          );
+        }
+      }
       const exists = await this.flights
         .exists({ _id: flightId, 'cabins.cabinClass': cabinClass })
         .session(session ?? null);

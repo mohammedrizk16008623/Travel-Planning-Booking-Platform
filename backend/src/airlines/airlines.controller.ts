@@ -41,6 +41,7 @@ import { AirlinesService } from './airlines.service';
 import { CreateAirlineDto } from './dto/create-airline.dto';
 import { UpdateAirlineDto } from './dto/update-airline.dto';
 import { UpdateBaggagePolicyDto } from './dto/update-baggage-policy.dto';
+import { UpdateCancellationPolicyDto } from './dto/update-cancellation-policy.dto';
 import { AirlineLogoStorageService } from './storage/airline-logo-storage.service';
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
@@ -176,5 +177,35 @@ export class AirlinesController {
       throw new UnauthorizedException('Authentication required');
     }
     return this.airlines.updateBaggagePolicy(id, request.user.userId, dto);
+  }
+
+  @Put(':id/cancellation-policy')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({
+    summary: 'Set the assigned airline’s cancellation tiers (FLT-09)',
+    description:
+      'Replaces the policy. The highest days-before-departure threshold that applies determines the refund. An empty list clears the policy.',
+  })
+  @ApiOkResponse({ type: UpdateCancellationPolicyDto })
+  @ApiBadRequestResponse({
+    description: 'Invalid airline ID or cancellation tiers',
+  })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  @ApiForbiddenResponse({ description: 'Assigned airline moderator required' })
+  @ApiNotFoundResponse({ description: 'Airline not found' })
+  @ApiConflictResponse({
+    description: 'Airline assignment changed during the write',
+  })
+  updateCancellationPolicy(
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() dto: UpdateCancellationPolicyDto,
+  ) {
+    if (!request.user) {
+      throw new UnauthorizedException('Authentication required');
+    }
+    return this.airlines.updateCancellationPolicy(id, request.user.userId, dto);
   }
 }

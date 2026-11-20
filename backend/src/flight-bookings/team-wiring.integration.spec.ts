@@ -5,7 +5,11 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { Model, Types } from 'mongoose';
 
 import { Airline, AirlineSchema } from '../airlines/schemas/airline.schema';
-import { Flight, FlightSchema } from '../flights/schemas/flight.schema';
+import {
+  Flight,
+  FlightSchema,
+  FlightStatus,
+} from '../flights/schemas/flight.schema';
 import {
   ITINERARY_AIRPORT_MODEL,
   ITINERARY_CITY_MODEL,
@@ -308,6 +312,107 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
     await bookings.refreshSeatCounters([`${flightId}:Economy`]);
     expect(await cabin()).toMatchObject({ heldSeats: 0, hasBookings: true });
   });
+
+  it('uses the airline policy agreed for the hold to calculate the refund (FLT-09)', async () => {
+    const airlines = moduleRef.get<Model<Airline>>(getModelToken(Airline.name));
+    const filter = { code: 'MS' };
+    await airlines.updateOne(filter, {
+      $set: {
+        cancellationPolicy: {
+          tiers: [
+            { daysBeforeDeparture: 1, refundPercentage: 30 },
+            { daysBeforeDeparture: 7, refundPercentage: 80 },
+            { daysBeforeDeparture: 14, refundPercentage: 100 },
+          ],
+        },
+      },
+    });
+    try {
+      const held = await hold(1, 0);
+      expect(held.policies[0].cancellationTiers).toEqual([
+        { hoursBeforeDeparture: 336, refundPercentage: 100 },
+        { hoursBeforeDeparture: 168, refundPercentage: 80 },
+        { hoursBeforeDeparture: 24, refundPercentage: 30 },
+      ]);
+      await bookings.submitDetails(user.toString(), {
+        bookingId: held.id,
+        passengers: [passengers[0]],
+        acceptPolicies: true,
+      });
+      await payments.confirmPaidBooking(held.id, 'pi_policy_snapshot');
+
+      await airlines.updateOne(filter, {
+        $set: { cancellationPolicy: { tiers: [] } },
+      });
+      await expect(
+        mine.previewCancellation(user.toString(), held.id),
+      ).resolves.toMatchObject({
+        totalPaid: 150,
+        refundAmount: 120,
+        refundPercentage: 80,
+      });
+    } finally {
+      await airlines.updateOne(filter, { $set: { cancellationPolicy: null } });
+    }
+  });
+
+  it.each([FlightStatus.DEPARTED, FlightStatus.CANCELLED])(
+    'reports %s and refuses to confirm the existing hold (FLT-30)',
+    async (status) => {
+      const held = await hold(1, 0);
+      await bookings.submitDetails(user.toString(), {
+        bookingId: held.id,
+        passengers: [passengers[0]],
+        acceptPolicies: true,
+      });
+      const changes =
+        status === FlightStatus.DEPARTED
+          ? { departureTimeUtc: new Date(Date.now() - 1000) }
+          : { status: FlightStatus.CANCELLED };
+      await flights.updateOne({ _id: flightId }, { $set: changes });
+      try {
+        await expect(
+          catalog.findFlightForBooking(flightId),
+        ).resolves.toMatchObject({
+          status,
+          bookable: false,
+        });
+        await expect(
+          airlineBookings.listFlightBookings(moderator.toString(), flightId, {
+            page: 1,
+          }),
+        ).resolves.toMatchObject({ flight: { status } });
+        await expect(hold(1, 0)).rejects.toBeInstanceOf(ConflictException);
+        await expect(
+          bookings.confirmPayment(held.id, 'pi_flight_unavailable'),
+        ).rejects.toThrow(
+          'This flight was cancelled or departs before the booking could be completed. The payment must be refunded.',
+        );
+        await expect(
+          payments.confirmPaidBookingAtomically(
+            held.id,
+            'pi_flight_unavailable',
+          ),
+        ).resolves.toBe('expired');
+        await expect(
+          bookingModel.findById(held.id).lean().exec(),
+        ).resolves.toMatchObject({
+          status: FlightBookingStatus.PENDING_PAYMENT,
+        });
+        expect(await cabin()).toMatchObject({ bookedSeats: 0 });
+      } finally {
+        await flights.updateOne(
+          { _id: flightId },
+          {
+            $set: {
+              status: FlightStatus.SCHEDULED,
+              departureTimeUtc: departure,
+            },
+          },
+        );
+      }
+    },
+  );
 
   it('pays through the PAY-01 provider shape, then shows up in itineraries and schedule changes', async () => {
     const held = await hold();

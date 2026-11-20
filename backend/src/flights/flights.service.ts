@@ -13,6 +13,7 @@ import {
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model, Types, mongo } from 'mongoose';
 import type { ClientSession, QueryFilter } from 'mongoose';
+import type { AirlineCancellationPolicy } from '../airlines/schemas/cancellation-policy.schema';
 import { ITINERARY_AIRPORT_MODEL } from '../itineraries/schemas/reference-data.schema';
 import type { RefAirport } from '../itineraries/schemas/reference-data.schema';
 import { Notification } from '../notifications/schemas/notification.schema';
@@ -44,6 +45,7 @@ import {
   type FlightSearchLeg,
   type FlightSearchPage,
 } from './flight-search.pipeline';
+import { effectiveFlightStatus } from './flight-status';
 import type { CabinInventory } from './schemas/cabin-inventory.schema';
 import { Flight, FlightStatus } from './schemas/flight.schema';
 
@@ -58,9 +60,7 @@ interface FlightDetailsAirline {
   name: string;
   logoUrl?: string | null;
   isActive: boolean;
-  cancellationPolicy?: {
-    tiers: { daysBeforeDeparture: number; refundPercentage: number }[];
-  } | null;
+  cancellationPolicy?: AirlineCancellationPolicy | null;
 }
 
 interface FlightTimeZones {
@@ -151,10 +151,7 @@ export class FlightsService implements OnModuleInit {
     return {
       id: flight._id.toString(),
       flightNumber: flight.flightNumber,
-      status:
-        flight.status === FlightStatus.SCHEDULED && departureMs <= Date.now()
-          ? FlightStatus.DEPARTED
-          : flight.status,
+      status: effectiveFlightStatus(flight.status, flight.departureTimeUtc),
       airline: {
         id: airline._id.toString(),
         name: airline.name,
@@ -438,8 +435,8 @@ export class FlightsService implements OnModuleInit {
       );
     }
     if (
-      flight.status !== FlightStatus.SCHEDULED ||
-      flight.departureTimeUtc.getTime() <= Date.now()
+      effectiveFlightStatus(flight.status, flight.departureTimeUtc) !==
+      FlightStatus.SCHEDULED
     ) {
       throw new ConflictException(
         'Only scheduled flights before departure can be edited',
@@ -614,7 +611,7 @@ export class FlightsService implements OnModuleInit {
       departureTimeUtc: flight.departureTimeUtc,
       arrivalTimeUtc: flight.arrivalTimeUtc,
       departureLocalDate: flight.departureLocalDate,
-      status: flight.status,
+      status: effectiveFlightStatus(flight.status, flight.departureTimeUtc),
     };
   }
 
@@ -661,8 +658,11 @@ export class FlightsService implements OnModuleInit {
         );
       }
       if (
-        flight.status !== FlightStatus.SCHEDULED ||
-        flight.departureTimeUtc <= now
+        effectiveFlightStatus(
+          flight.status,
+          flight.departureTimeUtc,
+          now.getTime(),
+        ) !== FlightStatus.SCHEDULED
       ) {
         throw new ConflictException(
           'Cabins can only be added to a scheduled flight before departure',
@@ -697,8 +697,11 @@ export class FlightsService implements OnModuleInit {
     }
     const now = new Date(Date.now());
     if (
-      flight.status !== FlightStatus.SCHEDULED ||
-      flight.departureTimeUtc <= now
+      effectiveFlightStatus(
+        flight.status,
+        flight.departureTimeUtc,
+        now.getTime(),
+      ) !== FlightStatus.SCHEDULED
     ) {
       throw new ConflictException(
         'Cabins can only be edited on a scheduled flight before departure',

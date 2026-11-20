@@ -28,7 +28,9 @@ export function parseStay(checkInStr: string, checkOutStr: string) {
   const checkOut = parseDateOnly(checkOutStr, 'checkOut');
 
   if (checkOut <= checkIn) {
-    throw new BadRequestException('Check-out date must be after check-in date.');
+    throw new BadRequestException(
+      'Check-out date must be after check-in date.',
+    );
   }
   if (checkIn < startOfTodayUTC()) {
     throw new BadRequestException('Check-in date cannot be in the past.');

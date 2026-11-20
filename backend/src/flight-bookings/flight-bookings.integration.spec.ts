@@ -873,6 +873,54 @@ describe('Flight bookings over HTTP', () => {
         .expect(400);
     });
 
+    it('uses the outbound tier on the entire round trip', async () => {
+      const outbound = catalog.add(flight({ departsInHours: 100 }));
+      const inbound = catalog.add(
+        flight({
+          origin: DXB,
+          destination: CAI,
+          departsInHours: 190,
+          cancellationTiers: [
+            { hoursBeforeDeparture: 24, refundPercentage: 100 },
+          ],
+        }),
+      );
+      const held = await hold(
+        MONA,
+        [outbound, inbound].map((f) => ({
+          flightId: f.id,
+          cabinClass: CabinClass.ECONOMY,
+        })),
+      );
+      expect(held.status).toBe(201);
+      const { id } = held.body as Detail;
+      expect((await submit(id, [adult()])).status).toBe(201);
+      await bookingsService.confirmPayment(id, 'pi_round_trip');
+      const cookie = await as(MONA);
+
+      const preview = await http()
+        .get(`/api/flight-bookings/${id}/cancellation-preview`)
+        .set('Cookie', cookie)
+        .expect(200);
+      expect(preview.body).toMatchObject({
+        totalPaid: 10000,
+        refundAmount: 5000,
+        refundPercentage: 50,
+        segments: [
+          { refundPercentage: 50, refundAmount: 2500 },
+          { refundPercentage: 50, refundAmount: 2500 },
+        ],
+      });
+
+      const cancellation = await http()
+        .post(`/api/flight-bookings/${id}/cancel`)
+        .set('Cookie', cookie)
+        .expect(200);
+      expect(cancellation.body).toMatchObject({
+        cancellation: { refundAmount: 5000, refundPercentage: 50 },
+      });
+    });
+
     it('gives no refund when no tier applies, and asks no refund for 0', async () => {
       const f = catalog.add(flight({ departsInHours: 10 }));
       const id = await confirmedBooking(f);

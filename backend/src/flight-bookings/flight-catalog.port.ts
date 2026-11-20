@@ -76,8 +76,7 @@ export interface FlightForBooking {
   departureTime: Date;
   arrivalTime: Date;
   /**
-   * false when the flight is cancelled or the airline is deactivated
-   * (ACC-15): it cannot be booked, but existing bookings stay valid.
+   * Only scheduled flights before departure at active airlines are bookable.
    */
   bookable: boolean;
   /** 'Cancelled' once the airline cancelled it (FLT-06). */
@@ -97,12 +96,14 @@ export interface FlightCatalogPort {
    * Optional: stores the seats booked (Confirmed or Completed) and held
    * (live holds) in one cabin, as counted by flight bookings, inside the
    * booking's transaction. Throws 409 if the cabin has fewer seats.
+   * If mustDepartAfter is set, the flight must still be scheduled after it.
    */
   syncSeatCounters?(
     flightId: string,
     cabinClass: CabinClass,
     counts: { bookedSeats: number; heldSeats: number },
     session?: ClientSession,
+    mustDepartAfter?: Date,
   ): Promise<void>;
 
   /**

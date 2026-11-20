@@ -1,20 +1,22 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsDateString, IsEnum, IsOptional, IsString } from 'class-validator';
+import { IsEnum, IsOptional, IsString, Matches } from 'class-validator';
 import { AvailabilityRangeType } from '../schemas/room-availability.schema';
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 export class CreateRoomAvailabilityDto {
   @ApiProperty({
     example: '2026-12-01',
     description: 'Start date (ISO YYYY-MM-DD)',
   })
-  @IsDateString()
+  @Matches(DATE_ONLY, { message: 'must be a date (YYYY-MM-DD)' })
   startDate: string;
 
   @ApiProperty({
     example: '2026-12-31',
     description: 'End date (ISO YYYY-MM-DD, must be > startDate)',
   })
-  @IsDateString()
+  @Matches(DATE_ONLY, { message: 'must be a date (YYYY-MM-DD)' })
   endDate: string;
 }
 
@@ -29,11 +31,11 @@ export class UpdateRoomAvailabilityDto {
   type: AvailabilityRangeType;
 
   @ApiProperty({ example: '2026-12-10' })
-  @IsDateString()
+  @Matches(DATE_ONLY, { message: 'must be a date (YYYY-MM-DD)' })
   startDate: string;
 
   @ApiProperty({ example: '2026-12-15' })
-  @IsDateString()
+  @Matches(DATE_ONLY, { message: 'must be a date (YYYY-MM-DD)' })
   endDate: string;
 
   @ApiPropertyOptional({ example: 'Plumbing maintenance' })

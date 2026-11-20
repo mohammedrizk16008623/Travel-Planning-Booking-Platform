@@ -64,7 +64,6 @@ export class CreateHotelBookingDto {
   @Type(() => BookingRoomDto)
   rooms!: BookingRoomDto[];
 
-
   @ApiPropertyOptional({
     description:
       'Explicit confirmation that the customer accepts the current hotel policies',
@@ -73,5 +72,4 @@ export class CreateHotelBookingDto {
   @IsOptional()
   @IsBoolean()
   acceptPolicies?: boolean;
-
 }

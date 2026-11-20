@@ -1595,6 +1595,41 @@ Date: 2026-11-20
 Student: Yassin Amr
 Tool: Claude (Claude Code)
 Related Requirement: PAY-03, HTL-21, FLT-09, FLT-27, PAY-01
+Related Requirement: HTL-01, HTL-02, HTL-04, HTL-05, HTL-06, HTL-08, HTL-11, HTL-12, HTL-15, HTL-18, GEN-08, ACC-15
+
+Prompt:
+Let's start then. I got asked and I can do it, let's go. (Fix the problems
+found in the HTL audit of Ziad's and Alaa's work.)
+
+How the output was used:
+Claude fixed the hotel availability and search problems from the audit:
+- One shared "is this room free?" check (RoomAvailabilityService) now used by
+  hotel search, the available-rooms list and the booking hold: a stay
+  covered by adjacent bookable ranges is accepted everywhere; a gap, a
+  blocked night or a reservation still makes the room unavailable.
+- Moderator changes (add/replace/block availability, deactivate or delete a
+  room) now take the same per-room lock as holds and run in one
+  transaction, so they cannot interleave with a hold and a failed
+  replacement keeps the old ranges.
+- HTL-12: the search price is the cheapest room that can actually take part
+  in a booking for the requested guests and rooms; filters and sorting use
+  it.
+- HTL-08: completed stays show as Booked on the room calendar.
+- Bad or missing dates give 400 instead of 500; dates are YYYY-MM-DD.
+- A deactivated hotel's page is hidden; moderatorId is no longer public;
+  search needs a city or a country; photos can only be added through the
+  upload route (GEN-08).
+- Search checks availability in a few queries instead of several per room.
+The old mock-based hotels spec was replaced by tests against a real
+in-memory MongoDB that keep all of its scenarios and add the new ones; each
+fix was also broken on purpose to check a test fails, and the HTL audit was
+run again against the real app.
+
+
+Date: 2026-11-20
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: HTL-16, HTL-17, HTL-20, HTL-21, HTL-23, HTL-24, GEN-10
 
 Prompt:
 (Same request: fix the problems found in the HTL audit.)
@@ -1617,5 +1652,18 @@ RefundsModule (BookingRefundsService) that both booking modules use:
   without it).
 Tests run against an in-memory MongoDB with a fake Stripe client; the full
 app was started to check the wiring.
+Claude fixed the smaller problems in the hotel bookings and reviews code:
+- Editing a review with "rating": null (or "comment": null) is now a 400
+  instead of a server crash (500).
+- The confirmation notification (HTL-17) now includes the hotel, dates,
+  nights, rooms and total, not only the reference.
+- The reservation details now include my review of that stay, also when an
+  admin hid it (GEN-10: hidden content stays visible to its author).
+- Removed an unused leftover confirmPayment method and fixed the formatting
+  and lint errors in these files.
+- Added integration tests against an in-memory MongoDB for the booking
+  flows that had none: hold, payment confirmation (duplicate webhook,
+  second payment), expiry, completion, the three reservation groups,
+  cancellation with each refund tier, and reviews with the hotel rating.
 
 ================================================
