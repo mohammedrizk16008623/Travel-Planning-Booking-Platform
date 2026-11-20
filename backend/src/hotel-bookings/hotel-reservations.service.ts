@@ -323,13 +323,22 @@ export class HotelReservationsService {
           },
         },
       );
-    } catch (error) {
-      this.logger.warn(`Refund request failed: ${String(error)}`);
-      await this.bookingModel.updateOne(
-        { _id: booking._id },
-        { $set: { refundStatus: 'Failed' } },
-      );
-    }
+
+} catch (error) {
+  this.logger.warn(
+    `Refund request requires reconciliation: ${String(error)}`,
+  );
+
+  await this.bookingModel.updateOne(
+    { _id: booking._id },
+    {
+      $set: {
+        refundStatus: 'Pending',
+      },
+    },
+  ).exec();
+}
+
   }
 
   private async notifyCancelled(booking: HotelBookingDocument, refund: number) {
@@ -431,6 +440,7 @@ export class HotelReservationsService {
             percentage: booking.refundPercentage ?? 0,
             amount: booking.refundAmount ?? 0,
             status: booking.refundStatus,
+            refundId: booking.refundId ?? null,
           }
         : null,
       canCancel:
