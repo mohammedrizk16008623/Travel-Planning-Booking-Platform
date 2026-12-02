@@ -25,10 +25,18 @@ import { ItineraryPicker } from "./ItineraryPicker";
  * of yours — title, text, tags, draft or published, images and an optional
  * itinerary.
  */
-export function PostEditor({ post }: { post?: PostDetail }) {
+export function PostEditor({
+  post,
+  notice = [],
+}: {
+  post?: PostDetail;
+  /** Problems from saving the new post (e.g. an image that failed), shown once. */
+  notice?: string[];
+}) {
   const router = useRouter();
   const formId = useId();
   const isEdit = !!post;
+  const [savedId, setSavedId] = useState<string | null>(null);
 
   const [fields, setFields] = useState<PostFields>({
     title: post?.title ?? "",
@@ -40,7 +48,7 @@ export function PostEditor({ post }: { post?: PostDetail }) {
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [warnings, setWarnings] = useState<string[]>([]);
+  const [warnings, setWarnings] = useState<string[]>(notice);
   const [dirty, setDirty] = useState(false);
 
   // New posts: images and itinerary are chosen now and saved right after the post.
@@ -112,12 +120,17 @@ export function PostEditor({ post }: { post?: PostDetail }) {
       await refreshBlogPages({ postId: saved.id, authorId: saved.author.id });
       setDirty(false);
       if (problems.length > 0) {
-        // The post is saved; let the user fix the rest from the edit page.
+        // The post is saved; the edit page shows what failed so it can be fixed there.
         setWarnings(problems);
-        router.replace(`/blog/${saved.id}/edit`);
         setBusy(false);
+        if (!isEdit) {
+          const issues = encodeURIComponent(problems.join("\n").slice(0, 600));
+          router.replace(`/blog/${saved.id}/edit?issues=${issues}`);
+        }
         return;
       }
+      // Saved: say so right away, even if opening the post takes a moment.
+      setSavedId(saved.id);
       router.push(`/blog/${saved.id}`);
     } catch (err) {
       setError(errorMessage(err));
@@ -129,6 +142,14 @@ export function PostEditor({ post }: { post?: PostDetail }) {
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-6">
+      {savedId && (
+        <p role="status" className={ui.alertSuccess}>
+          Saved! Opening your post…{" "}
+          <Link href={`/blog/${savedId}`} className="font-medium underline">
+            Open it now
+          </Link>
+        </p>
+      )}
       {error && (
         <p role="alert" className={ui.alertError}>
           {error}
@@ -263,8 +284,10 @@ export function PostEditor({ post }: { post?: PostDetail }) {
 
       <div className="flex flex-wrap gap-3">
         <button type="submit" className={ui.button} disabled={busy}>
-          {busy
-            ? "Saving…"
+          {savedId
+            ? "Saved ✓"
+            : busy
+              ? "Saving…"
             : isEdit
               ? "Save changes"
               : status === "published"
