@@ -1,0 +1,61 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+
+import { ApiError, errorMessage, settle } from "@/features/blog/api/errors";
+import { getPostAsViewer, getViewer } from "@/features/blog/api/server";
+import {
+  LoadError,
+  LoginRequired,
+  NotAllowed,
+} from "@/features/blog/components/LoginRequired";
+import { PostEditor } from "@/features/blog/components/PostEditor";
+import { isObjectId } from "@/features/blog/format";
+import { ui } from "@/features/blog/ui";
+
+export const metadata: Metadata = { title: "Edit post" };
+
+/** BLG-04 / BLG-08 / BLG-10: edit one of my posts (dynamic SSR + client form). */
+export default function EditPostPage({ params }: PageProps<"/blog/[id]/edit">) {
+  return (
+    <main className={ui.pageNarrow}>
+      <h1 className={`${ui.h1} mb-6`}>Edit post</h1>
+      <Suspense fallback={<div className={`${ui.skeleton} h-96 w-full`} aria-busy="true" />}>
+        <EditForm params={params} />
+      </Suspense>
+    </main>
+  );
+}
+
+async function EditForm({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const returnTo = `/blog/${id}/edit`;
+
+  const viewer = await getViewer();
+  if (!viewer) {
+    return <LoginRequired returnTo={returnTo} message="Log in to edit your post." />;
+  }
+  if (!isObjectId(id)) {
+    return <NotAllowed message="This post could not be found." />;
+  }
+
+  const loaded = await settle(getPostAsViewer(id));
+  if (loaded.ok) {
+    if (!loaded.data.isMine) {
+      return <NotAllowed message="You can only edit your own posts." />;
+    }
+    return <PostEditor post={loaded.data} />;
+  }
+  const error = loaded.error;
+  if (error instanceof ApiError && (error.isNotFound || error.status === 400)) {
+    return <NotAllowed message="This post could not be found." />;
+  }
+  if (error instanceof ApiError && error.isUnauthorized) {
+    return <LoginRequired returnTo={returnTo} message="Your session expired. Log in again." />;
+  }
+  return (
+    <LoadError
+      message={`The post could not be loaded. ${errorMessage(error)}`}
+      retryHref={returnTo}
+    />
+  );
+}
