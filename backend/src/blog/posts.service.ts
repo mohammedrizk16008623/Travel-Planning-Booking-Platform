@@ -337,7 +337,9 @@ export class PostsService {
         $sort:
           options.sort === PostSort.POPULAR
             ? { interactionScore: -1, publishedAt: -1, _id: -1 }
-            : { publishedAt: -1, _id: -1 },
+            : options.sort === PostSort.OLDEST
+              ? { publishedAt: 1, _id: 1 }
+              : { publishedAt: -1, _id: -1 },
       },
       {
         $facet: {
