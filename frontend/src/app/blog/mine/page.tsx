@@ -25,12 +25,8 @@ type SearchParams = Record<string, string | string[] | undefined>;
 export default function MyPostsPage({ searchParams }: PageProps<"/blog/mine">) {
   return (
     <main className={ui.page}>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h1 className={ui.h1}>My posts</h1>
-        <Link href="/blog/new" className={ui.button}>
-          Write a post
-        </Link>
-      </div>
+      {/* "Write a post" is in the blog menu above every blog page. */}
+      <h1 className={`${ui.h1} mb-6`}>My posts</h1>
       <Suspense fallback={<div className={`${ui.skeleton} h-64 w-full`} aria-busy="true" />}>
         <MyPosts searchParams={searchParams} />
       </Suspense>
