@@ -19,6 +19,12 @@ export const metadata: Metadata = {
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
+const SORTS: { value: PostSort; label: string }[] = [
+  { value: "newest", label: "Newest" },
+  { value: "oldest", label: "Oldest" },
+  { value: "popular", label: "Most popular" },
+];
+
 function readQuery(params: SearchParams) {
   const one = (key: string) => {
     const value = params[key];
@@ -26,7 +32,7 @@ function readQuery(params: SearchParams) {
   };
   const q = one("q")?.trim().slice(0, 100) || undefined;
   const sort: PostSort | undefined =
-    one("sort") === "popular" ? "popular" : one("sort") === "newest" ? "newest" : undefined;
+    SORTS.find((option) => option.value === one("sort"))?.value;
   const page = Math.max(1, Math.min(100000, Number.parseInt(one("page") ?? "1", 10) || 1));
   return { q, sort, page };
 }
@@ -139,12 +145,16 @@ async function SearchAndResults({
           <select
             id="blog-sort"
             name="sort"
-            defaultValue={sort ?? ""}
+            // Without a choice, searches are ranked by popularity (BLG-09)
+            // and the plain list shows the newest first.
+            defaultValue={sort ?? (q ? "popular" : "newest")}
             className={ui.input}
           >
-            <option value="">{q ? "Most popular" : "Newest"}</option>
-            <option value="newest">Newest</option>
-            <option value="popular">Most popular</option>
+            {SORTS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
           </select>
         </div>
         <button type="submit" className={ui.button}>

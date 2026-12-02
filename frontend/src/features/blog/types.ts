@@ -4,7 +4,7 @@
  */
 
 export type PostStatus = "draft" | "published";
-export type PostSort = "newest" | "popular";
+export type PostSort = "newest" | "oldest" | "popular";
 
 /** Limits enforced by the backend; mirrored here for inline validation (GEN-02). */
 export const LIMITS = {
