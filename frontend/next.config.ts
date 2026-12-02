@@ -1,7 +1,15 @@
 import type { NextConfig } from "next";
 
+/** Where the NestJS backend runs. */
+const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:3000";
+
 const nextConfig: NextConfig = {
   /* config options here */
+  // Browser requests to /api/... go through the frontend to the backend, so
+  // the backend's httpOnly login cookies work without CORS.
+  async rewrites() {
+    return [{ source: "/api/:path*", destination: `${BACKEND_URL}/api/:path*` }];
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
