@@ -37,6 +37,8 @@ export function PostEditor({
   const formId = useId();
   const isEdit = !!post;
   const [savedId, setSavedId] = useState<string | null>(null);
+  /** The post this "new post" form already created, if any. */
+  const createdId = useRef<string | null>(null);
 
   const [fields, setFields] = useState<PostFields>({
     title: post?.title ?? "",
@@ -72,9 +74,15 @@ export function PostEditor({
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
 
+  /** Any change after a save makes the form editable and savable again. */
+  function markChanged() {
+    setDirty(true);
+    setSavedId(null);
+  }
+
   function update(field: keyof PostFields, value: string) {
     setFields((current) => ({ ...current, [field]: value }));
-    setDirty(true);
+    markChanged();
   }
 
   async function submit(event: React.FormEvent) {
@@ -95,11 +103,17 @@ export function PostEditor({
       status,
     };
     try {
-      const saved = isEdit
-        ? await blogApi.updatePost(post.id, input)
+      // After the first save, this form updates that post instead of
+      // creating another one (e.g. when the user comes back with Back).
+      const existingId = post?.id ?? createdId.current;
+      const saved = existingId
+        ? await blogApi.updatePost(existingId, input)
         : await blogApi.createPost(input);
+      const isNew = !existingId;
+      if (isNew) createdId.current = saved.id;
 
       const problems: string[] = [];
+      // New-post form: upload the images chosen here (edit uploads right away).
       if (!isEdit) {
         for (const file of pendingImages) {
           try {
@@ -108,6 +122,7 @@ export function PostEditor({
             problems.push(`${file.name}: ${errorMessage(err)}`);
           }
         }
+        setPendingImages([]);
       }
       if ((post?.itinerary?.id ?? null) !== itineraryId) {
         try {
@@ -123,7 +138,7 @@ export function PostEditor({
         // The post is saved; the edit page shows what failed so it can be fixed there.
         setWarnings(problems);
         setBusy(false);
-        if (!isEdit) {
+        if (isNew) {
           const issues = encodeURIComponent(problems.join("\n").slice(0, 600));
           router.replace(`/blog/${saved.id}/edit?issues=${issues}`);
         }
@@ -131,6 +146,7 @@ export function PostEditor({
       }
       // Saved: say so right away, even if opening the post takes a moment.
       setSavedId(saved.id);
+      setBusy(false);
       router.push(`/blog/${saved.id}`);
     } catch (err) {
       setError(errorMessage(err));
@@ -252,7 +268,7 @@ export function PostEditor({
                 checked={status === value}
                 onChange={() => {
                   setStatus(value);
-                  setDirty(true);
+                  markChanged();
                 }}
                 className="mt-1"
               />
@@ -270,7 +286,7 @@ export function PostEditor({
       ) : (
         <PendingImages files={pendingImages} onChange={(files) => {
           setPendingImages(files);
-          setDirty(true);
+          markChanged();
         }} />
       )}
 
@@ -278,7 +294,7 @@ export function PostEditor({
         value={itineraryId}
         onChange={(id) => {
           setItineraryId(id);
-          setDirty(true);
+          markChanged();
         }}
       />
 
