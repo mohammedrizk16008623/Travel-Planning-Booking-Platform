@@ -8,6 +8,8 @@ import { EmptyState } from "@/features/blog/components/EmptyState";
 import { LoadError } from "@/features/blog/components/LoginRequired";
 import { Pagination } from "@/features/blog/components/Pagination";
 import { PostCard } from "@/features/blog/components/PostCard";
+import { SortSelect } from "@/features/blog/components/SortSelect";
+import { isPostSort } from "@/features/blog/sorts";
 import type { PostSort } from "@/features/blog/types";
 import { ui } from "@/features/blog/ui";
 
@@ -19,11 +21,6 @@ export const metadata: Metadata = {
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
-const SORTS: { value: PostSort; label: string }[] = [
-  { value: "newest", label: "Newest" },
-  { value: "oldest", label: "Oldest" },
-  { value: "popular", label: "Most popular" },
-];
 
 function readQuery(params: SearchParams) {
   const one = (key: string) => {
@@ -31,8 +28,8 @@ function readQuery(params: SearchParams) {
     return typeof value === "string" ? value : undefined;
   };
   const q = one("q")?.trim().slice(0, 100) || undefined;
-  const sort: PostSort | undefined =
-    SORTS.find((option) => option.value === one("sort"))?.value;
+  const requested = one("sort");
+  const sort: PostSort | undefined = isPostSort(requested) ? requested : undefined;
   const page = Math.max(1, Math.min(100000, Number.parseInt(one("page") ?? "1", 10) || 1));
   return { q, sort, page };
 }
@@ -142,20 +139,13 @@ async function SearchAndResults({
           <label htmlFor="blog-sort" className={ui.label}>
             Sort by
           </label>
-          <select
+          {/* Without a choice, searches rank by popularity (BLG-09) and the
+              plain list shows the newest first. */}
+          <SortSelect
+            key={`${q ?? ""}:${sort ?? ""}`}
             id="blog-sort"
-            name="sort"
-            // Without a choice, searches are ranked by popularity (BLG-09)
-            // and the plain list shows the newest first.
             defaultValue={sort ?? (q ? "popular" : "newest")}
-            className={ui.input}
-          >
-            {SORTS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          />
         </div>
         <button type="submit" className={ui.button}>
           Search
