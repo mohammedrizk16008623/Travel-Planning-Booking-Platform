@@ -1925,3 +1925,67 @@ Swagger docs. I reviewed the code and a real MongoDB test for both, and
 reran the full suite (1334 passing).
 
 ================================================
+Date: 2026-12-02
+Student: Tarek
+Tool: Claude (Claude Code)
+Related Requirement: BLG-01 to BLG-13, GEN-09 (Milestone 2 frontend)
+
+Prompt:
+Build my Milestone 2 part: the Next.js blog pages for all my BLG routes and
+POST /api/reports, following the PDF's rendering strategies (published
+post and author page ISR, listing/search dynamic SSR, editor and drafts SSR
+plus client components, likes and comments client components). The team
+style (GEN-14 to GEN-17) is not pushed yet, so keep the look in one place
+so it can be swapped later, and do not change anyone else's files.
+
+How the output was used:
+- Pages: /blog (search, sort, paging), /blog/[id], /blog/new,
+  /blog/[id]/edit, /blog/mine, /blog/tags/[tag], /authors/[id].
+- Logic in frontend/src/features/blog (API calls, validation, components);
+  visual classes in features/blog/ui.ts. Inline validation mirrors the
+  backend limits; deletes ask for confirmation; empty, loading and error
+  states everywhere. Published posts and author pages are cached with
+  'use cache' and refreshed after the user's own changes (updateTag).
+- Added an /api rewrite in frontend/next.config.ts so the browser reaches
+  the backend through the frontend and the httpOnly login cookie works.
+- Read the Next.js 16 docs shipped in node_modules before writing code
+  (Cache Components, ISR, revalidation).
+
+Verification:
+- tsc and ESLint clean; next build compiled every route.
+- Tested in the browser against the running backend with two temporary
+  accounts: create with validation and image upload, publish, search, tag
+  and author pages, like, comment edit/delete, report, draft visibility,
+  guest views, delete; test accounts and data removed afterwards.
+- Found a backend race in the shared session guard (parallel requests from
+  one session can be treated as a guest); reported to the team, not
+  changed here.
+- I reviewed the code before committing.
+================================================
+Date: 2026-12-02
+Student: Tarek
+Tool: Claude (Claude Code)
+Related Requirement: BLG-01 to BLG-12 (Milestone 2 frontend, fixes after manual testing)
+
+Prompt:
+I tested the blog pages myself in the browser (writer, reader and guest)
+and reported what was wrong: saving looked stuck, the form stayed on
+"Saved" after going back, a second save created a duplicate post, the
+sort menu had "Newest" twice and only applied after pressing Search, I
+wanted an "Oldest" option, My posts had two "Write a post" buttons, and
+the author page had no blog menu. Fix each one.
+
+How the output was used:
+- The form now confirms "Saved! Opening your post…" right away, becomes
+  editable again after any change, and updates the post it already
+  created instead of creating a duplicate. Image errors from creating a
+  post are shown on the edit page.
+- Added sort=oldest to GET /api/posts (my blog module, with tests) and a
+  Newest / Oldest / Most popular menu that re-sorts immediately.
+- Removed the duplicate button and added the blog menu to author pages.
+
+Verification:
+- Each fix reproduced and re-checked in the browser; blog backend tests
+  99/99; frontend tsc and ESLint clean; next build compiles all pages.
+- I reviewed the changes before committing.
+================================================

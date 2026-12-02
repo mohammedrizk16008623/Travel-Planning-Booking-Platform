@@ -32,6 +32,8 @@ export class PageQueryDto {
 export enum PostSort {
   /** Newest published first. */
   NEWEST = 'newest',
+  /** Oldest published first. */
+  OLDEST = 'oldest',
   /** BLG-09: likes + comments, highest first; newest breaks ties. */
   POPULAR = 'popular',
 }
