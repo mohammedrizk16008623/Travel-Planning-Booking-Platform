@@ -3,6 +3,7 @@
 The official requirements workbook defines what the platform must do. This folder tracks where each requirement lives in the code.
 
 - [coverage.md](coverage.md): every workbook requirement (ACC, FLT, HTL, PAY, ITN, BLG, GEN) with its endpoints, notes and status, followed by the optional bonus requirements that are built.
+- [frontend-auth.md](frontend-auth.md): implemented Milestone 2 authentication, account pages and role entry points (Sam).
 
 The API itself is documented in Swagger at `/api/docs` when the backend runs. Almost every endpoint summary names the requirement IDs it serves, so searching Swagger for an ID such as `FLT-22` finds its endpoints. Cross-module contracts are in [../api](../api).
 

@@ -20,6 +20,10 @@ Status:
 
 Optional bonuses implemented: 11 (see [Optional bonus requirements](#optional-bonus-requirements)).
 
+Milestone 2 frontend tracking is separate from the backend counts above:
+[Sam's authentication and account implementation](frontend-auth.md) includes
+ACC-10 return-to-action navigation and ACC-18 seeded-administrator restrictions.
+
 ## Accounts & Admin
 
 | ID | Actor | Requirement | Endpoints | Status |

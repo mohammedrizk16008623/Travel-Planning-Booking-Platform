@@ -4,6 +4,12 @@ import type { NextConfig } from "next";
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:3000";
 
 const nextConfig: NextConfig = {
+  // Server actions can receive passwords; email links can contain single-use
+  // codes. Keep both out of Next's development terminal logs.
+  logging: {
+    serverFunctions: false,
+    incomingRequests: { ignore: [/\/(?:api\/auth\/)?(?:verify-email|reset-password)\?/] },
+  },
   /* config options here */
   // Browser requests to /api/... go through the frontend to the backend, so
   // the backend's httpOnly login cookies work without CORS.
