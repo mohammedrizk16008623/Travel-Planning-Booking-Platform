@@ -2072,3 +2072,40 @@ Verification by Codex:
 - Reviewed API payloads, authorization and response shapes. No human review
   is claimed. This feature is stacked on the authentication PR.
 ================================================
+
+================================================
+Date: 2026-12-06
+Student: Sam
+Tool: OpenAI Codex (ChatGPT, with parallel coding/review agents)
+Related Requirement: GEN-07, GEN-10, BON-01 (Optional)
+
+User prompt:
+My name is Sam. Do my work. Create a feature branch, do the code,
+log AI usage in AI_PROMPTS.txt, submit a pull request, and repeat
+for all of my work. Follow-up: continue your work.
+
+Material implementation instruction used by Codex:
+Implement admin reports/content moderation, audit logs and provider analytics
+using the assigned existing APIs. Verify response shapes, admin-only SSR,
+confirmation, pagination/date filtering, error states and readable content.
+Review integration with public-page caches and test persisted results.
+
+How the output was used:
+- Added report status lists and confirmed dismiss/hide/delete workflows.
+- Added post/comment/review/itinerary inspection and direct hide/delete.
+- Added public blog cache invalidation after successful moderation.
+- Added audit filters/detail views and provider analytics with date periods,
+  settlement-currency totals and provider-level metrics.
+- Added frontend requirement mapping, date/pagination unit checks and real-API
+  browser scenarios. User content is rendered as text and attachment URLs
+  are restricted to the existing media routes.
+
+Verification by Codex:
+- ESLint, TypeScript and production build passed; all five unit checks passed.
+- The complete stack passed 12/12 browser scenarios against disposable
+  MongoDB and real Nest services. Moderation assertions confirm persisted
+  hidden/deleted content and resolved reports; analytics/audit filters were
+  checked against seeded data. Desktop analytics layout inspected.
+- Reviewed exact API shapes and cache behavior. No human review is claimed.
+  This feature is stacked on the account-administration PR.
+================================================
