@@ -1989,3 +1989,50 @@ Verification:
   99/99; frontend tsc and ESLint clean; next build compiles all pages.
 - I reviewed the changes before committing.
 ================================================
+
+================================================
+Date: 2026-12-06
+Student: Sam
+Tool: OpenAI Codex (ChatGPT, with parallel coding/review agents)
+Related Requirement: ACC-01, ACC-02 (Optional), ACC-04, ACC-05, ACC-06,
+ACC-07 (Optional), ACC-07a, ACC-08, ACC-09, ACC-10, ACC-11, ACC-12,
+ACC-13, ACC-18, ACC-19 (Milestone 2 frontend)
+
+User prompt:
+My name is Sam. Do my work.
+1. Create a feature branch.
+2. Do the code.
+3. Log AI usage in AI_PROMPTS.txt
+4. Submit a pull request
+5. Repeat the process for all of my work.
+Follow-up: continue your work.
+
+Context and material follow-up instructions used by Codex:
+Read the supplied project description, verified routes by pair/member and
+workload image. Audit existing Next.js and Nest APIs. Implement Sam's
+assigned authentication/account pages using the exact backend contracts,
+secure cookies, safe return navigation, role guards and existing Next.js
+Cache Components conventions. Build an isolated browser integration harness
+against real Nest services and disposable MongoDB, not the shared database.
+
+How the output was used:
+- Added login/registration, profile/password/deactivation, role entry pages,
+  temporary-password replacement, session refresh, verification and recovery.
+- Added shared API/error/session/UI helpers and the admin navigation shell.
+- Passwords/tokens are not stored in Web Storage. Account deactivation
+  invalidates public blog caches and clears both authentication cookie paths.
+- Added route/requirement documentation and repeatable browser/unit checks.
+- Patched existing Next.js and eslint-config-next 16.4.3 to 16.4.6 and applied
+  compatible transitive fixes after the build's security check. npm audit
+  reports zero frontend findings. Retained Next's generated AGENTS.md.
+- Disabled sensitive development action/verification-link logging.
+
+Verification by Codex:
+- Frontend ESLint and TypeScript passed; production build passed.
+- Return-URL/validation unit checks passed.
+- Integrated browser suite passed 12/12 scenarios across the complete stack,
+  including registration/verification, secure cookies, return navigation,
+  role denial, refresh/inactivity, recovery, profile/password/logout and
+  confirmed/blocked deactivation. Mobile account layout inspected.
+- The code and API shapes were reviewed by Codex. No human review is claimed.
+================================================
