@@ -2036,3 +2036,39 @@ Verification by Codex:
   confirmed/blocked deactivation. Mobile account layout inspected.
 - The code and API shapes were reviewed by Codex. No human review is claimed.
 ================================================
+
+================================================
+Date: 2026-12-06
+Student: Sam
+Tool: OpenAI Codex (ChatGPT, with parallel coding/review agents)
+Related Requirement: ACC-07a, ACC-13, ACC-14, ACC-15, ACC-16, ACC-17
+
+User prompt:
+My name is Sam. Do my work. Create a feature branch, do the code,
+log AI usage in AI_PROMPTS.txt, submit a pull request, and repeat
+for all of my work. Follow-up: continue your work.
+
+Material implementation instruction used by Codex:
+Implement the assigned admin account, moderator, provider and booking pages.
+Inspect exact Nest controllers/DTOs/services. Use the shared cookie/session
+helpers; guard server reads; provide validation, filters, pagination,
+confirmation, errors and useful empty states. Do not invent provider-list
+endpoints. Check changes against a disposable real-API browser sandbox.
+
+How the output was used:
+- Added account search/filter/pagination and suspension/reactivation.
+- Added admin password resets with dismissible temporary-password display.
+- Added moderator creation with role, one provider and a temporary password.
+- Added separate provider deactivation/reactivation with confirmation.
+- Added all-booking inspection, type/status/date filters and provider links.
+- Added public blog cache invalidation after account access changes.
+- Added frontend requirement mapping and browser scenarios.
+
+Verification by Codex:
+- ESLint, TypeScript and the combined production build passed.
+- Browser scenarios passed for moderator assignment and forced password
+  replacement, account pagination/suspension/reactivation/reset, provider
+  controls and preservation of confirmed bookings (12/12 integrated suite).
+- Reviewed API payloads, authorization and response shapes. No human review
+  is claimed. This feature is stacked on the authentication PR.
+================================================
