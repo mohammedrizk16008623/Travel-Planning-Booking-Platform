@@ -83,3 +83,17 @@ export interface MyReview {
   isHidden: boolean;
   moderatorReply: string | null;
 }
+
+export interface HotelReviewList {
+  averageRating: number | null;
+  ratingsCount: number;
+  items: {
+    id: string;
+    rating: number;
+    comment: string | null;
+    reviewerName: string;
+    moderatorReply: string | null;
+    createdAt: string;
+  }[];
+  meta: { page: number; totalPages: number };
+}
