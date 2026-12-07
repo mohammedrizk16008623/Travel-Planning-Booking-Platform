@@ -20,3 +20,23 @@ export interface BookingList {
   counts: Record<BookingGroup, number>;
   meta: { page: number; pageSize: number; totalItems: number; totalPages: number };
 }
+
+export interface BookingDetail extends Omit<BookingSummary, "hotel" | "rooms"> {
+  hotel: BookingSummary["hotel"] & {
+    address?: string;
+    checkInTime?: string;
+    checkOutTime?: string;
+  };
+  rooms: {
+    roomId: string;
+    roomNumber: string;
+    roomType: string;
+    adults: number;
+    childrenAges: number[];
+    pricePerNight: number;
+    subtotal: number;
+  }[];
+  holdExpiresAt: string | null;
+  refund: { percentage: number; amount: number; status: string } | null;
+  canCancel: boolean;
+}
