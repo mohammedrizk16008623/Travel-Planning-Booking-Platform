@@ -47,3 +47,28 @@ export interface CancellationPreview {
   refundPercentage: number;
   refundAmount: number;
 }
+
+export interface BookableRoom {
+  roomId: string;
+  roomNumber: string;
+  type: string;
+  beds: number;
+  maxOccupancy: number;
+  pricePerNight: number;
+  nights: number;
+  totalStayPrice: number;
+}
+
+export interface HotelForBooking {
+  name: string;
+  address: string;
+  currency: string;
+  policy?: {
+    checkInTime?: string;
+    checkOutTime?: string;
+    cancellationTiers?: { daysBeforeCheckIn: number; refundPercentage: number }[];
+    updatedAt?: string;
+  };
+  availableRooms?: BookableRoom[];
+  availableRoomsPagination?: { totalPages: number };
+}
