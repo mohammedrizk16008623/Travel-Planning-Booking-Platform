@@ -97,3 +97,18 @@ export interface HotelReviewList {
   }[];
   meta: { page: number; totalPages: number };
 }
+
+export interface HotelReservationList {
+  items: {
+    id: string;
+    bookingReference: string | null;
+    status: string;
+    guest: { name: string; email: string };
+    rooms: { roomId: string; roomNumber: string; adults: number; children: number }[];
+    checkInDate: string;
+    checkOutDate: string;
+    totalPrice: number;
+    currency: string | null;
+  }[];
+  meta: { page: number; totalPages: number };
+}
