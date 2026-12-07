@@ -7,6 +7,7 @@ import { errorMessage } from "@/features/platform/errors";
 import { requireUser, serverApi } from "@/features/platform/server";
 import { ui } from "@/features/platform/ui";
 import { CancelBooking } from "@/features/hotel-bookings/CancelBooking";
+import { HoldStatus } from "@/features/hotel-bookings/HoldStatus";
 
 type Params = Promise<{ id: string }>;
 
@@ -38,8 +39,12 @@ async function Booking({ params }: { params: Params }) {
       <p className={ui.muted}>{booking.hotel.address}</p>
       <p className="font-semibold">{booking.status} {booking.bookingReference}</p>
 
-      {booking.holdExpiresAt && (
-        <p role="status" className={ui.error}>Not confirmed yet. Your rooms are held while payment is pending.</p>
+      {booking.holdExpiresAt && <HoldStatus expiresAt={booking.holdExpiresAt} />}
+
+      {booking.confirmedAt && !booking.cancelledAt && (
+        <p role="status" className={ui.success}>
+          Your reservation is confirmed. Reference: {booking.bookingReference}. A notification was added to your account.
+        </p>
       )}
 
       <section className={ui.card}>
