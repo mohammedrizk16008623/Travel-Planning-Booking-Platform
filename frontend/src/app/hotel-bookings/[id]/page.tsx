@@ -6,6 +6,7 @@ import { Loading } from "@/features/platform/components";
 import { errorMessage } from "@/features/platform/errors";
 import { requireUser, serverApi } from "@/features/platform/server";
 import { ui } from "@/features/platform/ui";
+import { CancelBooking } from "@/features/hotel-bookings/CancelBooking";
 
 type Params = Promise<{ id: string }>;
 
@@ -72,6 +73,7 @@ async function Booking({ params }: { params: Params }) {
           <p className={ui.muted}>Status: {booking.refund.status}</p>
         </section>
       )}
+    {booking.canCancel && <CancelBooking bookingId={booking.id} />}
     </div>
   );
 }

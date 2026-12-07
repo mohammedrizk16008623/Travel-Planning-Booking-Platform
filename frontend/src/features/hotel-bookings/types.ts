@@ -40,3 +40,10 @@ export interface BookingDetail extends Omit<BookingSummary, "hotel" | "rooms"> {
   refund: { percentage: number; amount: number; status: string } | null;
   canCancel: boolean;
 }
+
+export interface CancellationPreview {
+  totalPrice: number;
+  currency: string | null;
+  refundPercentage: number;
+  refundAmount: number;
+}
