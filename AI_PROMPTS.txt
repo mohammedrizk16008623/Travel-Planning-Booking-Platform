@@ -972,6 +972,87 @@ How the output was used:
 - Fixed TypeScript and ESLint issues.
 ================================================
 ================================================
+Date: 2026-11-16
+Student: Ahmed Alaa Mahmoud
+Tool: Claude
+Related Requirement: HTL-16, HTL-17, HTL-18
+
+Prompt:
+Implement hotel booking creation (HTL-16 to HTL-18): a user books one
+or more rooms of one hotel, held together for 10 minutes or not at all.
+Never let two users reserve the same room for overlapping dates, even
+with concurrent requests (use a MongoDB transaction). Check the rooms
+are active and the guests fit, and tell me what the payments module
+must call to confirm a booking.
+
+How the output was used:
+Used the generated HotelBooking schema, DTOs, HotelBookingsService,
+controller and module. Rooms are locked in sorted order with per-room
+lock documents inside the transaction, and a booking moves from
+Pending Payment to Confirmed, Expired or Cancelled. confirmPayment()
+generates the unique booking reference and is meant to be called by the
+payments module. Fixed the TypeScript strict-property errors in the
+schema and an isolatedModules error (import type) while compiling.
+
+================================================
+Date: 2026-11-17
+Student: Ahmed Alaa Mahmoud
+Tool: Claude
+Related Requirement: HTL-20, HTL-21
+
+Prompt:
+Implement the user's reservation endpoints: a paginated list (10 per
+page) grouped as upcoming, past and cancelled, the details, a
+cancellation preview, and cancelling a Confirmed booking before
+check-in with the hotel's tiered refund (same rule as flights, HTL-10).
+Users only see their own reservations. Leave the refund and the
+notification as hooks for the payments and notifications modules.
+
+How the output was used:
+Used the generated HotelReservationsService and controller. Checked the
+refund rule against the tier fields in the hotel policy schema. A
+cancelled booking is updated atomically, its refund stays Pending until
+the payments hook is connected, and the details show whether the
+booking can still be cancelled.
+
+================================================
+Date: 2026-11-18
+Student: Ahmed Alaa Mahmoud
+Tool: Claude
+Related Requirement: HTL-22
+
+Prompt:
+Implement GET /api/hotels/:id/reservations for the hotel moderator. Only
+the moderator assigned to that hotel may see it (403 for anyone else),
+with paging, a status filter, the guest's name and email, and the
+newest check-in first. Expired holds should be hidden unless asked for.
+
+How the output was used:
+Used the generated moderator controller and service. The ownership
+check compares the logged-in moderator with the moderator assigned to
+the hotel. Expired holds are excluded unless the status filter asks for
+them.
+
+================================================
+Date: 2026-11-18
+Student: Ahmed Alaa Mahmoud
+Tool: Claude
+Related Requirement: HTL-23, HTL-24
+
+Prompt:
+Implement hotel reviews: a user reviews only their own Completed stay,
+once per reservation (rating 1-5, optional comment up to 1000
+characters), and can edit or delete their own review. Add a public
+list of a hotel's reviews, newest first, 10 per page, with the average
+rating, and keep the hotel's rating updated when reviews change.
+
+How the output was used:
+Used the generated Review schema, DTOs, ReviewsService and controller.
+A second review for the same reservation returns 409. The hotel's
+average rating and ratings count are recalculated after every create,
+edit and delete, and are cleared when no reviews remain.
+
+================================================
 Date: 2026-11-18
 Student: Tarek
 Tool: Claude (Claude Code)
@@ -2035,4 +2116,71 @@ Verification by Codex:
   role denial, refresh/inactivity, recovery, profile/password/logout and
   confirmed/blocked deactivation. Mobile account layout inspected.
 - The code and API shapes were reviewed by Codex. No human review is claimed.
+================================================
+
+================================================
+Date: 2026-12-07
+Student: Ahmed Alaa Mahmoud
+Tool: Claude
+Related Requirement: HTL-16, HTL-17, HTL-18
+
+Prompt:
+Build the Next.js frontend for hotel booking (HTL-16 to HTL-18) on top
+of my booking API: a user books one or more rooms of one hotel, enters
+the guests of each room, accepts the hotel's policy, and sees how long
+the 10-minute hold has left. Reuse the team's frontend helpers and guide
+me step by step, listing the files first and then the code for each.
+
+How the output was used:
+Used the generated types, booking page, BookingForm and HoldStatus
+components. The form validates the guests of each room and requires the
+policy to be accepted. The reservation page counts down the hold and
+refreshes its status. I created the files and committed them myself.
+
+================================================
+Date: 2026-12-07
+Student: Ahmed Alaa Mahmoud
+Tool: Claude
+Related Requirement: HTL-20, HTL-21
+
+Prompt:
+Build the pages for a user's own reservations: a paginated list split
+into upcoming, past and cancelled, a details page, and cancellation that
+shows the refund amount before the user confirms.
+
+How the output was used:
+Used the generated list and details pages and the CancelBooking
+component. Cancel is offered only when the API says the booking can
+still be cancelled. Reused the team's ConfirmDialog and Pagination.
+
+================================================
+Date: 2026-12-07
+Student: Ahmed Alaa Mahmoud
+Tool: Claude
+Related Requirement: HTL-22
+
+Prompt:
+Build the hotel moderator's reservations page: the guests, rooms, dates,
+price and status of each booking, with a status filter and paging.
+
+How the output was used:
+Used the generated page under hotels/[id]/reservations. It is limited to
+the hotel moderator role, and the backend checks that the moderator is
+assigned to that hotel.
+
+================================================
+Date: 2026-12-07
+Student: Ahmed Alaa Mahmoud
+Tool: Claude
+Related Requirement: HTL-23, HTL-24, HTL-26
+
+Prompt:
+Build the reviews frontend: a user adds, edits or deletes the review of
+a completed stay; anyone can read a hotel's reviews with its average
+rating; and a hotel moderator can reply to a review.
+
+How the output was used:
+Used the generated ReviewForm, HotelReviews, ReplyForm and the public
+reviews page. The review form appears only on completed stays, and the
+reply box only for moderators on reviews without a reply.
 ================================================
