@@ -8,6 +8,7 @@ import { requireUser, serverApi } from "@/features/platform/server";
 import { ui } from "@/features/platform/ui";
 import { CancelBooking } from "@/features/hotel-bookings/CancelBooking";
 import { HoldStatus } from "@/features/hotel-bookings/HoldStatus";
+import { ReviewForm } from "@/features/hotel-bookings/ReviewForm";
 
 type Params = Promise<{ id: string }>;
 
@@ -79,6 +80,7 @@ async function Booking({ params }: { params: Params }) {
         </section>
       )}
     {booking.canCancel && <CancelBooking bookingId={booking.id} />}
+    {booking.status === "Completed" && <ReviewForm bookingId={booking.id} review={booking.review} />}
     </div>
   );
 }

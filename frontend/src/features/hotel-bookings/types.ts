@@ -41,6 +41,7 @@ export interface BookingDetail extends Omit<BookingSummary, "hotel" | "rooms"> {
   cancelledAt: string | null;
   refund: { percentage: number; amount: number; status: string } | null;
   canCancel: boolean;
+  review: MyReview | null;
 }
 
 export interface CancellationPreview {
@@ -73,4 +74,12 @@ export interface HotelForBooking {
   };
   availableRooms?: BookableRoom[];
   availableRoomsPagination?: { totalPages: number };
+}
+
+export interface MyReview {
+  id: string;
+  rating: number;
+  comment: string | null;
+  isHidden: boolean;
+  moderatorReply: string | null;
 }
