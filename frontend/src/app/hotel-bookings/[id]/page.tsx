@@ -42,6 +42,17 @@ async function Booking({ params }: { params: Params }) {
 
       {booking.holdExpiresAt && <HoldStatus expiresAt={booking.holdExpiresAt} />}
 
+{booking.status === "Pending Payment" &&
+  booking.holdExpiresAt && (
+    <Link
+      href={`/checkout/hotel/${booking.id}/policies`}
+      className={ui.button}
+    >
+      Continue checkout
+    </Link>
+  )}
+
+
       {booking.confirmedAt && !booking.cancelledAt && (
         <p role="status" className={ui.success}>
           Your reservation is confirmed. Reference: {booking.bookingReference}. A notification was added to your account.

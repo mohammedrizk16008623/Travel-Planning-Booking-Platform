@@ -342,6 +342,18 @@ export function PolicyReview({
       ? `/hotel-bookings/${bookingId}`
       : "/account";
 
+
+const paymentPath =
+  `/checkout/${bookingType}/${bookingId}/payment`;
+
+const paymentEligible =
+  acceptedValid &&
+  policies.status === "Pending Payment" &&
+  !!policies.holdExpiresAt &&
+  now !== null &&
+  Date.parse(policies.holdExpiresAt) > now;
+
+
   return (
     <div className="space-y-6">
       <header className="space-y-3">
@@ -413,18 +425,33 @@ export function PolicyReview({
                   policies.acceptedAt,
                 ).toLocaleString()}.`}
             </p>
+          <p className={ui.muted}>
+            Your policy acceptance has been recorded.
+            Continue to secure payment before the
+            booking hold expires.
+          </p>
 
-            <p className={ui.muted}>
-            Please read the provider&apos;s policies carefully
-            before completing your booking.
-            </p>
+{paymentEligible ? (
+  <Link
+    href={paymentPath}
+    className={ui.button}
+  >
+    Continue to secure payment
+  </Link>
+) : (
+  <p role="alert" className={ui.error}>
+    This booking is no longer eligible for payment.
+    Please check its status.
+  </p>
+)}
 
-            <Link
-              href={returnPath}
-              className={ui.secondary}
-            >
-              Return to booking
-            </Link>
+<Link
+  href={returnPath}
+  className={ui.secondary}
+>
+  Return to booking
+</Link>
+
           </div>
         ) : (
           <>

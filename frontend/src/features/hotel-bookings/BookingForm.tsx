@@ -69,7 +69,10 @@ export function BookingForm(props: {
           policyUpdatedAt: props.policyUpdatedAt,
         },
       });
-      router.push(`/hotel-bookings/${booking.id}`);
+router.push(
+  `/checkout/hotel/${booking.id}/policies`,
+);
+
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
