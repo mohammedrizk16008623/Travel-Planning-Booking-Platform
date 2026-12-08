@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 
 import { api } from "@/features/platform/client";
 import { errorMessage } from "@/features/platform/errors";
-import { ui } from "@/features/platform/ui";
+import { contrailUi as ui } from "@/features/platform/contrail-ui";
 
 import type {
   BookingPolicies,

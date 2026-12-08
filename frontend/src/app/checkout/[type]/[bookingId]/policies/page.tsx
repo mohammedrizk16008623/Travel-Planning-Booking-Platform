@@ -19,7 +19,7 @@ import {
   requireUser,
   serverApi,
 } from "@/features/platform/server";
-import { ui } from "@/features/platform/ui";
+import { contrailUi as ui } from "@/features/platform/contrail-ui";
 
 type Params = Promise<{
   type: string;
