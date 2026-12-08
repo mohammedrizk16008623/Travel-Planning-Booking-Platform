@@ -172,7 +172,8 @@ and always when this file does not answer a design question or you are
 unsure. The most useful files:
 
 - `docs/design-direction.md`: the full design rules, palette, type,
-  components, and the home page's scroll story and motion rules.
+  components, and the home page's scroll story and motion rules (copied here
+  as `docs/design/contrail-design-direction.md`).
 - `frontend/src/app/globals.css`: the original tokens and component classes.
 - `frontend/src/components/`: the home page and its 3D scene.
 
@@ -180,6 +181,13 @@ Clone it next to this repository, read-only:
 `git clone --depth 1 https://github.com/aequate/swp-contrail ../swp-contrail`.
 Never commit Contrail's files into this repository except as part of the home
 page migration below.
+
+**The Contrail repository is private.** A copy of its design rules is kept in
+this repository at
+[docs/design/contrail-design-direction.md](docs/design/contrail-design-direction.md),
+so the design is always readable. If you cannot clone the repository, work
+from that copy and the itinerary pages, and tell the user to ask in the group
+chat for access. Do not look for other ways to reach it.
 
 ## The home page: migrate it, do not regenerate it
 
