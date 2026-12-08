@@ -8,6 +8,7 @@ import { errorMessage } from "@/features/platform/errors";
 import { requireUser, serverApi } from "@/features/platform/server";
 import type { SearchParams } from "@/features/platform/types";
 import { ui } from "@/features/platform/ui";
+import { pageFromQuery } from "@/features/platform/pagination";
 
 const GROUPS: BookingGroup[] = ["upcoming", "past", "cancelled"];
 
@@ -25,7 +26,7 @@ export default function HotelBookingsPage({ searchParams }: { searchParams: Sear
 async function Bookings({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   const group = GROUPS.find((g) => g === params.group) ?? "upcoming";
-  const page = Math.max(1, Number(params.page) || 1);
+  const page = pageFromQuery(params.page);
 
   await requireUser(`/hotel-bookings?group=${group}`, ["user"]);
 
@@ -45,13 +46,38 @@ async function Bookings({ searchParams }: { searchParams: SearchParams }) {
           </Link>
         ))}
       </nav>
+  {result.items.length === 0 ? (
+  <section
+    className={`${ui.card} space-y-4`}
+    aria-labelledby="empty-hotel-bookings"
+  >
+    <h2
+      id="empty-hotel-bookings"
+      className={ui.subtitle}
+    >
+      No {group} reservations
+    </h2>
 
-      {result.items.length === 0 ? (
-        <div className={ui.card}>
-          <p className="mb-4">No {group} reservations.</p>
-          <Link href="/hotels" className={ui.button}>Find a hotel</Link>
-        </div>
-      ) : (
+    <p className={ui.muted}>
+      {group === "upcoming"
+        ? "You don't have any upcoming hotel reservations."
+        : `You don't have any ${group} hotel reservations.`}
+    </p>
+
+    <Link
+      href={
+        group === "upcoming"
+          ? "/hotel-bookings?group=past"
+          : "/hotel-bookings?group=upcoming"
+      }
+      className={ui.secondary}
+    >
+      {group === "upcoming"
+        ? "View past reservations"
+        : "View upcoming reservations"}
+    </Link>
+  </section>
+) : (
         <ul className="flex flex-col gap-3">
           {result.items.map((booking) => (
             <li key={booking.id} className={ui.card}>

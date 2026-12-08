@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 
 import { ui } from "../ui";
 
@@ -27,6 +27,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const titleId = useId();
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -44,10 +45,10 @@ export function ConfirmDialog({
         if (!busy) onCancel();
       }}
       className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-lg p-0 shadow-xl backdrop:bg-black/40"
-      aria-labelledby="confirm-title"
+      aria-labelledby={titleId}
     >
       <div className="flex flex-col gap-4 bg-white p-5 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">
-        <h2 id="confirm-title" className={ui.h2}>
+        <h2 id={titleId} className={ui.h2}>
           {title}
         </h2>
         <p className="text-sm">{message}</p>

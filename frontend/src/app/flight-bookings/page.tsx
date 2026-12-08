@@ -15,6 +15,7 @@ import type {
 
 import { formatRefundMajor } from "@/features/refunds/types";
 import { ui } from "@/features/itineraries/ui";
+import { pageFromQuery } from "@/features/platform/pagination";
 
 const GROUPS = [
   "upcoming",
@@ -60,11 +61,7 @@ async function BookingList({
       ? (params.group as FlightBookingGroup)
       : "upcoming";
 
-  const rawPage = Number(params.page);
-  const page =
-    Number.isSafeInteger(rawPage) && rawPage > 0
-      ? rawPage
-      : 1;
+    const page = pageFromQuery(params.page);
 
   await requireUser(
     `/flight-bookings?group=${group}&page=${page}`,
@@ -123,18 +120,38 @@ async function BookingList({
           </Link>
         ))}
       </nav>
+    {bookings.items.length === 0 ? (
+  <section
+    className="panel space-y-4 p-6 sm:p-8"
+    aria-labelledby="empty-flight-bookings"
+  >
+    <h2
+      id="empty-flight-bookings"
+      className={ui.subtitle}
+    >
+      No {group} flight bookings
+    </h2>
 
-      {bookings.items.length === 0 ? (
-        <section className="panel p-8">
-          <h2 className={ui.subtitle}>
-            No {group} bookings
-          </h2>
-          <p className={`${ui.muted} mt-2`}>
-            There are no flight bookings in
-            this category.
-          </p>
-        </section>
-      ) : (
+    <p className={ui.muted}>
+      There are no flight bookings in this
+      category. You can review another
+      booking category.
+    </p>
+
+    <Link
+      href={
+        group === "upcoming"
+          ? "/flight-bookings?group=past"
+          : "/flight-bookings?group=upcoming"
+      }
+      className={ui.secondary}
+    >
+      {group === "upcoming"
+        ? "View past bookings"
+        : "View upcoming bookings"}
+    </Link>
+  </section>
+) : (
         <ul className="space-y-5">
           {bookings.items.map((booking) => (
             <li key={booking.id}>
