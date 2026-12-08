@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { ReferenceDataController } from './reference-data.controller';
 import { ReferenceDataService } from './reference-data.service';
 import {
   ITINERARY_AIRPORT_MODEL,
@@ -18,6 +19,7 @@ import {
       { name: ITINERARY_AIRPORT_MODEL, schema: RefAirportSchema },
     ]),
   ],
+  controllers: [ReferenceDataController],
   providers: [ReferenceDataService],
   exports: [ReferenceDataService, MongooseModule],
 })

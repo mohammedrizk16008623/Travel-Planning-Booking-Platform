@@ -8,7 +8,7 @@ export function PlatformFrame({ children }: { children: ReactNode }) {
     <header className="border-b border-slate-200 bg-white">
       <nav aria-label="Account navigation" className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-8">
         <Link href="/account" className="text-lg font-bold tracking-tight text-sky-900">Travel Platform<span className="ml-3 text-xs font-normal text-slate-500">YOUR NEXT CHAPTER</span></Link>
-        <div className="flex gap-5 text-sm font-semibold"><Link href="/blog">Travel stories</Link><Link href="/account">My account</Link></div>
+        <div className="flex gap-5 text-sm font-semibold"><Link href="/itineraries">Trips</Link><Link href="/blog">Travel stories</Link><Link href="/account">My account</Link></div>
       </nav>
     </header>
     <div id="main-content">{children}</div>
