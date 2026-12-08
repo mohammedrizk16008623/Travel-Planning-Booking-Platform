@@ -20,6 +20,19 @@ MongoDB Atlas database. A team of eight students.
 - Milestone 2 (frontend and integration) is due **11 December 2026**. Mandatory
   requirements come before optional (bonus) ones.
 
+## Before you start
+
+1. **Ask the user which requirement IDs they are working on** (for example
+   `ITN-01` to `ITN-28`, `BON-02`) unless they already said. The team's split
+   is in its group chat, not in this repository, so do not guess it from
+   folder names or git history.
+2. **List every route of those IDs** from Swagger (search for each ID) or
+   [docs/requirements/coverage.md](docs/requirements/coverage.md), optional
+   (bonus) ones included.
+3. **Before calling the work done, check each route on that list is used by a
+   page**, and tell the user which ones are not. A route with no screen is an
+   unfinished requirement, however good the rest looks.
+
 ## Rules that are never broken
 
 1. **Branches.** Branch from `develop` as `feature/<ID>-short-name` or
@@ -68,6 +81,7 @@ MongoDB Atlas database. A team of eight students.
   specs of the modules you touched, and `npm run build`.
 - **Run your feature against the real backend in a browser** before opening
   the PR. Response shapes that were only guessed are the most common bug.
+- Every route of the requirement IDs you worked on is used by a page.
 - Update the requirement's row in `docs/requirements/coverage.md`.
 
 ## Backend conventions
