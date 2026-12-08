@@ -16,7 +16,16 @@ type HotelList = {
   meta: { totalPages: number };
 };
 type FlightList = {
-  items: { id: string; bookingReference: string | null; status: string; route: string; departureLocal: string; totalPrice: number; currency: string }[];
+  items: {
+    id: string;
+    bookingReference: string | null;
+    status: string;
+    route: string;
+    /** The first departure, local to its airport */
+    departureLocal: { date: string; time: string };
+    totalPrice: number;
+    currency: string;
+  }[];
   meta: { totalPages: number };
 };
 
@@ -93,7 +102,7 @@ function LinkBookingForm({ itineraryId, dayId, linked, onDone }: { itineraryId: 
               key: `flight:${b.id}`,
               type: "flight",
               bookingId: b.id,
-              label: `${b.route}, ${b.departureLocal} · ${money(b.totalPrice, b.currency)}${b.bookingReference ? ` · ${b.bookingReference}` : ""}`,
+              label: `${b.route}, ${shortDate(b.departureLocal.date)} ${b.departureLocal.time} · ${money(b.totalPrice, b.currency)}${b.bookingReference ? ` · ${b.bookingReference}` : ""}`,
             });
           }
         } catch {
