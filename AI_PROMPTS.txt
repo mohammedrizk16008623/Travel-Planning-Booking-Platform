@@ -2184,3 +2184,28 @@ Used the generated ReviewForm, HotelReviews, ReplyForm and the public
 reviews page. The review form appears only on completed stays, and the
 reply box only for moderators on reviews without a reply.
 ================================================
+
+Date: 2026-12-08
+Student: Mohammed Fady Rizk
+Tool: ChatGPT
+Related Requirement: PAY-02 (Milestone 2 frontend)
+
+Prompt:
+Guide me step by step through implementing the Next.js frontend for
+PAY-02 (booking policy review and acceptance). Reuse the existing
+frontend architecture and backend APIs. Display hotel cancellation
+policies and check-in/check-out times, flight cancellation and baggage
+policies, and require acceptance before payment. Include validation,
+error handling, and tests.
+
+How the output was used:
+Used the generated types, PolicyReview component, and checkout policies
+page. Implemented policy display, mandatory checkbox acceptance, booking
+hold validation, acceptance timestamps, and hotel policy version checks.
+Reused the team's authentication, API, and UI helpers.
+
+Verification:
+Frontend ESLint and production build passed. All 11 frontend tests
+passed. All 5 backend PAY-02 integration tests passed after resolving
+a local MongoDB temporary storage issue.
+================================================
