@@ -9,7 +9,7 @@ rewritten by `next dev`, so do not put team rules in it.
 
 GIU Software Project I, Winter 2026: a travel planning and booking platform.
 One NestJS backend (`backend/`), one Next.js frontend (`frontend/`), one
-MongoDB Atlas database. Eight students, each owning features.
+MongoDB Atlas database. A team of eight students.
 
 - What to build: the official requirements workbook. Each requirement has an
   ID (ACC-01, FLT-11, HTL-16, PAY-01, ITN-21, BLG-01, GEN-07 and so on).
@@ -28,9 +28,11 @@ MongoDB Atlas database. Eight students, each owning features.
    stacked PR merged that way never reaches `develop`.
 2. **Requirement IDs** go in every commit message, PR title and Swagger summary,
    for example `feat(hotels): cancel a reservation (HTL-21)`.
-3. **Stay in your feature.** Change only the folders of the feature you were
-   asked to work on. If a shared file must change (see "Shared files"), keep the
-   change minimal and say so in the PR description.
+3. **Stay within the task.** Change only what you were asked to work on. Who
+   works on what is agreed in the team's group chat, not in this file, and
+   people have worked on each other's areas, so never assume a folder or a
+   feature belongs to anyone. If a shared file must change (see "Shared
+   files"), keep the change minimal and say so in the PR description.
 4. **Log AI use.** The course requires it. Append an entry to
    [AI_PROMPTS.txt](AI_PROMPTS.txt) in the existing format (date, student, tool,
    requirement IDs, prompt, how the output was used) in the same PR.
@@ -42,7 +44,7 @@ MongoDB Atlas database. Eight students, each owning features.
 7. **Backend validation stays authoritative.** Frontend checks are for comfort
    only and never replace a backend check or authorization.
 8. **Ask before** deleting files, rewriting history, force-pushing, or changing
-   another student's feature.
+   code outside the task you were given.
 
 ## Running it
 
@@ -163,9 +165,11 @@ fill), rounded "SaaS" cards, soft drop shadows, glassmorphism, gradient text,
 purple-to-blue gradients, emoji icons, stock photos, dark surfaces on the home
 page.
 
-**Fallback: the Contrail repository.** When this file does not answer a design
-question, the source of truth is the Contrail repository,
-<https://github.com/aequate/swp-contrail>:
+**The Contrail repository is the design's source of truth**,
+<https://github.com/aequate/swp-contrail>. This section summarizes it. Read
+the repository whenever it helps, as a main reference alongside this file,
+and always when this file does not answer a design question or you are
+unsure. The most useful files:
 
 - `docs/design-direction.md`: the full design rules, palette, type,
   components, and the home page's scroll story and motion rules.
@@ -182,7 +186,7 @@ page migration below.
 The home page is Contrail's 3D scroll story (three.js WebGPU, hand-tuned TSL
 shaders, a 2D canvas world map, a MapLibre city view): about 9,000 lines that
 were tuned by eye over many sessions. **Do not rewrite or re-create it.** Port
-it from `swp-contrail` in one PR by the home page's owner:
+it from `swp-contrail` in one PR:
 
 1. Copy `frontend/src/components/{home,scene,site}`, `frontend/public/`
    (sprites, model, map data, art), `frontend/vendor/makio-meshline`,
@@ -204,23 +208,26 @@ it from `swp-contrail` in one PR by the home page's owner:
 Only the home page carries the 3D canvas. Every other page uses the flat
 Contrail look described above.
 
-## Who owns what
+## Where things live
 
-Ask the team before changing a feature you were not asked to work on. Current
-frontend areas:
+This is a map of the code, not of people: who works on what is agreed in the
+team's group chat.
 
 | Area | Folders |
 | --- | --- |
-| Auth and account, admin | `app/(auth)`, `app/admin`, `features/auth` |
+| Auth, account, admin | `app/(auth)`, `app/admin`, `features/auth` |
 | Blog | `app/blog`, `app/authors`, `features/blog` |
 | Hotel bookings and reviews | `app/hotel-bookings`, `app/hotels`, `features/hotel-bookings` |
 | Booking policies (PAY-02) | `app/checkout`, `features/booking-policies` |
 | Itineraries | `app/itineraries`, `features/itineraries` |
-| Home page | `app/page.tsx`, the migrated Contrail components |
-| Still to build | flight search and booking, payment (Stripe), notifications, airline and hotel moderator tools |
+| Home page | `app/page.tsx`, and the components migrated from Contrail |
+| Shared frontend layer | `features/platform` |
+
+Check `develop` and the open branches before starting something: it may
+already be built or in progress.
 
 **Shared files**, changed only with a note in the PR:
 `frontend/src/app/globals.css`, `frontend/src/app/layout.tsx`,
 `frontend/src/features/platform/*`, `frontend/next.config.ts`,
 `backend/src/app.module.ts`, `backend/src/main.ts`, and any `*.module.ts`
-outside your feature.
+outside the module you are working on.
