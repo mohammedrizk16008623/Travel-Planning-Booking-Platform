@@ -3,7 +3,7 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 
 import { api } from "../../client";
-import { longDate, money } from "../../format";
+import { localDateTime, longDate, money } from "../../format";
 import type { Airport, FlightPage, FlightResult, FlightSearch } from "../../types";
 import { ui } from "../../ui";
 import { useAction } from "../../useAction";
@@ -88,23 +88,23 @@ export function FlightFinder({
           ))}
         </fieldset>
         <div className="flex gap-2">
-          <Field id={`${id}-out`} label="Out" className="flex-1">
+          <Field id={`${id}-out`} label="Out" className="min-w-0 flex-1">
             <input id={`${id}-out`} type="date" className={ui.input} value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} />
           </Field>
           {tripType === "round-trip" && (
-            <Field id={`${id}-back`} label="Back" className="flex-1">
+            <Field id={`${id}-back`} label="Back" className="min-w-0 flex-1">
               <input id={`${id}-back`} type="date" className={ui.input} value={returnDate} onChange={(e) => setReturnDate(e.target.value)} />
             </Field>
           )}
         </div>
         <div className="flex gap-2">
-          <Field id={`${id}-adults`} label="Adults" className="flex-1">
+          <Field id={`${id}-adults`} label="Adults" className="min-w-0 flex-1">
             <input id={`${id}-adults`} type="number" min="1" className={ui.input} value={adults} onChange={(e) => setAdults(e.target.value)} />
           </Field>
-          <Field id={`${id}-children`} label="Children" className="flex-1">
+          <Field id={`${id}-children`} label="Children" className="min-w-0 flex-1">
             <input id={`${id}-children`} type="number" min="0" className={ui.input} value={children} onChange={(e) => setChildren(e.target.value)} />
           </Field>
-          <Field id={`${id}-infants`} label="Infants" className="flex-1">
+          <Field id={`${id}-infants`} label="Infants" className="min-w-0 flex-1">
             <input id={`${id}-infants`} type="number" min="0" className={ui.input} value={infants} onChange={(e) => setInfants(e.target.value)} />
           </Field>
         </div>
@@ -172,7 +172,7 @@ function FlightRow({ flight }: { flight: FlightResult }) {
     <li className="border-[1.5px] border-navy/25 bg-cream-light p-2.5 text-sm">
       <div className="flex justify-between gap-2">
         <span className="font-display font-bold text-navy">
-          {flight.airline.code} {flight.flightNumber}
+          {flightCode(flight)} <span className="font-sans text-xs font-normal text-navy/60">{flight.airline.name}</span>
         </span>
         {cheapest && (
           <span className="font-semibold text-navy">
@@ -182,8 +182,13 @@ function FlightRow({ flight }: { flight: FlightResult }) {
         )}
       </div>
       <p className="text-xs text-navy/70">
-        {flight.departureAirport} {flight.departureTimeLocal} → {flight.arrivalAirport} {flight.arrivalTimeLocal}
+        {flight.departureAirport} {localDateTime(flight.departureTimeLocal)} → {flight.arrivalAirport} {localDateTime(flight.arrivalTimeLocal)}
       </p>
     </li>
   );
+}
+
+/** "MS777" stays as is; a bare "777" becomes "MS 777" */
+function flightCode(flight: FlightResult): string {
+  return flight.flightNumber.startsWith(flight.airline.code) ? flight.flightNumber : `${flight.airline.code} ${flight.flightNumber}`;
 }

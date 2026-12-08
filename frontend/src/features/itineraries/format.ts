@@ -25,6 +25,14 @@ export function shortDate(value: string): string {
   return new Date(`${value}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 }
 
+/**
+ * "2027-01-10T08:00:00" → "10 Jan, 08:00": a wall-clock time at the airport,
+ * shown as given (never converted to the viewer's time zone)
+ */
+export function localDateTime(value: string): string {
+  return `${shortDate(value.slice(0, 10))}, ${value.slice(11, 16)}`;
+}
+
 export function dateRange(start: string, end: string | null): string {
   return end && end !== start ? `${shortDate(start)} – ${longDate(end)}` : longDate(start);
 }
