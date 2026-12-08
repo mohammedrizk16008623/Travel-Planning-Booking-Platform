@@ -45,10 +45,10 @@ async function PublicItineraryView({ params }: { params: Params }) {
   const user = await optionalUser();
   const names = namer(reference.countries, reference.cities);
   const mine = user?.id === itinerary.author.id;
-  // BON-02: travellers can save public trips; whether this one is saved
+  // BON-02: travellers can save other people's public trips; whether this one is saved
   // comes from their favourites list (left unknown if it cannot be read)
   let saved: boolean | null = null;
-  if (user?.role === "user") {
+  if (user?.role === "user" && !mine) {
     try {
       saved = (await savedIds("itinerary")).has(itinerary.id);
     } catch {

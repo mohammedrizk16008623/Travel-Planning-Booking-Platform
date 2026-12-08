@@ -9,7 +9,6 @@ import type { Favourite } from "../types";
 import { ui } from "../ui";
 import { useAction } from "../useAction";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { Heart } from "./FavouriteButton";
 
 /**
  * One favourite (BON-02) on the saved page: a public trip or a hotel, with
@@ -26,10 +25,7 @@ export function SavedItem({ item, place }: { item: Favourite; place: string }) {
 
   return (
     <article className={`panel flex h-full flex-col gap-3 p-5 ${item.available ? "" : "opacity-60"}`}>
-      <div className="flex items-start justify-between gap-3">
-        <span className={`${ui.badge} ${isHotel ? "bg-navy text-cream-light" : "border border-navy text-navy"}`}>{isHotel ? "Hotel" : "Trip"}</span>
-        <Heart filled />
-      </div>
+      <span className={`${ui.badge} self-start ${isHotel ? "bg-navy text-cream-light" : "border border-navy text-navy"}`}>{isHotel ? "Hotel" : "Trip"}</span>
       <h3 className="font-display text-lg font-bold italic leading-snug tracking-[-0.02em] text-navy">
         {href ? (
           <Link href={href} className="hover:text-magenta hover:underline hover:underline-offset-4">
