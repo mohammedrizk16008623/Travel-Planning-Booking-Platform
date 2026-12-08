@@ -2410,3 +2410,41 @@ Next.js production build passed.
 Both /flight-bookings and /flight-bookings/[id] compiled.
 Real backend browser verification remains unverified.
 ================================================
+
+Date: 2026-12-08
+Student: Mohammed Fady Rizk
+Tool: ChatGPT
+Related Requirements: GEN-14, GEN-15, GEN-17
+
+Prompt:
+Audit the shared Next.js application shell against AGENTS.md
+and the Contrail design direction. Improve navigation
+consistency, page structure, accessibility, typography and
+visual identity without modifying unrelated features or
+backend business logic. Follow the existing Contrail tokens
+and component conventions and preserve shared component APIs.
+
+How the output was used:
+Reviewed AGENTS.md, the Contrail design direction,
+globals.css, the existing platform components and
+itinerary reference implementation.
+Updated the shared PlatformFrame to use the Contrail
+painted-sky navigation, cream background, Poppins and
+Manrope fonts, consistent application destinations,
+accessible skip navigation and responsive layout.
+Preserved the Loading component and existing exports.
+Left feature-specific UI and backend logic unchanged.
+
+Verification:
+Frontend ESLint: pending.
+Frontend unit tests: pending.
+Next.js production build: pending.
+Desktop and 390px browser checks: pending.
+Real-backend integration: pending.
+
+Notes:
+Changes to the shared platform layer were limited to
+the application shell.
+Remaining GEN-14/15/17 coverage will be handled in
+subsequent frontend integration work.
+================================================
