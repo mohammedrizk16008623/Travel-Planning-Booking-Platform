@@ -29,5 +29,7 @@ import { Flight, FlightSchema } from './schemas/flight.schema';
   ],
   controllers: [FlightsController],
   providers: [FlightsService],
+  // ITN-26: the itinerary flight search adapter reuses FlightsService.search.
+  exports: [FlightsService],
 })
 export class FlightsModule {}

@@ -4,6 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module';
+import { FlightsModule } from '../flights/flights.module';
 import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
 import { HotelsModule } from '../hotels/hotels.module';
 import { UsersModule } from '../users/users.module';
@@ -39,6 +40,8 @@ import { ItineraryHotelsService } from './itinerary-hotels.service';
 // ITN-26: Itinerary flight integration
 import { ItineraryFlightsController } from './itinerary-flights.controller';
 import { ItineraryFlightsService } from './itinerary-flights.service';
+import { FlightSearchAdapter } from './flight-search.adapter';
+import { FLIGHT_SEARCH_PORT } from './flight-search.port';
 
 // ITN-28: Export itinerary as PDF
 import { ItineraryPdfController } from './pdf/itinerary-pdf.controller';
@@ -74,6 +77,8 @@ import { TransportCostsService } from './transport-costs.service';
     HotelBookingsModule,
     // ITN-27 reads my flight bookings through FLIGHT_BOOKINGS_PORT.
     FlightBookingsModule,
+    // ITN-26 searches flights through FlightsService (FLT-11, FLT-12).
+    FlightsModule,
 
     // Verify tokens using the same secret as the login endpoint.
     JwtModule.registerAsync({
@@ -114,8 +119,7 @@ import { TransportCostsService } from './transport-costs.service';
     ItineraryHotelsController,
 
     // ITN-26: Flight integration
-    // FLIGHT_SEARCH_PORT is provided by the flight search module.
-    // Until then, the route answers 503.
+    // FLIGHT_SEARCH_PORT is provided below by FlightSearchAdapter.
     ItineraryFlightsController,
 
     // ITN-28: PDF export
@@ -136,6 +140,7 @@ import { TransportCostsService } from './transport-costs.service';
 
     // ITN-26
     ItineraryFlightsService,
+    { provide: FLIGHT_SEARCH_PORT, useClass: FlightSearchAdapter },
 
     // ITN-28
     ItineraryPdfService,
