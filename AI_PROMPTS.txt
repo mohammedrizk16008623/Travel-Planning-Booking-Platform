@@ -2292,3 +2292,28 @@ Contrail's design document in docs/design, since that repository is
 private. Logged here rather than in that PR so the two PRs do not conflict
 on this file.
 ================================================
+
+================================================
+Date: 2026-12-08
+Student: Yassin Amr
+Tool: Claude (claude.ai, with code execution)
+Related Requirement: BON-02 (Optional), and a check of every route assigned
+to me for Milestone 2
+
+Prompt:
+Check every one of my Milestone 2 routes, optional ones included, against
+the itinerary frontend, and build whatever is missing.
+
+How the output was used:
+The check found 29 of my 32 routes called from the frontend; the three
+favourites routes (BON-02) had no screen. Added a Save button on public
+trips (PUT and DELETE /api/favourites/itinerary/:id) and on hotels in the
+trip editor's hotel results (PUT and DELETE /api/favourites/hotel/:id),
+and a Saved page listing my favourites with Trips and Hotels filters,
+pages, items that are no longer available shown greyed, and removal after
+confirmation (GET /api/favourites).
+
+Verification:
+Frontend lint and production build passed. Saving, filtering and removing
+were clicked through in Chrome against a mock of the API's responses.
+================================================

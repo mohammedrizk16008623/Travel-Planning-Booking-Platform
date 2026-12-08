@@ -2,10 +2,11 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { CloneButton } from "@/features/itineraries/components/CloneButton";
+import { FavouriteButton } from "@/features/itineraries/components/FavouriteButton";
 import { SectionMark } from "@/features/itineraries/components/Frame";
 import { Loading, Problem } from "@/features/itineraries/components/States";
 import { dateRange, longDate, money, namer, plural } from "@/features/itineraries/format";
-import { loadReference, optionalUser } from "@/features/itineraries/server";
+import { loadReference, optionalUser, savedIds } from "@/features/itineraries/server";
 import { BUDGET_CATEGORIES, TRANSPORT_MODES, type Day, type PublicItinerary } from "@/features/itineraries/types";
 import { ui } from "@/features/itineraries/ui";
 import { errorMessage } from "@/features/platform/errors";
@@ -44,6 +45,16 @@ async function PublicItineraryView({ params }: { params: Params }) {
   const user = await optionalUser();
   const names = namer(reference.countries, reference.cities);
   const mine = user?.id === itinerary.author.id;
+  // BON-02: travellers can save public trips; whether this one is saved
+  // comes from their favourites list (left unknown if it cannot be read)
+  let saved: boolean | null = null;
+  if (user?.role === "user") {
+    try {
+      saved = (await savedIds("itinerary")).has(itinerary.id);
+    } catch {
+      saved = null;
+    }
+  }
 
   return (
     <div className="flex flex-col gap-10">
@@ -62,23 +73,24 @@ async function PublicItineraryView({ params }: { params: Params }) {
         </p>
         {itinerary.clonedFrom && <p className={`${ui.muted} mt-1`}>Based on a trip by {itinerary.clonedFrom.authorName}</p>}
 
-        <div className="mt-6">
+        <div className="mt-6 flex flex-wrap items-start gap-x-8 gap-y-4">
           {mine ? (
             <Link href={`/itineraries/${itinerary.id}`} className={ui.primary}>
               <span>Edit your trip</span>
             </Link>
           ) : user?.role === "user" ? (
-            <>
+            <div className="max-w-md">
               <CloneButton itineraryId={itinerary.id} />
               <p className={`${ui.muted} mt-3`}>You get a private copy with every day, activity and cost. Changing it never changes this one.</p>
-            </>
+            </div>
           ) : user ? (
             <p className={ui.muted}>Only travellers can copy trips.</p>
           ) : (
             <Link href={loginUrl(`/itineraries/public/${itinerary.id}`)} className={ui.primary}>
-              <span>Log in to copy it</span>
+              <span>Log in to copy or save it</span>
             </Link>
           )}
+          {saved !== null && <FavouriteButton type="itinerary" id={itinerary.id} saved={saved} />}
         </div>
       </section>
 

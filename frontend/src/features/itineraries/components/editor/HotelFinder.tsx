@@ -5,9 +5,10 @@ import { useId, useState, type FormEvent } from "react";
 
 import { api } from "../../client";
 import { longDate, money, plural } from "../../format";
-import type { CityGroup, HotelResult, HotelRooms, HotelSearch } from "../../types";
+import type { CityGroup, FavouritePage, HotelResult, HotelRooms, HotelSearch } from "../../types";
 import { ui } from "../../ui";
 import { useAction } from "../../useAction";
+import { FavouriteButton } from "../FavouriteButton";
 import { Alert, Field } from "./fields";
 
 type Room = NonNullable<HotelRooms["availableRooms"]>[number];
@@ -24,6 +25,9 @@ export function HotelFinder({ itineraryId, group, cityName }: { itineraryId: str
   const [rooms, setRooms] = useState("1");
   const [result, setResult] = useState<HotelSearch | null>(null);
   const [page, setPage] = useState(1);
+  // BON-02: which hotels I have saved, read from my favourites with each
+  // search (null when they could not be read: then no save buttons)
+  const [saved, setSaved] = useState<Set<string> | null>(null);
 
   async function find(to: number) {
     const query = new URLSearchParams({ dayId: group.dayIds[0], guests, rooms, page: String(to) });
@@ -31,6 +35,7 @@ export function HotelFinder({ itineraryId, group, cityName }: { itineraryId: str
     if (done.ok) {
       setResult(done.value);
       setPage(to);
+      setSaved(await savedHotels());
     }
   }
 
@@ -65,7 +70,14 @@ export function HotelFinder({ itineraryId, group, cityName }: { itineraryId: str
           ) : (
             <ul className="mt-4 flex flex-col gap-3">
               {hotels.items.map((hotel) => (
-                <HotelRow key={hotel._id} hotel={hotel} checkIn={group.checkIn} checkOut={group.checkOut} roomsWanted={Number(rooms) || 1} />
+                <HotelRow
+                  key={hotel._id}
+                  hotel={hotel}
+                  checkIn={group.checkIn}
+                  checkOut={group.checkOut}
+                  roomsWanted={Number(rooms) || 1}
+                  saved={saved ? saved.has(hotel._id) : null}
+                />
               ))}
             </ul>
           )}
@@ -88,7 +100,34 @@ export function HotelFinder({ itineraryId, group, cityName }: { itineraryId: str
   );
 }
 
-function HotelRow({ hotel, checkIn, checkOut, roomsWanted }: { hotel: HotelResult; checkIn: string; checkOut: string; roomsWanted: number }) {
+/** The ids of my saved hotels, or null if my favourites cannot be read */
+async function savedHotels(): Promise<Set<string> | null> {
+  try {
+    const ids = new Set<string>();
+    for (let page = 1, pages = 1; page <= pages && page <= 50; page++) {
+      const result = await api<FavouritePage>(`/favourites?type=hotel&page=${page}`);
+      result.items.forEach((item) => ids.add(item.id));
+      pages = result.meta.totalPages;
+    }
+    return ids;
+  } catch {
+    return null;
+  }
+}
+
+function HotelRow({
+  hotel,
+  checkIn,
+  checkOut,
+  roomsWanted,
+  saved,
+}: {
+  hotel: HotelResult;
+  checkIn: string;
+  checkOut: string;
+  roomsWanted: number;
+  saved: boolean | null;
+}) {
   const load = useAction();
   const [rooms, setRooms] = useState<Room[] | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
@@ -120,6 +159,11 @@ function HotelRow({ hotel, checkIn, checkOut, roomsWanted }: { hotel: HotelResul
             {hotel.name} <span className="text-magenta">{"★".repeat(hotel.starClass ?? 0)}</span>
           </p>
           <p className="text-xs text-navy/60">{hotel.address}</p>
+          {saved !== null && (
+            <div className="mt-1">
+              <FavouriteButton key={String(saved)} type="hotel" id={hotel._id} saved={saved} compact />
+            </div>
+          )}
         </div>
         <p className="text-right text-sm text-navy">
           from <strong>{money(hotel.cheapestRoomPricePerNight, hotel.currency)}</strong> a night

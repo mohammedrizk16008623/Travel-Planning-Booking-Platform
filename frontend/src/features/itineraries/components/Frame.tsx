@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 const LINKS = [
   ["/itineraries", "My trips"],
   ["/itineraries/explore", "Explore"],
+  ["/itineraries/saved", "Saved"],
   ["/blog", "Stories"],
   ["/account", "Account"],
 ] as const;

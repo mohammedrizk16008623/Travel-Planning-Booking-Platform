@@ -253,3 +253,23 @@ export interface FlightSearch {
     }[];
   };
 }
+
+/** BON-02: what can be saved to favourites */
+export type FavouriteType = "hotel" | "itinerary";
+
+/** GET /favourites (BON-02): one saved hotel or public itinerary. An item that
+ * is no longer available (hotel deactivated, itinerary made private, hidden
+ * or deleted) stays listed with available: false */
+export interface Favourite {
+  type: FavouriteType;
+  id: string;
+  savedAt: string;
+  available: boolean;
+  hotel?: { name: string; cityId: string; countryCode: string; starClass: number; averageRating: number | null; photo: string | null } | null;
+  itinerary?: { title: string; countries: string[]; startDate: string; days: number; authorId: string } | null;
+}
+
+export interface FavouritePage {
+  items: Favourite[];
+  meta: { page: number; pageSize: number; totalItems: number; totalPages: number };
+}
