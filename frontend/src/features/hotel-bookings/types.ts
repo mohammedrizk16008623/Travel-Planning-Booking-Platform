@@ -39,7 +39,12 @@ export interface BookingDetail extends Omit<BookingSummary, "hotel" | "rooms"> {
   holdExpiresAt: string | null;
   confirmedAt: string | null;
   cancelledAt: string | null;
-  refund: { percentage: number; amount: number; status: string } | null;
+  refund: {
+    percentage: number;
+    amount: number;
+    status: "None" | "Pending" | "Refunded" | "Failed";
+    refundId: string | null;
+  } | null;
   canCancel: boolean;
   review: MyReview | null;
 }

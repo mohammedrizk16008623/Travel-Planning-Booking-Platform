@@ -9,6 +9,7 @@ import { ui } from "@/features/platform/ui";
 import { CancelBooking } from "@/features/hotel-bookings/CancelBooking";
 import { HoldStatus } from "@/features/hotel-bookings/HoldStatus";
 import { ReviewForm } from "@/features/hotel-bookings/ReviewForm";
+import { RefundStatus } from "@/features/refunds/RefundStatus";
 
 type Params = Promise<{ id: string }>;
 
@@ -82,14 +83,15 @@ async function Booking({ params }: { params: Params }) {
         ))}
         <p className="mt-4 text-lg font-semibold">Total: {booking.totalPrice} {booking.currency}</p>
       </section>
-
-      {booking.refund && (
-        <section className={ui.card}>
-          <h2 className={ui.subtitle}>Refund</h2>
-          <p>{booking.refund.amount} {booking.currency} ({booking.refund.percentage}%)</p>
-          <p className={ui.muted}>Status: {booking.refund.status}</p>
-        </section>
-      )}
+    {booking.refund && (
+  <RefundStatus
+    bookingType="hotel"
+    bookingId={booking.id}
+    bookingReference={booking.bookingReference}
+    summary={booking.refund}
+    currency={booking.currency}
+  />
+)}
     {booking.canCancel && <CancelBooking bookingId={booking.id} />}
     {booking.status === "Completed" && <ReviewForm bookingId={booking.id} review={booking.review} />}
     </div>

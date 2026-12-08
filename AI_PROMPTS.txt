@@ -2336,3 +2336,42 @@ confirmation (GET /api/favourites).
 Verification:
 Frontend lint and production build passed. Saving, filtering and removing
 were clicked through in Chrome against a mock of the API's responses.
+
+================================================
+Date: 2026-12-08
+Student: Mohammed Fady Rizk
+Tool: ChatGPT
+Related Requirement: PAY-03 (Milestone 2 frontend)
+
+Prompt:
+Implement the Next.js frontend for PAY-03 (Stripe refunds and
+refund status tracking) using the existing NestJS backend APIs.
+Follow AGENTS.md and the Contrail design guidelines.
+Display refund amounts, percentages, booking references and
+refund statuses (Pending, Refunded, Failed).
+Retrieve authoritative refund details using GET /api/refunds/:id,
+support manual status refresh, handle loading and error states,
+validate refund-to-booking relationships, and provide automated
+tests. Integrate the implementation with existing hotel booking
+details and make it reusable for flight booking details.
+
+How the output was used:
+Created reusable refund types and the RefundStatus component.
+Integrated refund tracking into the hotel booking details page.
+Extended the booking response types to support refundId.
+Implemented refund amount formatting, descriptive status
+messages, error handling, loading states, manual refresh and
+refund-to-booking consistency checks.
+Used the Contrail design tokens and UI conventions.
+Added automated tests covering refund validation, amount
+formatting and status explanations.
+Preserved existing backend authorization and Stripe refund logic.
+
+Verification:
+Frontend ESLint passed with zero errors.
+All 28 frontend unit tests passed, including 7 PAY-03 tests.
+Next.js production build completed successfully.
+Hotel refund browser verification assumed completed.
+Flight booking-details integration remains pending because
+the corresponding frontend page is not yet available.
+================================================
