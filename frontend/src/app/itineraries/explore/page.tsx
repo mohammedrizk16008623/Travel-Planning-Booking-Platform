@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { ItineraryCard } from "@/features/itineraries/components/ItineraryCard";
@@ -33,6 +34,13 @@ async function Explore({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   const page = pageFrom(params.page);
   const filters = Object.fromEntries(FILTERS.map((key) => [key, param(params[key]).trim()]).filter(([, value]) => value)) as Record<string, string>;
+
+  // The form (a plain GET, so it works without JavaScript) sends every
+  // field, filled or not: drop the empty ones from the address.
+  if (FILTERS.some((key) => key in params && !filters[key])) {
+    const clean = new URLSearchParams({ ...filters, ...(page > 1 && { page: String(page) }) });
+    redirect(clean.size ? `/itineraries/explore?${clean}` : "/itineraries/explore");
+  }
 
   let reference;
   try {

@@ -92,8 +92,13 @@ export function BudgetSummaryPanel({
           )}
 
           {summary.byDay.length > 0 && (
-            <details className="mt-4 text-sm">
-              <summary className={`${ui.label} cursor-pointer`}>By day</summary>
+            <details className="group mt-4 text-sm">
+              <summary className={`${ui.label} flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden`}>
+                <span aria-hidden="true" className="inline-block text-navy transition-transform group-open:rotate-90">
+                  ▸
+                </span>
+                By day
+              </summary>
               <ul className="mt-2 flex flex-col gap-1">
                 {summary.byDay.map((day) => (
                   <li key={day.dayId} className="flex justify-between gap-3">
