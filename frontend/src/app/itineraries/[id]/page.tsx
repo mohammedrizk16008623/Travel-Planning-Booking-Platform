@@ -71,7 +71,7 @@ async function Itinerary({ params, searchParams }: { params: Params; searchParam
   return (
     <div className="flex flex-col gap-10">
       <ItineraryHeader itinerary={itinerary} countries={reference.countries} />
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div>
           <SectionMark number="01">Day by day</SectionMark>
           <Days
