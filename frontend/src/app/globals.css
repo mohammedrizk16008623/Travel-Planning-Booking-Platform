@@ -24,3 +24,116 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Contrail design tokens (from aequate/swp-contrail, docs/design-direction.md):
+   cream paper, navy ink, one magenta accent, the daytime sky. They only add
+   classes such as bg-cream and text-navy, so pages that do not use them are
+   unchanged. The fonts are loaded by the layouts that use them
+   (app/itineraries/layout.tsx), which set --font-poppins and --font-manrope */
+@theme {
+  --color-cream: #f3e6d3;
+  --color-cream-light: #f8eee1;
+  --color-magenta: #e2287e;
+  --color-magenta-deep: #b8155f;
+  --color-navy: #232a4d;
+  --color-navy-soft: #3a4170;
+  --color-sky: #3f7db8;
+  --color-sky-deep: #2f65a7;
+  --color-lavender: #a9a4c1;
+  --color-lavender-light: #cdc7df;
+  --color-ink: #1b1f36;
+}
+
+/* inline: the font variables are set on the itinerary layout's wrapper, not
+   on :root, so the utilities must read them where they are used */
+@theme inline {
+  --font-display: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer components {
+  /* The poster's slanted button: a cream parallelogram with a navy rule and a
+     hard magenta shadow; pressing it closes the gap. Put the label in a
+     <span> so it stands upright. One per view */
+  .btn-slant {
+    --shadow: var(--color-magenta);
+    display: inline-flex;
+    align-items: center;
+    padding: 0.8em 1.6em;
+    font-family: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+    font-style: italic;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    line-height: 1;
+    text-transform: uppercase;
+    color: var(--color-navy);
+    background: var(--color-cream);
+    border: 1.5px solid var(--color-navy);
+    transform: skewX(-14deg);
+    box-shadow: 0.34em 0.34em 0 var(--shadow);
+    transition:
+      box-shadow 160ms ease,
+      transform 160ms ease;
+  }
+  .btn-slant > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6em;
+    transform: skewX(14deg);
+  }
+  .btn-slant:hover {
+    transform: skewX(-14deg) translate(-0.1em, -0.1em);
+    box-shadow: 0.46em 0.46em 0 var(--shadow);
+  }
+  .btn-slant:active {
+    transform: skewX(-14deg) translate(0.26em, 0.26em);
+    box-shadow: 0.08em 0.08em 0 var(--shadow);
+  }
+  .btn-slant:disabled {
+    cursor: wait;
+    opacity: 0.6;
+  }
+  /* Secondary action: italic uppercase text over a 2 px underline */
+  .btn-slant-ghost {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5em;
+    padding: 0.5em 0.2em;
+    font-family: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+    font-style: italic;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    border-bottom: 2px solid currentColor;
+  }
+  .btn-slant-ghost:disabled {
+    opacity: 0.5;
+  }
+  /* A poster panel: flat cream, a navy ink rule and a hard offset shadow, no
+     rounding or blur. Cards add .panel-lift to turn the shadow magenta on hover */
+  .panel {
+    background: var(--color-cream-light);
+    border: 1.5px solid var(--color-navy);
+    box-shadow: 0.45rem 0.45rem 0 rgb(35 42 77 / 0.2);
+  }
+  .panel-lift {
+    transition:
+      transform 180ms ease,
+      box-shadow 180ms ease;
+  }
+  .panel-lift:hover,
+  .panel-lift:focus-visible {
+    transform: translate(-0.15rem, -0.15rem);
+    box-shadow: 0.6rem 0.6rem 0 var(--color-magenta);
+  }
+  /* The painted-sky band at the top of pages other than the home page */
+  .sky-band {
+    background: linear-gradient(var(--color-sky-deep), var(--color-sky) 60%, #8fb6de);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .btn-slant,
+    .panel-lift {
+      transition: none;
+    }
+  }
+}

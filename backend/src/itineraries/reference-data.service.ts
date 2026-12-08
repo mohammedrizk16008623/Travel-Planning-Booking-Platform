@@ -18,6 +18,20 @@ export interface AirportInfo {
   cityId: string;
 }
 
+/** A seeded country, as the itinerary forms list it. */
+export interface CountryOption {
+  code: string;
+  name: string;
+  currency: string;
+}
+
+/** A seeded city, as the itinerary forms list it. */
+export interface CityOption {
+  id: string;
+  name: string;
+  countryCode: string;
+}
+
 /**
  * Read-only checks against the seeded reference data (GEN-12), shared by the
  * activity, budget and transport-cost services.
@@ -32,6 +46,39 @@ export class ReferenceDataService {
     @InjectModel(ITINERARY_AIRPORT_MODEL)
     private readonly airportModel: Model<RefAirport>,
   ) {}
+
+  /** Every seeded country, by name, for the itinerary country picker (ITN-01). */
+  async listCountries(): Promise<CountryOption[]> {
+    const countries = await this.countryModel
+      .find()
+      .select('code name currency')
+      .sort({ name: 1 })
+      .lean()
+      .exec();
+    return countries.map(({ code, name, currency }) => ({
+      code,
+      name,
+      currency,
+    }));
+  }
+
+  /**
+   * The seeded cities, by name, for the day city picker (ITN-05). With
+   * `countryCode`, only the cities of that country.
+   */
+  async listCities(countryCode?: string): Promise<CityOption[]> {
+    const cities = await this.cityModel
+      .find(countryCode ? { country_code: countryCode.toUpperCase() } : {})
+      .select('city_id name country_code')
+      .sort({ name: 1 })
+      .lean()
+      .exec();
+    return cities.map((city) => ({
+      id: city.city_id,
+      name: city.name,
+      countryCode: city.country_code,
+    }));
+  }
 
   /** The supported currencies are the currency codes in Countries.csv. */
   async supportedCurrencies(): Promise<string[]> {

@@ -2236,4 +2236,103 @@ Next.js production build passed with two build workers.
 Backend compilation passed with zero TypeScript errors.
 Stripe CLI and webhook forwarding were configured successfully.
 End-to-end Stripe payment verification remains pending.
-================================================
+Date: 2026-12-08
+Student: Yassin Amr
+Tool: Claude (claude.ai, with code execution)
+Related Requirement: ITN-01, ITN-03, ITN-05 to ITN-10, ITN-12, ITN-14,
+ITN-16, ITN-18, ITN-20, ITN-21, ITN-25 to ITN-28 (Milestone 2 frontend)
+
+Prompt:
+Map the team frontend on develop and write the frontend for my itinerary
+endpoints, using the colours and design of our Contrail design repository
+(aequate/swp-contrail). Build every itinerary requirement, including the
+optional ITN-27 (attach confirmed bookings), and add whatever backend the
+pages need.
+
+How the output was used:
+Added GET /api/countries and GET /api/cities to the itineraries module,
+because the create form and the day city picker had no way to list the
+seeded reference data. Built the pages under app/itineraries: my trips with
+a visibility filter, create, the editor (days in city groups with
+subtotals; add, edit, move and delete days; activities with images; budget
+entries and transport costs; the budget summary in a chosen currency with
+the rate date; visibility; PDF; hotel search per city group handed to the
+hotel booking page; flight search to day 1's city; attaching confirmed
+bookings), public search, the read-only public view and cloning. Added
+Contrail's colour tokens, fonts and component classes to globals.css, scoped
+so other pages are unchanged. Destructive actions ask for confirmation;
+every page has loading, error and empty states.
+
+Verification:
+Frontend lint and production build passed. Every page was clicked through
+in Chrome against a mock of the API's response shapes, including a 390 px
+phone width.
+
+Date: 2026-12-08
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-05, ITN-14, ITN-21, ITN-26, ITN-27
+
+Prompt:
+Run the itinerary frontend against the real backend, test every itinerary
+feature in the browser (including a Stripe test payment and attaching the
+booking), wire the flight search adapter that was never registered, fix
+whatever breaks, and report what works and what does not.
+
+How the output was used:
+Registered FlightSearchAdapter as FLIGHT_SEARCH_PORT (GET
+/api/itineraries/:id/flights answered 503 on develop) and exported
+FlightsService from the flights module. Fixed what only the real backend
+showed: the cities query DTO used @IsOptional(), which the itineraries
+module forbids; flight times, codes and the return date field in the flight
+results; flight bookings labelled with an object as text in the ITN-27
+picker; the editor overflowing a phone screen; the "By day" budget toggle
+and empty fields in the Explore URL.
+
+Verification:
+Every itinerary feature worked in Chrome against the real backend. A hotel
+reservation and a flight booking were paid in Stripe test mode, confirmed
+by the webhook and attached to a trip. Frontend lint, build and tests
+(11/11) and the backend itinerary and flights specs passed.
+
+Date: 2026-12-08
+Student: Yassin Amr
+Tool: Claude (claude.ai, with code execution)
+Related Requirement: none (team tooling; PR "Add AGENTS.md")
+
+Prompt:
+Write one instructions file that every team member's coding agent reads,
+telling it exactly how to work in this repository, with the Contrail
+repository as the design reference. Do not say who owns which feature.
+
+How the output was used:
+Added AGENTS.md (branch and PR rules, requirement IDs, AI prompt logging,
+how to run and check the project, backend and frontend conventions, the
+Contrail design rules, and how to migrate the home page), with CLAUDE.md,
+GEMINI.md and .github/copilot-instructions.md pointing to it, and a copy of
+Contrail's design document in docs/design, since that repository is
+private. Logged here rather than in that PR so the two PRs do not conflict
+on this file.
+
+Date: 2026-12-08
+Student: Yassin Amr
+Tool: Claude (claude.ai, with code execution)
+Related Requirement: BON-02 (Optional), and a check of every route assigned
+to me for Milestone 2
+
+Prompt:
+Check every one of my Milestone 2 routes, optional ones included, against
+the itinerary frontend, and build whatever is missing.
+
+How the output was used:
+The check found 29 of my 32 routes called from the frontend; the three
+favourites routes (BON-02) had no screen. Added a Save button on public
+trips (PUT and DELETE /api/favourites/itinerary/:id) and on hotels in the
+trip editor's hotel results (PUT and DELETE /api/favourites/hotel/:id),
+and a Saved page listing my favourites with Trips and Hotels filters,
+pages, items that are no longer available shown greyed, and removal after
+confirmation (GET /api/favourites).
+
+Verification:
+Frontend lint and production build passed. Saving, filtering and removing
+were clicked through in Chrome against a mock of the API's responses.
