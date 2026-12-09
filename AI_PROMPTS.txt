@@ -2485,3 +2485,26 @@ Verification:
   and data were removed afterwards.
 - I reviewed the changes before committing.
 ================================================
+Date: 2026-12-09
+Student: Tarek
+Tool: Claude (Claude Code)
+Related Requirement: BLG-01 (blog backend tests)
+
+Prompt:
+Check that my blog backend still passes its tests on the latest develop.
+blog.wiring.spec.ts now hangs; find out why and fix it in my own test file
+without changing anyone else's code.
+
+How the output was used:
+- Cause: ItinerariesModule now imports the flights and airlines modules,
+  whose onModuleInit waits for the database (model init), so the wiring
+  test, which runs on a connection that is never opened, never started.
+- The test no longer loads the whole ItinerariesModule. It registers the
+  Itinerary model a second time itself, so it still checks that the blog
+  and the itineraries can share that model. No application code changed.
+
+Verification:
+- Blog and notifications backend tests: 124/124 (the 20 wiring tests pass
+  again in about 3 seconds); ESLint and Prettier pass.
+- I reviewed the change before committing.
+================================================
