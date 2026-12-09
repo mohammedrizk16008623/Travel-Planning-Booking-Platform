@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { getViewer } from "@/features/blog/api/server";
-import { LoginRequired, NotAllowed } from "@/features/blog/components/LoginRequired";
+import { NotAllowed } from "@/features/blog/components/LoginRequired";
 import { PostEditor } from "@/features/blog/components/PostEditor";
 import { ui } from "@/features/blog/ui";
 import { isRegisteredUser } from "@/features/blog/viewer";
+import { requireUser } from "@/features/platform/server";
 
 export const metadata: Metadata = { title: "Write a post" };
 
@@ -22,10 +22,8 @@ export default function NewPostPage() {
 }
 
 async function NewPostForm() {
-  const viewer = await getViewer();
-  if (!viewer) {
-    return <LoginRequired returnTo="/blog/new" message="Log in to write a post." />;
-  }
+  // Renews an expired session, or sends a guest to log in and back (ACC-10).
+  const viewer = await requireUser("/blog/new");
   if (!isRegisteredUser(viewer)) {
     return <NotAllowed message="Only registered travellers can write blog posts." />;
   }

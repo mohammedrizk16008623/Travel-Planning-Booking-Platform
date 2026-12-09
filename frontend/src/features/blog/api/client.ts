@@ -13,18 +13,44 @@ import type {
   PostInput,
   ReportContentType,
 } from "../types";
+import { refreshSession } from "@/features/platform/client";
+import { loginUrl } from "@/features/platform/navigation";
+
 import { toApiError } from "./errors";
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+/**
+ * Like the shared api() (features/platform/client.ts): an expired login
+ * session is renewed once and the request retried; if that fails the user
+ * is sent to log in and brought back. Kept separate because it also sends
+ * image uploads (FormData) and lets guests ask "who is looking" quietly.
+ */
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  { loginOnUnauthorized = true } = {},
+): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && !(init.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
   }
-  const response = await fetch(`/api${path}`, {
-    ...init,
-    headers,
-    credentials: "same-origin",
-  });
+  const send = () =>
+    fetch(`/api${path}`, {
+      ...init,
+      headers,
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+
+  let response = await send();
+  if (response.status === 401) {
+    if (await refreshSession().catch(() => false)) {
+      response = await send();
+    }
+    if (response.status === 401 && loginOnUnauthorized) {
+      const here = window.location.pathname + window.location.search + window.location.hash;
+      window.location.assign(loginUrl(here));
+    }
+  }
   if (!response.ok) {
     throw await toApiError(response);
   }
@@ -94,8 +120,11 @@ export const blogApi = {
   /** The logged-in user, or null for a guest. */
   me: async (): Promise<{ id: string; name: string; role: string } | null> => {
     try {
+      // A guest stays a guest: never sent to the login page from here.
       return await request<{ id: string; name: string; role: string }>(
         "/auth/me",
+        {},
+        { loginOnUnauthorized: false },
       );
     } catch {
       return null;
