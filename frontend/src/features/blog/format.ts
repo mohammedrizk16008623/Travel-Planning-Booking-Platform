@@ -17,11 +17,10 @@ export function plural(count: number, one: string, many = `${one}s`): string {
 }
 
 /** Login page of the accounts module (Sam). */
-export const LOGIN_PATH = "/login";
-
-/** Link to log in and come back here afterwards (ACC-10). */
-export function loginHref(returnTo: string): string {
-  return `${LOGIN_PATH}?next=${encodeURIComponent(returnTo)}`;
-}
+/**
+ * Link to log in and come back here afterwards (ACC-10): the shared helper,
+ * which only allows local return addresses.
+ */
+export { loginUrl as loginHref } from "@/features/platform/navigation";
 
 export const isObjectId = (value: string) => /^[a-f0-9]{24}$/i.test(value);

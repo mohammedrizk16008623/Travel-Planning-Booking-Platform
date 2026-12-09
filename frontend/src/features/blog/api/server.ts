@@ -119,18 +119,3 @@ export async function listMyPosts(
 export async function getPostAsViewer(id: string): Promise<PostDetail> {
   return getJson<PostDetail>(`/posts/${id}`, await loginCookie());
 }
-
-/** The logged-in user, or null for a guest or an expired session. */
-export async function getViewer(): Promise<{
-  id: string;
-  name: string;
-  role: string;
-} | null> {
-  const cookieHeader = await loginCookie();
-  if (!cookieHeader.includes("access_token=")) return null;
-  try {
-    return await getJson(`/auth/me`, cookieHeader);
-  } catch {
-    return null;
-  }
-}

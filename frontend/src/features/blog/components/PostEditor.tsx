@@ -210,7 +210,7 @@ export function PostEditor({
         </label>
         <textarea
           id={`${formId}-body`}
-          className={ui.input}
+          className={ui.textarea}
           rows={14}
           value={fields.body}
           maxLength={LIMITS.body}
@@ -440,7 +440,7 @@ function ImageManager({
       {images.map((image, index) => (
         <li key={image.id} className="flex items-center gap-3 text-sm">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={image.url} alt={`Image ${index + 1}`} className="h-14 w-20 rounded object-cover" />
+          <img src={image.url} alt={`Image ${index + 1}`} className="h-14 w-20 border-[1.5px] border-navy object-cover" />
           <button
             type="button"
             className={ui.buttonLink}
@@ -501,7 +501,7 @@ function ImagesField({
           event.target.value = "";
         }}
         aria-describedby={`${inputId}-hint`}
-        className="block text-sm file:mr-3 file:rounded-md file:border-0 file:bg-zinc-100 file:px-3 file:py-2 file:text-sm file:font-medium hover:file:bg-zinc-200 dark:file:bg-zinc-800"
+        className="block text-sm text-navy file:mr-3 file:border-[1.5px] file:border-navy file:bg-cream-light file:px-3 file:py-2 file:font-display file:text-xs file:font-bold file:uppercase file:italic file:tracking-wide file:text-navy hover:file:bg-cream"
       />
       <p id={`${inputId}-hint`} className={error ? ui.fieldError : ui.muted} role={error ? "alert" : undefined}>
         {error ??

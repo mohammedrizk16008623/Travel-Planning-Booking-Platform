@@ -2448,3 +2448,40 @@ the application shell.
 Remaining GEN-14/15/17 coverage will be handled in
 subsequent frontend integration work.
 ================================================
+Date: 2026-12-09
+Student: Tarek
+Tool: Claude (Claude Code)
+Related Requirement: GEN-14, GEN-16, GEN-17, ACC-10 (blog frontend)
+
+Prompt:
+The team added AGENTS.md with the Contrail design and a shared site header
+(PlatformFrame) and shared helpers in features/platform. Review the new work
+without changing it, then move my blog pages to the Contrail design and the
+shared header, use the shared session helpers where they help, add an error
+page for the blog, and keep all existing blog behaviour the same. Check
+everything before committing.
+
+How the output was used:
+- features/blog/ui.ts now uses the Contrail tokens and classes (cream, navy,
+  magenta accent, Poppins/Manrope, flat panels); no dark mode. The few
+  hard-coded colours in blog components were replaced the same way.
+- Blog and author pages are wrapped in PlatformFrame, with a small Stories
+  bar (All stories, My posts, Write a post) under it.
+- Browser calls renew an expired session with the shared refreshSession()
+  and retry once, then send the user to login with loginUrl(); the "who is
+  looking" check never redirects guests. My posts, Write and Edit use
+  requireUser(). Cached (ISR) loaders and image uploads were kept.
+- Added app/blog/error.tsx and app/authors/error.tsx with Try again and
+  Back to the blog, shown inside the site header.
+
+Verification:
+- Every BLG route of the Milestone 2 list is used by a page. A scripted
+  run through the frontend with a writer, a reader and a guest passed
+  86/86 checks (limits, permissions, paging, search, tags, author page,
+  reports, notifications); the itinerary picker, image removal, the
+  5-image limit, comment paging and comment reports were checked in the
+  browser, also at phone width and with the backend stopped.
+- tsc, ESLint, the 45 frontend tests and next build pass. Test accounts
+  and data were removed afterwards.
+- I reviewed the changes before committing.
+================================================

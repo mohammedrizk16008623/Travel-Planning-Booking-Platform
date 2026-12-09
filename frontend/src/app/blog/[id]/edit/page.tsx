@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { ApiError, errorMessage, settle } from "@/features/blog/api/errors";
-import { getPostAsViewer, getViewer } from "@/features/blog/api/server";
+import { getPostAsViewer } from "@/features/blog/api/server";
 import {
   LoadError,
   LoginRequired,
@@ -11,6 +11,7 @@ import {
 import { PostEditor } from "@/features/blog/components/PostEditor";
 import { isObjectId } from "@/features/blog/format";
 import { ui } from "@/features/blog/ui";
+import { requireUser } from "@/features/platform/server";
 
 export const metadata: Metadata = { title: "Edit post" };
 
@@ -43,10 +44,8 @@ async function EditForm({
     typeof issues === "string" ? issues.split("\n").filter(Boolean).slice(0, 10) : [];
   const returnTo = `/blog/${id}/edit`;
 
-  const viewer = await getViewer();
-  if (!viewer) {
-    return <LoginRequired returnTo={returnTo} message="Log in to edit your post." />;
-  }
+  // Renews an expired session, or sends a guest to log in and back (ACC-10).
+  await requireUser(returnTo);
   if (!isObjectId(id)) {
     return <NotAllowed message="This post could not be found." />;
   }

@@ -16,7 +16,7 @@ export function PostCard({ post }: { post: PostSummary }) {
         <img
           src={post.coverImageUrl}
           alt=""
-          className="h-40 w-full rounded-md object-cover sm:h-28 sm:w-40"
+          className="h-40 w-full border-[1.5px] border-navy object-cover sm:h-28 sm:w-40"
           loading="lazy"
         />
       )}
@@ -29,7 +29,7 @@ export function PostCard({ post }: { post: PostSummary }) {
         <p className={ui.muted}>
           <AuthorLink author={post.author} /> · {formatDate(post.date)}
         </p>
-        <p className="line-clamp-3 text-sm text-zinc-700 dark:text-zinc-300">
+        <p className="line-clamp-3 text-sm leading-6 text-ink">
           {post.excerpt}
         </p>
         <div className="flex flex-wrap items-center justify-between gap-2">

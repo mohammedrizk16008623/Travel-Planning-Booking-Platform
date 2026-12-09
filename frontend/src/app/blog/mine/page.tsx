@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { ApiError, errorMessage } from "@/features/blog/api/errors";
-import { getViewer, listMyPosts } from "@/features/blog/api/server";
+import { listMyPosts } from "@/features/blog/api/server";
 import { DeletePostButton } from "@/features/blog/components/DeletePostButton";
 import { EmptyState } from "@/features/blog/components/EmptyState";
 import {
@@ -16,6 +16,7 @@ import { formatDate, plural } from "@/features/blog/format";
 import type { PostStatus } from "@/features/blog/types";
 import { ui } from "@/features/blog/ui";
 import { isRegisteredUser } from "@/features/blog/viewer";
+import { requireUser } from "@/features/platform/server";
 
 export const metadata: Metadata = { title: "My posts" };
 
@@ -49,10 +50,8 @@ async function MyPosts({ searchParams }: { searchParams: Promise<SearchParams> }
   const page = Math.max(1, Number.parseInt(String(params.page ?? "1"), 10) || 1);
   const deleted = params.deleted === "1";
 
-  const viewer = await getViewer();
-  if (!viewer) {
-    return <LoginRequired returnTo="/blog/mine" message="Log in to see your posts." />;
-  }
+  // Renews an expired session, or sends a guest to log in and back (ACC-10).
+  const viewer = await requireUser("/blog/mine");
   if (!isRegisteredUser(viewer)) {
     return <NotAllowed message="Only registered travellers have blog posts." />;
   }
@@ -117,14 +116,14 @@ async function MyPosts({ searchParams }: { searchParams: Promise<SearchParams> }
                 <span
                   className={`${ui.badge} ${
                     post.status === "published"
-                      ? "bg-green-100 text-green-900"
-                      : "bg-zinc-200 text-zinc-800"
+                      ? ui.badgePublished
+                      : ui.badgeDraft
                   }`}
                 >
                   {post.status === "published" ? "Published" : "Draft"}
                 </span>
                 {post.isHidden && (
-                  <span className={`${ui.badge} bg-amber-100 text-amber-900`}>
+                  <span className={`${ui.badge} ${ui.badgeHidden}`}>
                     Hidden by a moderator
                   </span>
                 )}
