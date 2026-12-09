@@ -1,36 +1,66 @@
 /**
- * The blog's visual building blocks, kept in one place.
- *
- * The team's shared style (GEN-14 to GEN-17) has not been published yet.
- * When it is, swap these classes (or the components using them) for the
- * shared ones; the pages themselves do not need to change.
+ * The blog's class strings, in the team's Contrail look (GEN-17): cream
+ * paper, navy ink, one magenta accent, italic display type, flat panels with
+ * hard offset shadows. Tokens and component classes are in globals.css; the
+ * values follow features/itineraries/ui.ts (AGENTS.md, "Design").
  */
+const focus =
+  " focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-magenta";
+
 export const ui = {
-  page: "mx-auto w-full max-w-4xl px-4 py-8 sm:px-6",
-  pageNarrow: "mx-auto w-full max-w-2xl px-4 py-8 sm:px-6",
-  h1: "text-2xl font-semibold tracking-tight sm:text-3xl",
-  h2: "text-lg font-semibold",
-  muted: "text-sm text-zinc-500 dark:text-zinc-400",
-  card: "rounded-lg border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900",
-  link: "text-blue-700 underline-offset-2 hover:underline dark:text-blue-400",
+  page: "mx-auto w-full max-w-4xl px-4 py-8 text-navy sm:px-8 sm:py-12",
+  pageNarrow: "mx-auto w-full max-w-3xl px-4 py-8 text-navy sm:px-8 sm:py-12",
+  /** Big italic display heading */
+  h1: "font-display text-3xl font-extrabold italic tracking-[-0.035em] text-navy sm:text-4xl",
+  /** Section and card headings */
+  h2: "font-display text-xl font-bold italic tracking-[-0.02em] text-navy",
+  muted: "text-sm leading-6 text-navy/70",
+  /** A flat poster panel */
+  card: "panel p-5",
+  link:
+    "font-semibold text-navy underline decoration-magenta decoration-2 underline-offset-4 hover:text-magenta-deep" +
+    focus,
+  /** The main action in a panel: cream face, navy rule, hard magenta shadow */
   button:
-    "inline-flex items-center justify-center gap-2 rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:opacity-50",
+    "inline-flex min-h-10 items-center justify-center gap-2 border-[1.5px] border-navy bg-cream px-4 py-2 font-display text-sm font-extrabold italic uppercase tracking-wide text-navy shadow-[0.22rem_0.22rem_0_var(--color-magenta)] transition hover:-translate-x-px hover:-translate-y-px hover:shadow-[0.3rem_0.3rem_0_var(--color-magenta)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[0.05rem_0.05rem_0_var(--color-magenta)] disabled:cursor-not-allowed disabled:opacity-60" +
+    focus,
   buttonSecondary:
-    "inline-flex items-center justify-center gap-2 rounded-md border border-zinc-300 bg-white px-4 py-2 text-sm font-medium text-zinc-900 hover:bg-zinc-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800",
+    "inline-flex min-h-10 items-center justify-center gap-2 border-[1.5px] border-navy bg-cream-light px-4 py-2 font-display text-sm font-bold italic uppercase tracking-wide text-navy hover:bg-cream disabled:cursor-not-allowed disabled:opacity-60" +
+    focus,
+  /** Destructive: navy fill (magenta is never a fill) */
   buttonDanger:
-    "inline-flex items-center justify-center gap-2 rounded-md bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:cursor-not-allowed disabled:opacity-50",
+    "inline-flex min-h-10 items-center justify-center gap-2 border-[1.5px] border-navy bg-navy px-4 py-2 font-display text-sm font-bold italic uppercase tracking-wide text-cream-light hover:bg-navy-soft disabled:cursor-not-allowed disabled:opacity-60" +
+    focus,
+  /** A tiny text button (edit, delete, report) */
   buttonLink:
-    "text-sm font-medium text-blue-700 hover:underline disabled:opacity-50 dark:text-blue-400",
-  label: "mb-1 block text-sm font-medium",
+    "text-xs font-bold uppercase tracking-[0.12em] text-navy/70 underline-offset-4 hover:text-magenta-deep hover:underline disabled:opacity-40" +
+    focus,
+  /** Small upright uppercase label with wide tracking */
+  label: "mb-1 block text-[0.7rem] font-bold uppercase tracking-[0.14em] text-navy/60",
   input:
-    "w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20 aria-[invalid=true]:border-red-600 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100",
-  fieldError: "mt-1 text-sm text-red-700 dark:text-red-400",
+    "w-full border-[1.5px] border-navy/30 bg-cream-light px-3 py-2 font-display text-base font-semibold text-navy placeholder:font-normal placeholder:text-navy/35 focus:border-navy aria-[invalid=true]:border-magenta disabled:opacity-60" +
+    focus,
+  /** Long text (post body, comments): the reading font */
+  textarea:
+    "w-full border-[1.5px] border-navy/30 bg-cream-light px-3 py-2 font-body text-base leading-7 text-navy placeholder:text-navy/35 focus:border-navy aria-[invalid=true]:border-magenta disabled:opacity-60" +
+    focus,
+  fieldError: "mt-1 text-sm font-semibold text-magenta-deep",
   alertError:
-    "rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200",
-  alertSuccess:
-    "rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-900 dark:bg-green-950 dark:text-green-200",
-  tag: "inline-flex items-center rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200",
+    "border-[1.5px] border-magenta bg-magenta/10 p-3 text-sm font-semibold text-magenta-deep",
+  alertSuccess: "border-[1.5px] border-navy/40 bg-cream p-3 text-sm text-navy",
+  /** A tag chip */
+  tag:
+    "inline-flex items-center border-[1.5px] border-navy bg-cream-light px-2 py-0.5 font-display text-xs font-semibold text-navy hover:border-magenta hover:text-magenta-deep" +
+    focus,
   badge:
-    "inline-flex items-center rounded px-2 py-0.5 text-xs font-medium",
-  skeleton: "animate-pulse rounded bg-zinc-200 dark:bg-zinc-800",
+    "inline-flex items-center px-2 py-0.5 text-[0.65rem] font-bold uppercase tracking-[0.14em]",
+  badgeDraft: "border-[1.5px] border-navy/40 text-navy/70",
+  badgePublished: "bg-navy text-cream-light",
+  badgeHidden: "border-[1.5px] border-magenta text-magenta-deep",
+  skeleton: "animate-pulse bg-navy/10",
+  /** The native <dialog> used for confirmations and reports */
+  dialog:
+    "m-auto w-[min(28rem,calc(100%-2rem))] border-[1.5px] border-navy bg-cream-light p-0 text-navy shadow-[0.45rem_0.45rem_0_rgb(35_42_77/0.2)] backdrop:bg-navy/40",
+  /** A thin ink rule between sections */
+  rule: "border-navy/20",
 } as const;

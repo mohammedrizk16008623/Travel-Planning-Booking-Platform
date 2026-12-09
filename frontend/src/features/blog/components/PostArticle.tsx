@@ -12,12 +12,12 @@ export function PostArticle({ post }: { post: PostDetail }) {
         {(post.status === "draft" || post.isHidden) && (
           <div className="flex gap-2">
             {post.status === "draft" && (
-              <span className={`${ui.badge} bg-zinc-200 text-zinc-800`}>
+              <span className={`${ui.badge} ${ui.badgeDraft}`}>
                 Draft (only you can see it)
               </span>
             )}
             {post.isHidden && (
-              <span className={`${ui.badge} bg-amber-100 text-amber-900`}>
+              <span className={`${ui.badge} ${ui.badgeHidden}`}>
                 Hidden by a moderator
               </span>
             )}
@@ -41,14 +41,14 @@ export function PostArticle({ post }: { post: PostDetail }) {
               key={image.id}
               src={image.url}
               alt={`Image ${index + 1} of ${post.images.length} for “${post.title}”`}
-              className="w-full rounded-lg object-cover"
+              className="w-full border-[1.5px] border-navy object-cover"
               loading={index === 0 ? "eager" : "lazy"}
             />
           ))}
         </div>
       )}
 
-      <div className="whitespace-pre-wrap break-words leading-7">{post.body}</div>
+      <div className="whitespace-pre-wrap break-words font-body text-base leading-8 text-ink">{post.body}</div>
 
       {post.itinerary && (
         <aside className={ui.card} aria-label="Attached itinerary">

@@ -44,10 +44,10 @@ export function ConfirmDialog({
         event.preventDefault();
         if (!busy) onCancel();
       }}
-      className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-lg p-0 shadow-xl backdrop:bg-black/40"
+      className={ui.dialog}
       aria-labelledby={titleId}
     >
-      <div className="flex flex-col gap-4 bg-white p-5 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">
+      <div className="flex flex-col gap-4 p-5">
         <h2 id={titleId} className={ui.h2}>
           {title}
         </h2>

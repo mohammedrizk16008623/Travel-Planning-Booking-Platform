@@ -89,13 +89,13 @@ export function ReportButton({
           event.preventDefault();
           if (!busy) setOpen(false);
         }}
-        className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-lg p-0 shadow-xl backdrop:bg-black/40"
+        className={ui.dialog}
         aria-labelledby={`${reasonId}-title`}
       >
         <form
           onSubmit={submit}
           noValidate
-          className="flex flex-col gap-4 bg-white p-5 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100"
+          className="flex flex-col gap-4 p-5"
         >
           <h2 id={`${reasonId}-title`} className={ui.h2}>
             Report this {label}
@@ -106,7 +106,7 @@ export function ReportButton({
             </label>
             <textarea
               id={reasonId}
-              className={ui.input}
+              className={ui.textarea}
               rows={4}
               value={reason}
               maxLength={LIMITS.reportReason}

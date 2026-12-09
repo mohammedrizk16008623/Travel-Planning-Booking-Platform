@@ -64,7 +64,7 @@ export function PostInteractions({ post }: { post: PostDetail }) {
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-y border-zinc-200 py-4 dark:border-zinc-800">
+      <div className={`flex flex-wrap items-center justify-between gap-4 border-y-[1.5px] py-4 ${ui.rule}`}>
         <LikeButton
           postId={current.id}
           initialCount={current.likeCount}

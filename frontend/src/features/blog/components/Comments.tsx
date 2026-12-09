@@ -183,7 +183,7 @@ function NewComment({
       <textarea
         id={id}
         rows={3}
-        className={ui.input}
+        className={ui.textarea}
         value={body}
         maxLength={LIMITS.comment}
         onChange={(event) => setBody(event.target.value)}
@@ -278,7 +278,7 @@ function CommentItem({
           </span>
         </p>
         {comment.isHidden && (
-          <span className={`${ui.badge} bg-amber-100 text-amber-900`}>
+          <span className={`${ui.badge} ${ui.badgeHidden}`}>
             Hidden by a moderator
           </span>
         )}
@@ -292,7 +292,7 @@ function CommentItem({
           <textarea
             id={id}
             rows={3}
-            className={ui.input}
+            className={ui.textarea}
             value={draft}
             maxLength={LIMITS.comment}
             onChange={(event) => setDraft(event.target.value)}
@@ -321,7 +321,7 @@ function CommentItem({
           </div>
         </form>
       ) : (
-        <p className="mt-2 whitespace-pre-wrap break-words text-sm">
+        <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-ink">
           {comment.body}
         </p>
       )}
