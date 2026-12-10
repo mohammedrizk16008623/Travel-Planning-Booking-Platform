@@ -30,7 +30,7 @@ const body = Manrope({
 const navigation = [
   { href: "/itineraries", label: "Trips" },
   { href: "/flight-bookings", label: "Flights" },
-  { href: "/hotel-bookings", label: "Hotels" },
+  { href: "/hotels", label: "Hotels" },
   { href: "/blog", label: "Stories" },
   { href: "/account", label: "Account" },
 ] as const;

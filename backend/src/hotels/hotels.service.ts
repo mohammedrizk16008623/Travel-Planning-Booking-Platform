@@ -104,6 +104,27 @@ export type HotelDetails = Omit<Hotel, 'moderatorId'> & {
   >['meta'];
 };
 
+/** GET /api/hotels/mine: the moderator's hotel with every room and its upcoming ranges. */
+export type ModeratorHotel = HotelDetails & {
+  rooms: Array<{
+    _id: Types.ObjectId;
+    roomNumber: string;
+    type: RoomType;
+    beds: number;
+    maxOccupancy: number;
+    pricePerNight: number;
+    isActive: boolean;
+    hasBeenReserved: boolean;
+    ranges: Array<{
+      _id: Types.ObjectId;
+      type: AvailabilityRangeType;
+      startDate: Date;
+      endDate: Date;
+      reason: string | null;
+    }>;
+  }>;
+};
+
 type RoomCalendarEntry = {
   roomId: Types.ObjectId;
   roomNumber: string;
@@ -355,6 +376,58 @@ export class HotelsService {
         availableRooms: rooms.items,
         availableRoomsPagination: rooms.meta,
       }),
+    };
+  }
+
+  /**
+   * GET /api/hotels/mine (HTL-01, HTL-03 to HTL-06, HTL-09, HTL-10): the
+   * hotel assigned to this moderator with every room (active or not) and the
+   * room's bookable and blocked ranges that have not ended yet, so the
+   * moderator dashboard can manage them.
+   */
+  async getModeratorHotel(moderatorId: string): Promise<ModeratorHotel> {
+    const hotel = await this.hotelModel
+      .findOne({ moderatorId: new Types.ObjectId(moderatorId) })
+      .lean();
+    if (!hotel) {
+      throw new NotFoundException('No hotel is assigned to your account.');
+    }
+
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    const [rooms, ranges] = await Promise.all([
+      this.roomModel
+        .find({ hotelId: hotel._id })
+        .sort({ roomNumber: 1 })
+        .lean(),
+      this.availabilityModel
+        .find({ hotelId: hotel._id, endDate: { $gt: today } })
+        .sort({ startDate: 1 })
+        .lean(),
+    ]);
+
+    return {
+      ...publicHotel(hotel),
+      currency: PLATFORM_CURRENCY,
+      rooms: rooms.map((room) => ({
+        _id: room._id,
+        roomNumber: room.roomNumber,
+        type: room.type,
+        beds: room.beds,
+        maxOccupancy: room.maxOccupancy,
+        pricePerNight: room.pricePerNight,
+        isActive: room.isActive,
+        hasBeenReserved: room.hasBeenReserved,
+        ranges: ranges
+          .filter((range) => range.roomId.toString() === room._id.toString())
+          .map((range) => ({
+            _id: range._id,
+            type: range.type,
+            startDate: range.startDate,
+            endDate: range.endDate,
+            reason: range.reason ?? null,
+          })),
+      })),
     };
   }
 
