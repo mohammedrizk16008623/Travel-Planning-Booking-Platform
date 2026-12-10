@@ -1,0 +1,193 @@
+.routes-poster-width {
+  width: min(100%, 178svh);
+  margin-inline: auto;
+}
+
+.routes-collage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  min-height: 30rem;
+  max-height: 74svh;
+}
+
+.routes-wordmark,
+.routes-ribbon-back,
+.routes-ribbon-return,
+.routes-ribbon-front {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  user-select: none;
+}
+
+.routes-ribbon-back {
+  z-index: 1;
+}
+
+.routes-ribbon-return {
+  z-index: 3;
+}
+
+.routes-ribbon-front {
+  z-index: 6;
+  /* Bring the bottom of the loop forward up to the gap before the street panel. */
+  clip-path: inset(75% 25% 0 22%);
+}
+
+.routes-frame {
+  position: absolute;
+  z-index: 2;
+  background: var(--color-navy);
+  clip-path: var(--frame-shape);
+}
+
+.routes-window {
+  position: absolute;
+  inset: 1.5px;
+  overflow: hidden;
+  background: var(--color-sky);
+  clip-path: var(--frame-shape);
+}
+
+.routes-window img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.routes-stay {
+  --frame-shape: polygon(13% 4%, 100% 0, 87% 92%, 0 100%);
+
+  z-index: 5;
+  top: 24%;
+  left: 22.5%;
+  width: 55%;
+  height: 71%;
+}
+
+.routes-stay img {
+  object-position: center 10%;
+}
+
+.routes-wing {
+  --frame-shape: polygon(12% 7%, 100% 0, 90% 89%, 0 100%);
+
+  top: 32%;
+  left: -1%;
+  width: 39%;
+  height: 40%;
+}
+
+.routes-wing img {
+  object-position: center 36%;
+}
+
+.routes-street {
+  --frame-shape: polygon(16% 1%, 100% 0, 84% 88%, 0 100%);
+
+  z-index: 4;
+  top: 29%;
+  right: -0.7%;
+  width: 29%;
+  height: 49%;
+}
+
+.routes-street .routes-window {
+  background: var(--color-navy);
+}
+
+.routes-street img {
+  object-position: center 24%;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .routes-window img {
+    transition: scale 420ms ease-out;
+  }
+
+  .routes-frame:hover img {
+    scale: 1.035;
+  }
+}
+
+.routes-footer {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.25rem;
+  margin: 0.75rem clamp(1.5rem, 3.75vw, 5rem) 0;
+}
+
+@container (width >= 72rem) {
+  .routes-footer {
+    position: absolute;
+    inset: auto clamp(1.5rem, 3.75vw, 5rem) calc(5rem + 3%) clamp(1.5rem, 3.75vw, 5rem);
+    margin: 0;
+  }
+}
+
+@media (width < 48rem) {
+  .routes-poster-width {
+    width: 100%;
+  }
+
+  .routes-collage {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0.5rem;
+    aspect-ratio: auto;
+    min-height: 0;
+    max-height: none;
+    padding: 17vw 1rem 0;
+  }
+
+  .routes-wordmark {
+    inset-inline: 2%;
+    width: 96%;
+    height: 60vw;
+  }
+
+  .routes-ribbon-back {
+    height: 84%;
+  }
+
+  .routes-ribbon-return,
+  .routes-ribbon-front {
+    height: 71%;
+  }
+
+  .routes-ribbon-front {
+    clip-path: polygon(0 76%, 30% 76%, 100% 57%, 100% 100%, 0 100%);
+  }
+
+  .routes-frame {
+    position: relative;
+    inset: auto;
+    width: auto;
+    height: auto;
+    aspect-ratio: 1.4;
+  }
+
+  .routes-stay {
+    --frame-shape: polygon(7% 4%, 100% 0, 94% 93%, 0 100%);
+
+    grid-column: 1 / -1;
+  }
+
+  .routes-wing,
+  .routes-street {
+    margin-top: -0.5rem;
+  }
+
+  .routes-footer {
+    flex-wrap: wrap;
+    margin-top: 1.125rem;
+  }
+}

@@ -11,12 +11,19 @@ const nextConfig: NextConfig = {
     incomingRequests: { ignore: [/\/(?:api\/auth\/)?(?:verify-email|reset-password)\?/] },
   },
   /* config options here */
-  // Browser requests to /api/... go through the frontend to the backend, so
-  // the backend's httpOnly login cookies work without CORS.
+  // Browser requests to /api/... fall back to the backend when no local Next.js
+  // route handler (such as /api/weather or /api/hotels/[code]) matches, so the
+  // backend's httpOnly login cookies work without CORS.
   async rewrites() {
-    return [{ source: "/api/:path*", destination: `${BACKEND_URL}/api/:path*` }];
+    return {
+      fallback: [{ source: "/api/:path*", destination: `${BACKEND_URL}/api/:path*` }],
+    };
   },
   cacheComponents: true,
+  // The hotels route reads its city snapshots from disk at request time
+  outputFileTracingIncludes: {
+    "/api/hotels/**": ["./data/hotels/**/*.json"],
+  },
   partialPrefetching: true,
   turbopack: {
     rules: {

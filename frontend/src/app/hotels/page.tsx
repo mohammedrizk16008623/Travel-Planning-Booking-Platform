@@ -6,7 +6,6 @@ import { Suspense } from "react";
 import { CITIES, COUNTRIES, cityName, countryName, first, isoDay, money } from "@/features/hotels/format";
 import { Loading, Pagination, Stars } from "@/features/hotels/states";
 import type { HotelSearchResult, Paged } from "@/features/hotels/types";
-import { PlatformFrame } from "@/features/platform/components";
 import { pageFromQuery } from "@/features/platform/pagination";
 import { errorMessage } from "@/features/platform/errors";
 import { serverApi } from "@/features/platform/server";
@@ -56,7 +55,7 @@ function readQuery(params: Record<string, string | string[] | undefined>): Query
 
 export default function HotelSearchPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <PlatformFrame>
+    <>
       <main className={ui.page}>
         <p className={ui.kicker}>Hotels</p>
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
@@ -67,7 +66,7 @@ export default function HotelSearchPage({ searchParams }: { searchParams: Search
           <Search searchParams={searchParams} />
         </Suspense>
       </main>
-    </PlatformFrame>
+    </>
   );
 }
 

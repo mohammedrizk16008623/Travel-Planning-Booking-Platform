@@ -138,14 +138,23 @@ for anything you are unsure of.
 The whole site follows the Contrail design: a flat, hand-inked travel poster.
 Cream paper, navy ink, one magenta accent, the daytime sky.
 
-**Reference implementation in this repo:** `frontend/src/features/itineraries/`
-(`ui.ts` for the class strings, `components/Frame.tsx` for the page frame and
-section marks, `components/ConfirmDialog.tsx`). It arrives, together with
-the Contrail tokens and component classes in `globals.css`, with the
-itinerary frontend PR from `feature/ITN-itinerary-frontend`; until that is
-merged into `develop`, read them on that branch. Build new pages the same way:
-a `ui.ts` in your feature with Contrail values, rather than inventing new
-styles.
+**The page frame** is shared: `frontend/src/components/site/SiteShell.tsx`.
+Give your section a `layout.tsx` that wraps its pages in `<SiteShell>`, with
+your section's links in a `<SectionMenu>` (see `app/hotels/layout.tsx` or
+`features/itineraries/components/Frame.tsx`). It draws the site's navbar
+(`components/site/Navbar.tsx`) over a band of the home page's sky
+(`components/site/SkyBackdrop.tsx`) that fades into the cream paper, with the
+section links up in the sky. The default short band ends above the page
+title, so a page written for cream needs nothing else. `band="tall"` runs the
+sky behind the title too; the blog uses it and sets its titles in cream with
+a hard navy shadow. Do not draw your own header or navbar. The sign-in pages
+are the one exception: they sit on a full-page sky (`SkyBackdrop
+variant="full"`, `features/auth/AuthPage.tsx`).
+
+**Inside the page,** follow `frontend/src/features/itineraries/` (`ui.ts` for
+the class strings, `components/Frame.tsx` for section marks,
+`components/ConfirmDialog.tsx`). Build new pages the same way: a `ui.ts` in
+your feature with Contrail values, rather than inventing new styles.
 
 **Tokens** are in `frontend/src/app/globals.css`. Use them by name
 (`bg-cream`, `text-navy`, `border-magenta`), never as raw hex values:
@@ -161,15 +170,15 @@ styles.
 **Components** in `globals.css`: `.btn-slant` (the slanted primary button;
 put its label in a `<span>`), `.btn-slant-ghost` (secondary: italic uppercase
 over an underline), `.panel` and `.panel-lift` (cream panel, navy rule, hard
-offset shadow), `.sky-band` (the header band).
+offset shadow), `.sky-band` (a plain painted-sky band, for a spot that
+cannot use `SiteShell`).
 
 **Type:** Poppins 600 to 800 *italic* with tight tracking for headings,
 buttons and the wordmark (`font-display font-extrabold italic`); Manrope for
 body text (`font-body`). Small labels are upright, uppercase and widely
-tracked. The wordmark is always lower case: **contrail**. Load the fonts with
-`next/font` in your section's layout, as `app/itineraries/layout.tsx` does.
-The font tokens are in `@theme inline` on purpose: the variables live on the
-layout's wrapper, not on `:root`.
+tracked. The wordmark is always lower case: **contrail**. The root layout
+(`app/layout.tsx`) loads both fonts with `next/font` for every page, so a
+section layout does not load them again.
 
 **Do:** flat colour fields, hard offset shadows, italic display type, ink
 outlines, one magenta accent per view, plenty of cream space.
@@ -203,32 +212,36 @@ so the design is always readable. If you cannot clone the repository, work
 from that copy and the itinerary pages, and tell the user to ask in the group
 chat for access. Do not look for other ways to reach it.
 
-## The home page: migrate it, do not regenerate it
+## The home page: migrated, still to be wired
 
 The home page is Contrail's 3D scroll story (three.js WebGPU, hand-tuned TSL
 shaders, a 2D canvas world map, a MapLibre city view): about 9,000 lines that
-were tuned by eye over many sessions. **Do not rewrite or re-create it.** Port
-it from `swp-contrail` in one PR:
+were tuned by eye over many sessions. It has been ported from `swp-contrail`
+into `frontend/src/components/{home,scene,site}` with its assets in
+`frontend/public/`. **Do not rewrite or re-create it**; change it in small,
+checked steps.
 
-1. Copy `frontend/src/components/{home,scene,site}`, `frontend/public/`
-   (sprites, model, map data, art), `frontend/vendor/makio-meshline`,
-   `frontend/scripts/copy-maplibre-worker.mjs`, and the parts of `globals.css`
-   that are not already here. Leave `art/`, `tools/` and the image-prompt docs
-   in Contrail: they only produce assets.
-2. Add the dependencies (`three`, `@react-three/fiber`, `maplibre-gl`,
-   `pmtiles`, the vendored meshline) and the `predev`/`prebuild` scripts. Drop
-   `gsap`: nothing uses it.
-3. **Delete Contrail's `src/app/api/hotels/[code]` route.** Here it would catch
-   `/api/hotels/search` and break the backend's hotel search. `api/weather` may
-   stay.
+Done in the migration:
+
+1. The components, assets, `vendor/makio-meshline`, the
+   `copy-maplibre-worker.mjs` `predev`/`prebuild` scripts and the extra
+   `globals.css` rules are in. `gsap` was dropped.
+2. Contrail's demo hotel route moved out of `/api` to
+   `app/home-data/hotels/[code]/route.ts`, so it never shadows the backend's
+   `/api/hotels/*`. Keep Next route handlers out of `src/app/api/`
+   (`api/weather` is the one exception).
+3. The sky-blue page background is scoped to the home page
+   (`body:has(.story)` in `globals.css`); every other page is cream.
+
+Still to do:
+
 4. Replace placeholder data: airports from `GET /api/airports` (grading uses
-   the official dataset), hotels and rooms from the backend's hotel search.
+   the official dataset), hotels and rooms from the backend's hotel search
+   instead of `home-data/hotels` and `data/hotels.ts`.
 5. Point the search panel's forms at this repo's real flight and hotel pages.
-6. Scope Contrail's `body` styles to the home page so other pages do not turn
-   sky blue.
 
 Only the home page carries the 3D canvas. Every other page uses the flat
-Contrail look described above.
+Contrail look described above, in the `SiteShell` frame.
 
 ## Where things live
 
@@ -242,7 +255,10 @@ team's group chat.
 | Hotel bookings and reviews | `app/hotel-bookings`, `app/hotels`, `features/hotel-bookings` |
 | Booking policies (PAY-02) | `app/checkout`, `features/booking-policies` |
 | Itineraries | `app/itineraries`, `features/itineraries` |
-| Home page | `app/page.tsx`, and the components migrated from Contrail |
+| Flight bookings | `app/flight-bookings`, `features/flight-bookings` |
+| Payments and refunds | `app/checkout/[type]`, `features/payments`, `features/refunds` |
+| Home page | `app/page.tsx`, `components/home`, `components/scene`, `public/` |
+| Site frame (navbar, sky band, section links) | `components/site` |
 | Shared frontend layer | `features/platform` |
 
 Check `develop` and the open branches before starting something: it may
@@ -250,6 +266,7 @@ already be built or in progress.
 
 **Shared files**, changed only with a note in the PR:
 `frontend/src/app/globals.css`, `frontend/src/app/layout.tsx`,
-`frontend/src/features/platform/*`, `frontend/next.config.ts`,
+`frontend/src/features/platform/*`, `frontend/src/components/site/*`,
+`frontend/next.config.ts`,
 `backend/src/app.module.ts`, `backend/src/main.ts`, and any `*.module.ts`
 outside the module you are working on.

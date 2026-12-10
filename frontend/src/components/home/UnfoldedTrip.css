@@ -1,0 +1,192 @@
+.journey-airport {
+  position: absolute;
+  inset: 12% 0 7%;
+  /* Turns with the view as it follows the landing plane, and shakes with it
+     as it lands (FoldScene.tsx) */
+  translate: calc(var(--pan, 0px) + var(--shake-x, 0px)) var(--shake-y, 0px);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.journey-airport img {
+  display: block;
+  width: auto;
+  height: 100%;
+  max-width: none;
+  translate: -22% 0;
+  opacity: 0.66;
+  mask-image:
+    linear-gradient(90deg, transparent, #000 15% 88%, transparent),
+    linear-gradient(#000 59%, rgb(0 0 0 / 76%) 77%, transparent);
+  mask-composite: intersect;
+}
+
+/* A tall section with one window-sized scene held still inside it while the
+   page scrolls through (UnfoldedTrip.tsx) */
+.journey-section {
+  height: 460svh;
+}
+
+.journey-stage {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: clip;
+}
+
+.journey-intro {
+  position: absolute;
+  z-index: 2;
+  top: clamp(5.5rem, 13svh, 8.5rem);
+  left: max(1.5rem, calc(50% - 47rem + 3.5rem));
+  max-width: min(42rem, calc(100% - 3rem));
+  opacity: var(--intro);
+  translate: 0 calc((1 - var(--intro)) * -2.5rem);
+}
+
+.journey-title {
+  font-size: clamp(3rem, 6.8vw, 7rem);
+  line-height: 0.88;
+  letter-spacing: -0.046em;
+  /* White on the blue sky, with a soft navy lift so it holds over clouds */
+  text-shadow: 0 0.04em 0.18em rgb(35 42 77 / 22%);
+}
+
+/* Light and easy to read on the sky, but quieter than the title */
+.journey-lede {
+  font-size: clamp(0.95rem, 1.15vw, 1.15rem);
+  font-weight: 500;
+  color: rgb(255 255 255 / 88%);
+  text-shadow: 0 1px 0.6em rgb(35 42 77 / 30%);
+}
+
+/* The paper fills the scene */
+/* The section's clouds move with the view too. Their looping strips reach
+   well past the window either side, so they are left unclipped here (the
+   stage clips at the window's edge) and no cut edge shows as they move */
+.journey-stage > .drift-clouds {
+  overflow: visible;
+  translate: calc(var(--pan, 0px) + var(--shake-x, 0px)) var(--shake-y, 0px);
+}
+
+.journey-itinerary-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  translate: var(--shake-x, 0px) var(--shake-y, 0px);
+}
+
+/* The paper can be picked up: grab to turn it, point at a page to read it */
+.journey-itinerary {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.journey-itinerary.is-gone {
+  pointer-events: none;
+  cursor: default;
+}
+
+.journey-itinerary.is-reading {
+  cursor: zoom-in;
+}
+
+.journey-itinerary.is-dragging {
+  cursor: grabbing;
+}
+
+.journey-itinerary:focus-visible {
+  outline: 2px solid var(--color-magenta);
+  outline-offset: -2px;
+}
+
+/* Once the wind has taken the paper there is nothing left to focus */
+.journey-itinerary.is-gone:focus-visible {
+  outline: none;
+}
+
+/* Names the page under the pointer; empty (but holding its line) otherwise */
+.journey-itinerary-hint {
+  position: absolute;
+  z-index: 2;
+  bottom: clamp(1rem, 4svh, 2.25rem);
+  left: 50%;
+  translate: -50% 0;
+  min-height: 1lh;
+  margin: 0;
+  font: 400 0.68rem var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--color-navy) 75%, transparent);
+}
+
+.journey-flight-path {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--color-magenta-deep);
+  pointer-events: none;
+}
+
+/* The journal hangs under the plane's nose (--nose-x / --nose-y, px, from
+   FoldScene.tsx), kept inside the window, coming up as --journal goes 0 to 1 */
+.journey-nose {
+  --journal-width: min(34rem, calc(100vw - 2rem));
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.journey-stories {
+  position: absolute;
+  width: var(--journal-width);
+  left: clamp(calc(var(--journal-width) / 2 + 1rem), var(--nose-x, 50%), calc(100% - var(--journal-width) / 2 - 1rem));
+  top: min(calc(var(--nose-y, 40%) + 1rem), calc(100% - 21rem));
+  translate: -50% calc((1 - var(--journal)) * 1.5rem);
+  scale: calc(0.94 + 0.06 * var(--journal));
+  opacity: var(--journal);
+  container-type: inline-size;
+}
+
+.journey-nose.is-arrived .journey-stories {
+  pointer-events: auto;
+}
+
+.journey-logbook {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1.5px solid var(--color-navy);
+  border-radius: 0.32rem;
+  background: var(--color-cream-light);
+  box-shadow: 0.27rem 0.34rem var(--color-magenta);
+}
+
+.journey-logbook-page {
+  padding: clamp(0.5rem, 1.15vw, 1rem);
+}
+
+.journey-logbook-page + .journey-logbook-page {
+  border-inline-start: 1px solid color-mix(in srgb, var(--color-navy) 32%, transparent);
+  background: linear-gradient(90deg, rgb(35 42 77 / 9%), transparent 13%);
+}
+
+@media (width < 60rem) {
+  .journey-airport {
+    inset: 7rem 0 auto;
+    height: clamp(18rem, 75vw, 27rem);
+    justify-content: flex-end;
+  }
+
+  .journey-airport img {
+    translate: 3% 0;
+    opacity: 0.57;
+  }
+}

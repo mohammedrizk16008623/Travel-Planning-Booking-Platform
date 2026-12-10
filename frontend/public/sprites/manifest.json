@@ -1,0 +1,649 @@
+[
+  {
+    "id": "fg-tower-01",
+    "src": "/sprites/clouds/fg-tower-01.webp",
+    "layer": "foreground",
+    "sheet": "fg-clouds-towers",
+    "width": 960,
+    "height": 1194
+  },
+  {
+    "id": "fg-tower-02",
+    "src": "/sprites/clouds/fg-tower-02.webp",
+    "layer": "foreground",
+    "sheet": "fg-clouds-towers",
+    "width": 1336,
+    "height": 1152
+  },
+  {
+    "id": "fg-tower-03",
+    "src": "/sprites/clouds/fg-tower-03.webp",
+    "layer": "foreground",
+    "sheet": "fg-clouds-towers",
+    "width": 1594,
+    "height": 1004
+  },
+  {
+    "id": "fg-bank-01",
+    "src": "/sprites/clouds/fg-bank-01.webp",
+    "layer": "foreground",
+    "sheet": "fg-clouds-banks",
+    "width": 3514,
+    "height": 468
+  },
+  {
+    "id": "fg-bank-02",
+    "src": "/sprites/clouds/fg-bank-02.webp",
+    "layer": "foreground",
+    "sheet": "fg-clouds-banks",
+    "width": 3512,
+    "height": 654
+  },
+  {
+    "id": "fg-mass-01",
+    "src": "/sprites/clouds/fg-mass-01.webp",
+    "layer": "foreground",
+    "sheet": "fg-clouds-masses",
+    "width": 1612,
+    "height": 794
+  },
+  {
+    "id": "fg-mass-02",
+    "src": "/sprites/clouds/fg-mass-02.webp",
+    "layer": "foreground",
+    "sheet": "fg-clouds-masses",
+    "width": 1640,
+    "height": 728
+  },
+  {
+    "id": "fg-mass-03",
+    "src": "/sprites/clouds/fg-mass-03.webp",
+    "layer": "foreground",
+    "sheet": "fg-clouds-masses",
+    "width": 1606,
+    "height": 712
+  },
+  {
+    "id": "fg-mass-04",
+    "src": "/sprites/clouds/fg-mass-04.webp",
+    "layer": "foreground",
+    "sheet": "fg-clouds-masses",
+    "width": 1620,
+    "height": 702
+  },
+  {
+    "id": "mid-01",
+    "src": "/sprites/clouds/mid-01.webp",
+    "layer": "midground",
+    "sheet": "mid-clouds",
+    "width": 658,
+    "height": 384
+  },
+  {
+    "id": "mid-02",
+    "src": "/sprites/clouds/mid-02.webp",
+    "layer": "midground",
+    "sheet": "mid-clouds",
+    "width": 704,
+    "height": 208
+  },
+  {
+    "id": "mid-03",
+    "src": "/sprites/clouds/mid-03.webp",
+    "layer": "midground",
+    "sheet": "mid-clouds",
+    "width": 620,
+    "height": 418
+  },
+  {
+    "id": "mid-04",
+    "src": "/sprites/clouds/mid-04.webp",
+    "layer": "midground",
+    "sheet": "mid-clouds",
+    "width": 696,
+    "height": 230
+  },
+  {
+    "id": "mid-05",
+    "src": "/sprites/clouds/mid-05.webp",
+    "layer": "midground",
+    "sheet": "mid-clouds",
+    "width": 712,
+    "height": 266
+  },
+  {
+    "id": "mid-06",
+    "src": "/sprites/clouds/mid-06.webp",
+    "layer": "midground",
+    "sheet": "mid-clouds",
+    "width": 600,
+    "height": 330
+  },
+  {
+    "id": "mid-07",
+    "src": "/sprites/clouds/mid-07.webp",
+    "layer": "midground",
+    "sheet": "mid-clouds",
+    "width": 704,
+    "height": 140
+  },
+  {
+    "id": "mid-08",
+    "src": "/sprites/clouds/mid-08.webp",
+    "layer": "midground",
+    "sheet": "mid-clouds",
+    "width": 668,
+    "height": 374
+  },
+  {
+    "id": "mid-09",
+    "src": "/sprites/clouds/mid-09.webp",
+    "layer": "midground",
+    "sheet": "mid-clouds",
+    "width": 684,
+    "height": 338
+  },
+  {
+    "id": "mid-10",
+    "src": "/sprites/clouds/mid-10.webp",
+    "layer": "midground",
+    "sheet": "mid-clouds",
+    "width": 668,
+    "height": 262
+  },
+  {
+    "id": "mid-11",
+    "src": "/sprites/clouds/mid-11.webp",
+    "layer": "midground",
+    "sheet": "mid-clouds",
+    "width": 672,
+    "height": 294
+  },
+  {
+    "id": "mid-12",
+    "src": "/sprites/clouds/mid-12.webp",
+    "layer": "midground",
+    "sheet": "mid-clouds",
+    "width": 694,
+    "height": 304
+  },
+  {
+    "id": "far-01",
+    "src": "/sprites/clouds/far-01.webp",
+    "layer": "distant",
+    "sheet": "far-clouds",
+    "width": 620,
+    "height": 162
+  },
+  {
+    "id": "far-02",
+    "src": "/sprites/clouds/far-02.webp",
+    "layer": "distant",
+    "sheet": "far-clouds",
+    "width": 544,
+    "height": 126
+  },
+  {
+    "id": "far-03",
+    "src": "/sprites/clouds/far-03.webp",
+    "layer": "distant",
+    "sheet": "far-clouds",
+    "width": 508,
+    "height": 140
+  },
+  {
+    "id": "far-04",
+    "src": "/sprites/clouds/far-04.webp",
+    "layer": "distant",
+    "sheet": "far-clouds",
+    "width": 600,
+    "height": 128
+  },
+  {
+    "id": "far-05",
+    "src": "/sprites/clouds/far-05.webp",
+    "layer": "distant",
+    "sheet": "far-clouds",
+    "width": 644,
+    "height": 122
+  },
+  {
+    "id": "far-06",
+    "src": "/sprites/clouds/far-06.webp",
+    "layer": "distant",
+    "sheet": "far-clouds",
+    "width": 290,
+    "height": 124
+  },
+  {
+    "id": "far-07",
+    "src": "/sprites/clouds/far-07.webp",
+    "layer": "distant",
+    "sheet": "far-clouds",
+    "width": 608,
+    "height": 108
+  },
+  {
+    "id": "far-08",
+    "src": "/sprites/clouds/far-08.webp",
+    "layer": "distant",
+    "sheet": "far-clouds",
+    "width": 616,
+    "height": 162
+  },
+  {
+    "id": "far-09",
+    "src": "/sprites/clouds/far-09.webp",
+    "layer": "distant",
+    "sheet": "far-clouds",
+    "width": 624,
+    "height": 80
+  },
+  {
+    "id": "far-10",
+    "src": "/sprites/clouds/far-10.webp",
+    "layer": "distant",
+    "sheet": "far-clouds",
+    "width": 598,
+    "height": 156
+  },
+  {
+    "id": "far-11",
+    "src": "/sprites/clouds/far-11.webp",
+    "layer": "distant",
+    "sheet": "far-clouds",
+    "width": 408,
+    "height": 88
+  },
+  {
+    "id": "far-12",
+    "src": "/sprites/clouds/far-12.webp",
+    "layer": "distant",
+    "sheet": "far-clouds",
+    "width": 666,
+    "height": 108
+  },
+  {
+    "id": "far-13",
+    "src": "/sprites/clouds/far-13.webp",
+    "layer": "distant",
+    "sheet": "far-clouds",
+    "width": 566,
+    "height": 144
+  },
+  {
+    "id": "far-14",
+    "src": "/sprites/clouds/far-14.webp",
+    "layer": "distant",
+    "sheet": "far-clouds",
+    "width": 572,
+    "height": 110
+  },
+  {
+    "id": "far-15",
+    "src": "/sprites/clouds/far-15.webp",
+    "layer": "distant",
+    "sheet": "far-clouds",
+    "width": 534,
+    "height": 132
+  },
+  {
+    "id": "far-16",
+    "src": "/sprites/clouds/far-16.webp",
+    "layer": "distant",
+    "sheet": "far-clouds",
+    "width": 408,
+    "height": 96
+  },
+  {
+    "id": "streak-01",
+    "src": "/sprites/fx/streak-01.webp",
+    "layer": "fx-streak",
+    "sheet": "fx-streaks",
+    "width": 625,
+    "height": 70,
+    "tint": true
+  },
+  {
+    "id": "streak-02",
+    "src": "/sprites/fx/streak-02.webp",
+    "layer": "fx-streak",
+    "sheet": "fx-streaks",
+    "width": 644,
+    "height": 88,
+    "tint": true
+  },
+  {
+    "id": "streak-03",
+    "src": "/sprites/fx/streak-03.webp",
+    "layer": "fx-streak",
+    "sheet": "fx-streaks",
+    "width": 630,
+    "height": 88,
+    "tint": true
+  },
+  {
+    "id": "streak-04",
+    "src": "/sprites/fx/streak-04.webp",
+    "layer": "fx-streak",
+    "sheet": "fx-streaks",
+    "width": 635,
+    "height": 30,
+    "tint": true
+  },
+  {
+    "id": "streak-05",
+    "src": "/sprites/fx/streak-05.webp",
+    "layer": "fx-streak",
+    "sheet": "fx-streaks",
+    "width": 632,
+    "height": 56,
+    "tint": true
+  },
+  {
+    "id": "streak-06",
+    "src": "/sprites/fx/streak-06.webp",
+    "layer": "fx-streak",
+    "sheet": "fx-streaks",
+    "width": 635,
+    "height": 70,
+    "tint": true
+  },
+  {
+    "id": "streak-07",
+    "src": "/sprites/fx/streak-07.webp",
+    "layer": "fx-streak",
+    "sheet": "fx-streaks",
+    "width": 632,
+    "height": 66,
+    "tint": true
+  },
+  {
+    "id": "streak-08",
+    "src": "/sprites/fx/streak-08.webp",
+    "layer": "fx-streak",
+    "sheet": "fx-streaks",
+    "width": 637,
+    "height": 85,
+    "tint": true
+  },
+  {
+    "id": "streak-09",
+    "src": "/sprites/fx/streak-09.webp",
+    "layer": "fx-streak",
+    "sheet": "fx-streaks",
+    "width": 626,
+    "height": 49,
+    "tint": true
+  },
+  {
+    "id": "streak-10",
+    "src": "/sprites/fx/streak-10.webp",
+    "layer": "fx-streak",
+    "sheet": "fx-streaks",
+    "width": 643,
+    "height": 56,
+    "tint": true
+  },
+  {
+    "id": "streak-11",
+    "src": "/sprites/fx/streak-11.webp",
+    "layer": "fx-streak",
+    "sheet": "fx-streaks",
+    "width": 638,
+    "height": 75,
+    "tint": true
+  },
+  {
+    "id": "streak-12",
+    "src": "/sprites/fx/streak-12.webp",
+    "layer": "fx-streak",
+    "sheet": "fx-streaks",
+    "width": 641,
+    "height": 70,
+    "tint": true
+  },
+  {
+    "id": "streak-13",
+    "src": "/sprites/fx/streak-13.webp",
+    "layer": "fx-streak",
+    "sheet": "fx-streaks",
+    "width": 638,
+    "height": 77,
+    "tint": true
+  },
+  {
+    "id": "streak-14",
+    "src": "/sprites/fx/streak-14.webp",
+    "layer": "fx-streak",
+    "sheet": "fx-streaks",
+    "width": 641,
+    "height": 79,
+    "tint": true
+  },
+  {
+    "id": "curl-single",
+    "src": "/sprites/fx/curl-single.webp",
+    "layer": "fx-airflow",
+    "sheet": "fx-engine-airflow",
+    "width": 314,
+    "height": 145,
+    "tint": true
+  },
+  {
+    "id": "curl-double",
+    "src": "/sprites/fx/curl-double.webp",
+    "layer": "fx-airflow",
+    "sheet": "fx-engine-airflow",
+    "width": 300,
+    "height": 224,
+    "tint": true
+  },
+  {
+    "id": "curl-tail",
+    "src": "/sprites/fx/curl-tail.webp",
+    "layer": "fx-airflow",
+    "sheet": "fx-engine-airflow",
+    "width": 326,
+    "height": 142,
+    "tint": true
+  },
+  {
+    "id": "vortex-01",
+    "src": "/sprites/fx/vortex-01.webp",
+    "layer": "fx-airflow",
+    "sheet": "fx-engine-airflow",
+    "width": 270,
+    "height": 213,
+    "tint": true
+  },
+  {
+    "id": "vortex-02",
+    "src": "/sprites/fx/vortex-02.webp",
+    "layer": "fx-airflow",
+    "sheet": "fx-engine-airflow",
+    "width": 309,
+    "height": 218,
+    "tint": true
+  },
+  {
+    "id": "pressure-arcs-01",
+    "src": "/sprites/fx/pressure-arcs-01.webp",
+    "layer": "fx-airflow",
+    "sheet": "fx-engine-airflow",
+    "width": 198,
+    "height": 278,
+    "tint": true
+  },
+  {
+    "id": "pressure-arcs-02",
+    "src": "/sprites/fx/pressure-arcs-02.webp",
+    "layer": "fx-airflow",
+    "sheet": "fx-engine-airflow",
+    "width": 212,
+    "height": 301,
+    "tint": true
+  },
+  {
+    "id": "dashes-straight",
+    "src": "/sprites/fx/dashes-straight.webp",
+    "layer": "fx-airflow",
+    "sheet": "fx-engine-airflow",
+    "width": 316,
+    "height": 169,
+    "tint": true
+  },
+  {
+    "id": "dashes-curved",
+    "src": "/sprites/fx/dashes-curved.webp",
+    "layer": "fx-airflow",
+    "sheet": "fx-engine-airflow",
+    "width": 302,
+    "height": 194,
+    "tint": true
+  },
+  {
+    "id": "dashes-fan",
+    "src": "/sprites/fx/dashes-fan.webp",
+    "layer": "fx-airflow",
+    "sheet": "fx-engine-airflow",
+    "width": 300,
+    "height": 272,
+    "tint": true
+  },
+  {
+    "id": "trail-strip-raw",
+    "src": "/sprites/fx/trail-strip-raw.webp",
+    "layer": "fx-trail",
+    "sheet": "fx-magenta-trail",
+    "width": 1068,
+    "height": 68,
+    "note": "original strip as drawn; use trail-strip (clean 256 px tile) on the ribbon mesh"
+  },
+  {
+    "id": "trail-end-point-right",
+    "src": "/sprites/fx/trail-end-point-right.webp",
+    "layer": "fx-trail",
+    "sheet": "fx-magenta-trail",
+    "width": 508,
+    "height": 95
+  },
+  {
+    "id": "trail-end-point-left",
+    "src": "/sprites/fx/trail-end-point-left.webp",
+    "layer": "fx-trail",
+    "sheet": "fx-magenta-trail",
+    "width": 506,
+    "height": 95
+  },
+  {
+    "id": "trail-curve-s",
+    "src": "/sprites/fx/trail-curve-s.webp",
+    "layer": "fx-trail",
+    "sheet": "fx-magenta-trail",
+    "width": 538,
+    "height": 96
+  },
+  {
+    "id": "trail-curve-arc",
+    "src": "/sprites/fx/trail-curve-arc.webp",
+    "layer": "fx-trail",
+    "sheet": "fx-magenta-trail",
+    "width": 471,
+    "height": 129
+  },
+  {
+    "id": "trail-flash-slash",
+    "src": "/sprites/fx/trail-flash-slash.webp",
+    "layer": "fx-trail",
+    "sheet": "fx-magenta-trail",
+    "width": 266,
+    "height": 79
+  },
+  {
+    "id": "trail-flash-glint",
+    "src": "/sprites/fx/trail-flash-glint.webp",
+    "layer": "fx-trail",
+    "sheet": "fx-magenta-trail",
+    "width": 83,
+    "height": 85
+  },
+  {
+    "id": "trail-flash-dash",
+    "src": "/sprites/fx/trail-flash-dash.webp",
+    "layer": "fx-trail",
+    "sheet": "fx-magenta-trail",
+    "width": 263,
+    "height": 42
+  },
+  {
+    "id": "trail-strip",
+    "src": "/sprites/fx/trail-strip.webp",
+    "layer": "fx-trail",
+    "sheet": "fx-magenta-trail",
+    "width": 256,
+    "height": 54,
+    "tileX": true
+  },
+  {
+    "id": "plane-side",
+    "src": "/sprites/planes/plane-side.webp",
+    "layer": "plane",
+    "sheet": "distant-aircraft",
+    "width": 386,
+    "height": 122
+  },
+  {
+    "id": "plane-climb",
+    "src": "/sprites/planes/plane-climb.webp",
+    "layer": "plane",
+    "sheet": "distant-aircraft",
+    "width": 385,
+    "height": 160
+  },
+  {
+    "id": "plane-away",
+    "src": "/sprites/planes/plane-away.webp",
+    "layer": "plane",
+    "sheet": "distant-aircraft",
+    "width": 336,
+    "height": 134
+  },
+  {
+    "id": "plane-bank",
+    "src": "/sprites/planes/plane-bank.webp",
+    "layer": "plane",
+    "sheet": "distant-aircraft",
+    "width": 331,
+    "height": 204
+  },
+  {
+    "id": "plane-head-on",
+    "src": "/sprites/planes/plane-head-on.webp",
+    "layer": "plane",
+    "sheet": "distant-aircraft",
+    "width": 411,
+    "height": 149
+  },
+  {
+    "id": "horizon-band",
+    "src": "/sprites/horizon/horizon-band.webp",
+    "layer": "horizon",
+    "sheet": "horizon-strip",
+    "width": 4815,
+    "height": 729,
+    "tileX": true,
+    "note": "joins are visible at x=0; cover each join with a cloud sprite that moves with the band"
+  },
+  {
+    "id": "grain",
+    "src": "/sprites/texture/grain.webp",
+    "layer": "texture",
+    "sheet": "grain-tile",
+    "width": 1254,
+    "height": 1254,
+    "tileX": true,
+    "tileY": true,
+    "note": "grey, mean 128: neutral under mix-blend-mode overlay/soft-light; use at low opacity over the whole hero"
+  }
+]

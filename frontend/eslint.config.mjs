@@ -13,6 +13,9 @@ const eslintConfig = defineConfig([
     "build/**",
     "coverage/**",
     "next-env.d.ts",
+    // Third-party code copied in unchanged
+    "vendor/**",
+    "public/vendor/**",
   ]),
 ]);
 

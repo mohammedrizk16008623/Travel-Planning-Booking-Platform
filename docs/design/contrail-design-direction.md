@@ -311,8 +311,11 @@ place of the magenta rule and the button (`TAG` in `story.ts`).
 - Generic purple gradients.
 
 **Other pages** (search, booking, account) use the same palette, type and
-buttons on cream panels. Put a small painted-sky header band on them, not the
-3D story: only the home page carries the canvas.
+buttons on cream panels, in the shared frame (`components/site/SiteShell.tsx`):
+the navbar over a band of the home page's painted sky (its liquid blue and
+drifting clouds, `SkyBackdrop.tsx`) that fades into the cream, with the
+section's links in the sky. Not the 3D story: only the home page carries the
+canvas. The sign-in pages sit on a full-page sky above a sea of cloud banks.
 
 ## Rendering
 

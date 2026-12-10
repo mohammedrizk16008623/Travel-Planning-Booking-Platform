@@ -3,7 +3,7 @@ import { Suspense } from "react";
 
 import { Pagination } from "@/features/blog/components/Pagination";
 import type { HotelReservationList } from "@/features/hotel-bookings/types";
-import { Loading, PlatformFrame } from "@/features/platform/components";
+import { Loading } from "@/features/platform/components";
 import { errorMessage } from "@/features/platform/errors";
 import { requireUser, serverApi } from "@/features/platform/server";
 import type { SearchParams } from "@/features/platform/types";
@@ -16,14 +16,14 @@ type Params = Promise<{ id: string }>;
 
 export default function ReservationsPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   return (
-    <PlatformFrame>
+    <>
       <main className={ui.page}>
         <h1 className={`${ui.title} mb-6`}>Hotel reservations</h1>
         <Suspense fallback={<Loading />}>
           <Reservations params={params} searchParams={searchParams} />
         </Suspense>
       </main>
-    </PlatformFrame>
+    </>
   );
 }
 

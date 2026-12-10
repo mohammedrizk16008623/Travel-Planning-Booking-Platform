@@ -11,7 +11,9 @@ export const ui = {
   page: "mx-auto w-full max-w-4xl px-4 py-8 text-navy sm:px-8 sm:py-12",
   pageNarrow: "mx-auto w-full max-w-3xl px-4 py-8 text-navy sm:px-8 sm:py-12",
   /** Big italic display heading */
-  h1: "font-display text-3xl font-extrabold italic tracking-[-0.035em] text-navy sm:text-4xl",
+  // Page titles sit up in the sky band (BlogShell.tsx): cream poster type with
+  // a hard navy shadow, as on the sign-in page
+  h1: "font-display text-3xl font-extrabold uppercase italic leading-[0.95] tracking-[-0.035em] text-cream-light [text-shadow:0.045em_0.05em_0_var(--color-navy)] sm:text-5xl",
   /** Section and card headings */
   h2: "font-display text-xl font-bold italic tracking-[-0.02em] text-navy",
   muted: "text-sm leading-6 text-navy/70",

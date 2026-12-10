@@ -1,0 +1,42 @@
+/* AuthPage.tsx: the sign-in form on a boarding pass, as the home page's cream
+   paper: a navy stub across the top, a torn-off perforation below it with a
+   notch cut from each edge, and the poster's hard magenta shadow (a
+   drop-shadow, so it follows the notches) */
+.auth-pass {
+  --stub: 3.5rem;
+
+  width: 100%;
+  max-width: 30rem;
+  justify-self: center;
+  filter: drop-shadow(0.6rem 0.6rem 0 var(--color-magenta));
+}
+
+.auth-pass-paper {
+  overflow: hidden;
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-cream-light);
+  mask:
+    radial-gradient(circle at 0 var(--stub), transparent 0.7rem, #000 calc(0.7rem + 0.5px)) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% var(--stub), transparent 0.7rem, #000 calc(0.7rem + 0.5px)) right / 51% 100% no-repeat;
+}
+
+.auth-pass-stub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  height: var(--stub);
+  padding-inline: 1.5rem;
+  background: var(--color-navy);
+}
+
+.auth-pass-body {
+  padding: 1.6rem 1.5rem 1.75rem;
+  border-top: 2px dashed color-mix(in srgb, var(--color-cream-light) 70%, var(--color-navy));
+}
+
+@media (width >= 40rem) {
+  .auth-pass-body {
+    padding: 1.9rem 2rem 2.1rem;
+  }
+}

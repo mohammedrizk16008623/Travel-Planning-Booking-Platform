@@ -43,7 +43,7 @@ export default function BlogPage({ searchParams }: PageProps<"/blog">) {
     <main className={ui.page}>
       <div className="mb-6 flex flex-col gap-1">
         <h1 className={ui.h1}>Travel blog</h1>
-        <p className={ui.muted}>
+        <p className="text-sm font-medium text-cream-light [text-shadow:0_1px_6px_rgb(31_62_128/0.6)]">
           Stories, tips and itineraries from other travellers.
         </p>
       </div>

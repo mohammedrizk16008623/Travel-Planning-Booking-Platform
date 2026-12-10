@@ -2542,3 +2542,66 @@ Verification:
 - Hotel backend tests, frontend lint, build and tests pass.
 - I reviewed the changes before committing.
 ================================================
+Date: 2026-12-10
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: GEN-14, GEN-15, GEN-16, GEN-17 (home page)
+
+Prompt:
+You are working on the Contrail home page (Next.js 16, React 19, three.js
+WebGPU with R3F). Keep the existing illustrated style: cream paper, navy ink,
+magenta accents, cel shading.
+1. Hero: add a one-line pitch under the title. Make the solid navbar thinner.
+   On plane hover, show a cutaway of the cabin only, with the seats lined up
+   with the plane's windows. Show nothing outside the fuselage, and leave the
+   plane unchanged when it isn't hovered.
+2. "One trip, unfolded" + "Tokyo, day by day": make one scroll-driven sticky
+   scene. The paper itinerary unfolds, pages lift on hover and open on click.
+   The plane lands on the runway, its wind bends the paper along its folds and
+   blows it away, and the journal appears under the plane's nose. Add a slight
+   continuous shake while the plane is close.
+3. Footer: redesign it as a clean boarding pass on the page background.
+   Keep all existing links.
+4. Rebase onto develop and resolve the conflicts. Move the pages teammates
+   finished onto the same page design without breaking them, and update the
+   design and agent docs.
+Work only on the frontend, and run the type check and lint after each change.
+
+How the output was used:
+- HomeStory.tsx, Navbar.tsx: pitch line and a navbar that shrinks once it
+  turns solid.
+- scene/cabinCut.ts: the hover cutaway is limited to the passenger cabin and
+  fitted to the plane's windows; the floor reads as solid below.
+- UnfoldedTrip.tsx/.css, FoldScene.tsx, ItineraryPreview.tsx,
+  TripShowcase.tsx, LiquidSky.tsx, viewShift.ts: the sticky scroll scene
+  (folding pages with 3D pins and string, landing, shake, wind gusts,
+  journal under the nose).
+- PosterFooter.tsx/.css: boarding-pass footer.
+- Merging develop: the AI resolved the conflicts keeping both sides, moved
+  the demo hotel route out of /api, and put the existing sections (hotels,
+  itineraries, flight bookings, checkout, admin, blog) in one shared frame
+  (components/site/SiteShell.tsx) without changing their pages' logic. It
+  also updated AGENTS.md and the design doc to match.
+- Refined over several follow-up prompts in the same session; each change
+  was checked in the browser, and the type check and lint passed.
+================================================
+================================================
+Date: 2026-12-10
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-11, HTL-11, GEN-02
+
+Prompt:
+On the home search panel, stop the return or check-out date from being set
+before the departure or check-in date. Let travellers be adults, children
+and infants instead of adults only, and send them in the format the backend
+search endpoints accept.
+
+How the output was used:
+- TripPanel.tsx: return can't precede departure; check-out is at least one
+  night after check-in.
+- fields.tsx: a travellers picker. Flights send adults, children and
+  infants (at most 9 seats, no more infants than adults); hotels send the
+  total as guests. Pets were left out because no endpoint takes them.
+- Checked in the browser; the type check and lint passed.
+================================================

@@ -1,0 +1,145 @@
+/* The sky shared by Featured Routes and the Tokyo itinerary (FeaturedSky.tsx).
+   The gradient is LiquidSky's stops, shown when WebGL isn't there. */
+.home-sky {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: clip;
+  pointer-events: none;
+  background: linear-gradient(180deg, #2f65a7, #4c88c3 20%, #9dbedf 46%, #d3e7f2 60%, #fff2c5 82%, #f4e1aa);
+}
+
+/* Into the footer's cream at the very bottom */
+.home-sky::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3%;
+  background: linear-gradient(transparent, var(--color-cream));
+  content: "";
+}
+
+/* Window-sized, held in view while the sky scrolls past (LiquidSky.tsx) */
+.home-sky-liquid {
+  position: sticky;
+  top: 0;
+  display: block;
+  width: 100%;
+  height: 100lvh;
+  max-height: 100%;
+}
+
+/* One stroke of wind: its box is rotated into place, the lens inside slides
+   along it over a pass while fading in and out, as in scene/SkyWind.tsx. */
+.home-sky-wind {
+  position: absolute;
+  translate: -50% -50%;
+}
+
+.home-sky-wind svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: #fff;
+  opacity: var(--peak);
+  mask-image: linear-gradient(90deg, transparent, #000 20%, #000 85%, transparent);
+}
+
+.home-sky-wind-shade {
+  fill: rgb(63 125 184 / 38%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-sky-wind svg {
+    animation: home-sky-wind var(--pass) linear var(--phase) infinite;
+  }
+
+  .drift-track {
+    animation: drift-lane var(--drift-time) linear var(--drift-delay) infinite;
+  }
+
+  .home-sky[data-paused] .home-sky-wind svg,
+  .drift-clouds[data-paused] .drift-track {
+    animation-play-state: paused;
+  }
+
+  .home-sky[data-low-end] .home-sky-wind:nth-of-type(even) {
+    display: none;
+  }
+}
+
+/* The hero's drifting clouds, per section (DriftClouds.tsx) */
+.drift-clouds {
+  --frame-h: max(56.25vw, 100dvh);
+
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.drift-lane {
+  position: absolute;
+  left: calc(50% - var(--period) * var(--frame-h) / 2);
+  width: calc(2 * var(--period) * var(--frame-h));
+  height: 0;
+}
+
+.drift-track {
+  position: absolute;
+  inset: 0;
+}
+
+.drift-cloud {
+  position: absolute;
+  background: center / 100% 100% no-repeat;
+}
+
+/* Left by one loop, where the second copy takes the first one's place */
+@keyframes drift-lane {
+  to {
+    translate: calc(-1 * var(--period) * var(--frame-h)) 0;
+  }
+}
+
+/* Slide 60% of the stroke's length; opacity follows sin(pi k)^1.5. */
+@keyframes home-sky-wind {
+  0% {
+    translate: -30% 0;
+    opacity: 0;
+  }
+
+  10% {
+    opacity: calc(var(--peak) * 0.17);
+  }
+
+  20% {
+    opacity: calc(var(--peak) * 0.45);
+  }
+
+  35% {
+    opacity: calc(var(--peak) * 0.84);
+  }
+
+  50% {
+    opacity: var(--peak);
+  }
+
+  65% {
+    opacity: calc(var(--peak) * 0.84);
+  }
+
+  80% {
+    opacity: calc(var(--peak) * 0.45);
+  }
+
+  90% {
+    opacity: calc(var(--peak) * 0.17);
+  }
+
+  100% {
+    translate: 30% 0;
+    opacity: 0;
+  }
+}

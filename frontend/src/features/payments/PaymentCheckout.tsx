@@ -370,7 +370,7 @@ export function PaymentCheckout({
               <p className="mt-2 capitalize">
                 {bookingType} booking
               </p>
-              <p className="break-all text-xs text-slate-500">
+              <p className="break-all text-xs text-navy/60">
                 {bookingId}
               </p>
             </div>
@@ -387,7 +387,7 @@ export function PaymentCheckout({
           </div>
 
           {payment && (
-            <div className="border-t border-slate-200 pt-4">
+            <div className="border-t border-navy/15 pt-4">
               <p className={ui.muted}>
                 Payment amount
               </p>

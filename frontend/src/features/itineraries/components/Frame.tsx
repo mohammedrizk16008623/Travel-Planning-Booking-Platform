@@ -1,47 +1,19 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { SectionMenu, SiteShell } from "@/components/site/SiteShell";
+
 const LINKS = [
-  ["/itineraries", "My trips"],
-  ["/itineraries/explore", "Explore"],
-  ["/itineraries/saved", "Saved"],
-  ["/blog", "Stories"],
-  ["/account", "Account"],
+  { href: "/itineraries", label: "My trips" },
+  { href: "/itineraries/explore", label: "Explore" },
+  { href: "/itineraries/saved", label: "Saved" },
 ] as const;
 
 /**
- * The itinerary pages' frame: a painted-sky band with the wordmark and the
- * section links (Contrail's top bar over the sky: cream lettering, small
- * upright uppercase labels), then the page on cream paper.
+ * The itinerary pages' frame: the site's navbar over a band of sky with the
+ * section's links (SiteShell.tsx), then the page on cream paper.
  */
 export function ItineraryFrame({ children }: { children: ReactNode }) {
-  return (
-    <>
-      <a href="#main-content" className="sr-only focus:not-sr-only focus:block focus:bg-cream-light focus:p-3 focus:text-navy">
-        Skip to content
-      </a>
-      <header className="sky-band text-cream">
-        <nav aria-label="Itinerary navigation" className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-5 sm:px-8">
-          <Link href="/" className="font-display text-2xl font-extrabold italic tracking-[-0.04em] lowercase">
-            contrail
-          </Link>
-          <SteppedRule />
-          <ul className="flex flex-wrap gap-x-5 gap-y-2">
-            {LINKS.map(([href, label]) => (
-              <li key={href}>
-                <Link href={href} className="text-xs font-bold uppercase tracking-[0.14em] hover:text-cream-light hover:underline hover:underline-offset-4">
-                  {label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </header>
-      <div id="main-content" className="flex-1">
-        {children}
-      </div>
-    </>
-  );
+  return <SiteShell menu={<SectionMenu label="Trips" links={LINKS} />}>{children}</SiteShell>;
 }
 
 /** A thin rule that steps up once (Contrail's navbar and section marks) */

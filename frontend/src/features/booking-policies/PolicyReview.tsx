@@ -34,7 +34,7 @@ function HoldCountdown({ expiresAt, now }: {
 
   if (holdExpired(expiresAt, now)) {
     return (
-      <p role="status" className="font-semibold text-red-700">
+      <p role="status" className="font-semibold text-magenta-deep">
         Booking hold expired
       </p>
     );
@@ -49,7 +49,7 @@ function HoldCountdown({ expiresAt, now }: {
   const seconds = String(remaining % 60).padStart(2, "0");
 
   return (
-    <p role="timer" className="font-semibold text-sky-800">
+    <p role="timer" className="font-semibold text-navy">
       {minutes}:{seconds} remaining
     </p>
   );
@@ -68,14 +68,14 @@ function HotelDetails({
       <h2 className={ui.subtitle}>Hotel policies</h2>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-xl bg-slate-50 p-4">
+        <div className="border-[1.5px] border-navy/20 bg-cream p-4">
           <p className={ui.muted}>Check-in time</p>
           <p className="mt-1 text-xl font-semibold">
             {hotel.checkInTime}
           </p>
         </div>
 
-        <div className="rounded-xl bg-slate-50 p-4">
+        <div className="border-[1.5px] border-navy/20 bg-cream p-4">
           <p className={ui.muted}>Check-out time</p>
           <p className="mt-1 text-xl font-semibold">
             {hotel.checkOutTime}
@@ -94,7 +94,7 @@ function HotelDetails({
             published for this hotel.
           </p>
         ) : (
-          <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200">
+          <ul className="divide-y divide-navy/15 border-[1.5px] border-navy/20">
             {hotel.cancellationTiers.map((tier, index) => (
               <li
                 key={`${tier.daysBeforeCheckIn}-${index}`}
@@ -138,7 +138,7 @@ function FlightDetails({
           className={`${ui.card} space-y-5`}
         >
           <div>
-            <p className="text-sm font-semibold uppercase tracking-wide text-sky-800">
+            <p className="text-[0.7rem] font-bold uppercase tracking-[0.14em] text-navy/60">
               Flight segment {index + 1}
             </p>
 
@@ -183,7 +183,7 @@ function FlightDetails({
                 <dd className="font-semibold">
                   {segment.baggage.extraBagPrice}
                 </dd>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-navy/60">
                   Platform currency
                 </p>
               </div>
@@ -201,7 +201,7 @@ function FlightDetails({
                 been listed for this segment.
               </p>
             ) : (
-              <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200">
+              <ul className="divide-y divide-navy/15 border-[1.5px] border-navy/20">
                 {segment.cancellationTiers.map((tier, tierIndex) => (
                   <li
                     key={`${tier.hoursBeforeDeparture}-${tierIndex}`}
@@ -357,7 +357,7 @@ const paymentEligible =
   return (
     <div className="space-y-6">
       <header className="space-y-3">
-        <p className="text-sm font-semibold uppercase tracking-widest text-sky-800">
+        <p className="text-[0.7rem] font-bold uppercase tracking-[0.14em] text-navy/60">
           Checkout / Policy review
         </p>
 
@@ -379,7 +379,7 @@ const paymentEligible =
           <p className="font-semibold capitalize">
             {bookingType}
           </p>
-          <p className="mt-1 break-all text-xs text-slate-500">
+          <p className="mt-1 break-all text-xs text-navy/60">
             ID: {bookingId}
           </p>
         </div>
@@ -464,7 +464,7 @@ const paymentEligible =
             )}
 
             {!expired && !policies.canAccept && (
-              <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              <p className="border-l-[3px] border-navy bg-cream p-4 text-sm text-navy">
                 Acceptance is not available for this
                 booking in its current state.
               </p>
@@ -477,7 +477,7 @@ const paymentEligible =
               </p>
             )}
 
-            <label className="flex items-start gap-3 rounded-xl border border-slate-200 p-4">
+            <label className="flex items-start gap-3 border-[1.5px] border-navy/20 p-4">
               <input
                 type="checkbox"
                 checked={checked}
@@ -492,7 +492,7 @@ const paymentEligible =
                   missingDetails ||
                   expired
                 }
-                className="mt-1 h-5 w-5 accent-sky-800"
+                className="mt-1 h-5 w-5 accent-magenta"
               />
 
                 <span className="text-sm leading-6">
