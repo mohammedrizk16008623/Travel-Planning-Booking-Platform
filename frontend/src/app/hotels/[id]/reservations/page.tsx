@@ -7,7 +7,8 @@ import { Loading, PlatformFrame } from "@/features/platform/components";
 import { errorMessage } from "@/features/platform/errors";
 import { requireUser, serverApi } from "@/features/platform/server";
 import type { SearchParams } from "@/features/platform/types";
-import { ui } from "@/features/platform/ui";
+import { contrailUi as ui } from "@/features/platform/contrail-ui";
+import { pageFromQuery } from "@/features/platform/pagination";
 
 const STATUSES = ["Pending Payment", "Confirmed", "Completed", "Cancelled", "Expired"];
 
@@ -30,7 +31,7 @@ async function Reservations({ params, searchParams }: { params: Params; searchPa
   const { id } = await params;
   const search = await searchParams;
   const status = STATUSES.find((s) => s === search.status);
-  const page = Math.max(1, Number(search.page) || 1);
+  const page = pageFromQuery(search.page);
   const base = `/hotels/${id}/reservations`;
 
   await requireUser(base, ["hotel_moderator"]);

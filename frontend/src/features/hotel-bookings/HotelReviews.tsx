@@ -1,7 +1,7 @@
 import { Pagination } from "@/features/blog/components/Pagination";
 import { errorMessage } from "@/features/platform/errors";
 import { serverApi } from "@/features/platform/server";
-import { ui } from "@/features/platform/ui";
+import { contrailUi as ui } from "@/features/platform/contrail-ui";
 import type { User } from "@/features/platform/types";
 import { ReplyForm } from "./ReplyForm";
 

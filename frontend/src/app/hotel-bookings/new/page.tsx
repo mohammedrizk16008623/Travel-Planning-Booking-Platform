@@ -7,7 +7,7 @@ import { Loading } from "@/features/platform/components";
 import { errorMessage } from "@/features/platform/errors";
 import { requireUser, serverApi } from "@/features/platform/server";
 import type { SearchParams } from "@/features/platform/types";
-import { ui } from "@/features/platform/ui";
+import { contrailUi as ui } from "@/features/platform/contrail-ui";
 
 export default function NewBookingPage({ searchParams }: { searchParams: SearchParams }) {
   return (

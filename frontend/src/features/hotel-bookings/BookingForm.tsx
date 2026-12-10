@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { api } from "@/features/platform/client";
 import { errorMessage } from "@/features/platform/errors";
-import { ui } from "@/features/platform/ui";
+import { contrailUi as ui } from "@/features/platform/contrail-ui";
 
 import type { BookableRoom } from "./types";
 
@@ -69,10 +69,7 @@ export function BookingForm(props: {
           policyUpdatedAt: props.policyUpdatedAt,
         },
       });
-router.push(
-  `/checkout/hotel/${booking.id}/policies`,
-);
-
+      router.push(`/checkout/hotel/${booking.id}/policies`);
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -117,7 +114,7 @@ router.push(
       <p className="text-lg font-semibold">Total: {total} {props.currency}</p>
 
       <label className="flex gap-2">
-        <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
+        <input type="checkbox" className="mt-1 size-4 accent-navy" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
         I accept the hotel policy shown above.
       </label>
 

@@ -4,7 +4,8 @@ import { Suspense } from "react";
 import { HotelReviews } from "@/features/hotel-bookings/HotelReviews";
 import { Loading, PlatformFrame } from "@/features/platform/components";
 import type { SearchParams } from "@/features/platform/types";
-import { ui } from "@/features/platform/ui";
+import { contrailUi as ui } from "@/features/platform/contrail-ui";
+import { pageFromQuery } from "@/features/platform/pagination";
 
 export const metadata: Metadata = { title: "Hotel reviews" };
 
@@ -25,6 +26,6 @@ export default function ReviewsPage({ params, searchParams }: { params: Params; 
 
 async function Content({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   const { id } = await params;
-  const page = Math.max(1, Number((await searchParams).page) || 1);
+  const page = pageFromQuery((await searchParams).page);
   return <HotelReviews hotelId={id} page={page} />;
 }
