@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 
-import { ConfirmDialog } from "@/features/blog/components/ConfirmDialog";
+import { ConfirmDialog } from "../components";
 import { api } from "@/features/platform/client";
-import { ui } from "@/features/platform/ui";
+import { ui } from "../ui";
 
 import { isoDay, money, shortDate } from "../format";
 import { ROOM_TYPES, type ManagedRoom } from "../types";
@@ -67,7 +67,7 @@ export function AddRoomForm({ hotelId, currency }: { hotelId: string; currency: 
       </div>
       <p className={ui.muted}>Prices are in {currency}. Room numbers must be unique within your hotel.</p>
       <Status error={error} success={success} />
-      <div><button type="submit" disabled={busy} className={ui.button}>{busy ? "Adding…" : "Add room"}</button></div>
+      <div><button type="submit" disabled={busy} className={ui.primary}><span>{busy ? "Adding…" : "Add room"}</span></button></div>
     </form>
   );
 }
@@ -104,7 +104,7 @@ function RangeForm({ hotelId, room }: { hotelId: string; room: ManagedRoom }) {
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3 rounded-xl bg-slate-50 p-4">
+    <form onSubmit={submit} className="flex flex-col gap-3 border-t-[1.5px] border-navy/20 pt-4">
       <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr]">
         <label className={ui.label}>
           Action
@@ -115,7 +115,7 @@ function RangeForm({ hotelId, room }: { hotelId: string; room: ManagedRoom }) {
         <label className={ui.label}>From<input type="date" name="startDate" required defaultValue={isoDay(1)} className={ui.input} /></label>
         <label className={ui.label}>To (last check-out)<input type="date" name="endDate" required defaultValue={isoDay(31)} className={ui.input} /></label>
       </div>
-      {action === "block" && <label className={ui.label}>Reason <span className="font-normal text-slate-500">(optional)</span><input name="reason" maxLength={200} placeholder="Maintenance" className={ui.input} /></label>}
+      {action === "block" && <label className={ui.label}>Reason <span className="normal-case tracking-normal text-navy/50">(optional)</span><input name="reason" maxLength={200} placeholder="Maintenance" className={ui.input} /></label>}
       <p className={ui.muted}>{RANGE_ACTIONS.find((a) => a.value === action)?.help}</p>
       <Status error={error} success={success} />
       <div><button type="submit" disabled={busy} className={action === "block" ? ui.danger : ui.button}>{busy ? "Saving…" : RANGE_ACTIONS.find((a) => a.value === action)?.label}</button></div>
@@ -149,14 +149,14 @@ function RoomCard({ hotelId, room, currency }: { hotelId: string; room: ManagedR
   const activate = () => status.run(() => api(`/hotels/${hotelId}/rooms/${room._id}`, { method: "PATCH", body: { isActive: true } }), "Room is active again.");
 
   return (
-    <article className={`${ui.card} flex flex-col gap-4 ${room.isActive ? "" : "border-dashed bg-slate-50"}`} aria-labelledby={`room-${room._id}`}>
+    <article className={`${ui.card} flex flex-col gap-4 ${room.isActive ? "" : "border-dashed bg-cream"}`} aria-labelledby={`room-${room._id}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 id={`room-${room._id}`} className={ui.subtitle}>
-            Room {room.roomNumber} <span className="text-base font-normal text-slate-500">· {room.type}</span>
+            Room {room.roomNumber} <span className="text-base font-semibold not-italic text-navy/60">· {room.type}</span>
           </h3>
           <p className={ui.muted}>{room.beds} {room.beds === 1 ? "bed" : "beds"} · up to {room.maxOccupancy} guests · {money(room.pricePerNight, currency)} per night</p>
-          {!room.isActive && <p className="mt-1 text-sm font-semibold text-amber-800">Deactivated: hidden from search.</p>}
+          {!room.isActive && <p className={`${ui.badge} mt-2 border-navy bg-navy text-cream-light`}>Deactivated · hidden from search</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => setEditing((v) => !v)} className={ui.secondary} aria-expanded={editing}>{editing ? "Cancel edit" : "Edit"}</button>
@@ -169,7 +169,7 @@ function RoomCard({ hotelId, room, currency }: { hotelId: string; room: ManagedR
       {!confirm && <Status error={status.error} success={status.success} />}
 
       {editing && (
-        <form onSubmit={save} className="flex flex-col gap-3 rounded-xl bg-slate-50 p-4">
+        <form onSubmit={save} className="flex flex-col gap-3 border-t-[1.5px] border-navy/20 pt-4">
           <div className="grid gap-3 sm:grid-cols-3"><NumberInputs room={room} /></div>
           <Status error={edit.error} success={null} />
           <div><button type="submit" disabled={edit.busy} className={ui.button}>{edit.busy ? "Saving…" : "Save room"}</button></div>
@@ -179,13 +179,13 @@ function RoomCard({ hotelId, room, currency }: { hotelId: string; room: ManagedR
 
       <div className="grid gap-4 md:grid-cols-2">
         <div>
-          <h4 className="text-sm font-semibold text-slate-700">Bookable dates</h4>
+          <h4 className={ui.label}>Bookable dates</h4>
           {bookable.length === 0
-            ? <p className="text-sm text-amber-800">None yet: guests can&apos;t book this room.</p>
+            ? <p className={`${ui.note} mt-1`}>None yet: guests can&apos;t book this room.</p>
             : <ul className="mt-1 space-y-1 text-sm">{bookable.map((r) => <li key={r._id}>{shortDate(r.startDate)} → {shortDate(r.endDate)}</li>)}</ul>}
         </div>
         <div>
-          <h4 className="text-sm font-semibold text-slate-700">Blocked dates</h4>
+          <h4 className={ui.label}>Blocked dates</h4>
           {blocked.length === 0
             ? <p className={ui.muted}>None.</p>
             : <ul className="mt-1 space-y-1 text-sm">{blocked.map((r) => <li key={r._id}>{shortDate(r.startDate)} → {shortDate(r.endDate)}{r.reason ? ` · ${r.reason}` : ""}</li>)}</ul>}
@@ -193,12 +193,11 @@ function RoomCard({ hotelId, room, currency }: { hotelId: string; room: ManagedR
       </div>
 
       <details>
-        <summary className="cursor-pointer text-sm font-semibold text-sky-800">Manage dates</summary>
+        <summary className={`${ui.ghost} cursor-pointer`}>Manage dates</summary>
         <div className="mt-3"><RangeForm hotelId={hotelId} room={room} /></div>
       </details>
 
       {confirm && <ConfirmDialog
-        open={confirm !== null}
         title={confirm === "delete" ? `Delete room ${room.roomNumber}?` : `Deactivate room ${room.roomNumber}?`}
         message={confirm === "delete"
           ? "The room and its dates are removed permanently. This is only possible for rooms that were never reserved."
@@ -215,7 +214,7 @@ function RoomCard({ hotelId, room, currency }: { hotelId: string; room: ManagedR
 
 export function RoomsList({ hotelId, rooms, currency }: { hotelId: string; rooms: ManagedRoom[]; currency: string }) {
   if (rooms.length === 0) {
-    return <p className={`${ui.card} text-slate-600`}>Your hotel has no rooms yet. Add the first one above.</p>;
+    return <p className={`${ui.card} text-navy/70`}>Your hotel has no rooms yet. Add the first one above.</p>;
   }
   return (
     <div className="flex flex-col gap-4">

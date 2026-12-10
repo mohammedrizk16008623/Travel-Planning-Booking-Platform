@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { api } from "@/features/platform/client";
 import { errorMessage } from "@/features/platform/errors";
-import { ui } from "@/features/platform/ui";
+import { ui } from "../ui";
 
 import { HotelFieldsInputs, readHotelFields } from "./HotelProfileForm";
 
@@ -37,7 +37,7 @@ export function CreateHotelForm() {
       {created && (
         <div role="status" className={ui.success}>
           <p className="font-semibold">{created.name} was created.</p>
-          <p className="mt-1">Hotel ID: <code className="select-all rounded bg-white px-1.5 py-0.5">{created._id}</code></p>
+          <p className="mt-1">Hotel ID: <code className="select-all border border-navy/30 bg-cream-light px-1.5 py-0.5 font-mono">{created._id}</code></p>
           <p className="mt-1">Use this ID when you create its hotel moderator account. The moderator then adds rooms, dates, photos and policies.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Link href="/admin/moderators" className={ui.secondary}>Create its moderator</Link>
@@ -49,7 +49,7 @@ export function CreateHotelForm() {
         <HotelFieldsInputs />
         <p className={ui.muted}>Photos are added by the hotel&apos;s moderator after the hotel is created.</p>
         {error && <p role="alert" className={ui.error}>{error}</p>}
-        <div><button type="submit" disabled={busy} className={ui.button}>{busy ? "Creating…" : "Create hotel"}</button></div>
+        <div><button type="submit" disabled={busy} className={ui.primary}><span>{busy ? "Creating…" : "Create hotel"}</span></button></div>
       </form>
     </div>
   );

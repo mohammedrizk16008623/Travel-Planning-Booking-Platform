@@ -503,7 +503,11 @@ export class HotelsService {
         }
       }
 
-      Object.assign(room, dto);
+      // Only the fields that were sent: the DTO instance also carries the
+      // unsent ones as undefined, which would clear required fields.
+      for (const [key, value] of Object.entries(dto)) {
+        if (value !== undefined) room.set(key, value);
+      }
       return room.save({ session });
     });
   }

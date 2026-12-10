@@ -1,4 +1,4 @@
-import { ui } from "@/features/platform/ui";
+import { ui } from "../ui";
 
 export function Status({ error, success }: { error: string | null; success: string | null }) {
   if (error) return <p role="alert" className={ui.error}>{error}</p>;

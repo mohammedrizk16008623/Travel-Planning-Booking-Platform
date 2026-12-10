@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { api } from "@/features/platform/client";
-import { ui } from "@/features/platform/ui";
+import { ui } from "../ui";
 
 import type { CancellationTier, HotelPolicy } from "../types";
 import { Status } from "./Status";
@@ -59,9 +59,9 @@ export function PolicyForm({ hotelId, policy }: { hotelId: string; policy?: Hote
         <label className={ui.label}>Check-out until<input type="time" required value={checkOut} onChange={(e) => setCheckOut(e.target.value)} className={ui.input} /></label>
       </div>
       <fieldset className="flex flex-col gap-3">
-        <legend className="mb-1 text-sm font-semibold text-slate-700">Cancellation tiers</legend>
+        <legend className={`${ui.label} mb-1`}>Cancellation tiers</legend>
         <p className={ui.muted}>A guest who cancels at least the given number of days before check-in gets that refund. The tier with the highest matching threshold applies.</p>
-        {rows.length === 0 && <p className="text-sm text-amber-800">No tiers: cancellations get no refund.</p>}
+        {rows.length === 0 && <p className={ui.note}>No tiers: cancellations get no refund.</p>}
         {rows.map((row, i) => (
           <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
             <label className={ui.label}>Days before<input type="number" min={0} step={1} required value={row.days} onChange={(e) => update(i, { days: e.target.value })} className={ui.input} /></label>

@@ -1,7 +1,7 @@
 import { AccountPage } from "@/features/auth/AccountPage";
 import { HotelTabs } from "@/features/hotels/manage/workspace";
 import type { SearchParams } from "@/features/platform/types";
-import { ui } from "@/features/platform/ui";
+import { ui } from "@/features/hotels/ui";
 
 export const metadata = { title: "Account settings" };
 

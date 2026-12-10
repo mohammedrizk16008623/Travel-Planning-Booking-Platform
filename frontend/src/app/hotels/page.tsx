@@ -3,14 +3,15 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { Pagination } from "@/features/blog/components/Pagination";
-import { CITIES, COUNTRIES, cityName, countryName, first, isoDay, money, stars } from "@/features/hotels/format";
+import { CITIES, COUNTRIES, cityName, countryName, first, isoDay, money } from "@/features/hotels/format";
+import { Loading, Pagination, Stars } from "@/features/hotels/states";
 import type { HotelSearchResult, Paged } from "@/features/hotels/types";
-import { Loading, PlatformFrame } from "@/features/platform/components";
+import { PlatformFrame } from "@/features/platform/components";
+import { pageFromQuery } from "@/features/platform/pagination";
 import { errorMessage } from "@/features/platform/errors";
 import { serverApi } from "@/features/platform/server";
 import type { SearchParams } from "@/features/platform/types";
-import { ui } from "@/features/platform/ui";
+import { ui } from "@/features/hotels/ui";
 
 export const metadata: Metadata = {
   title: "Search hotels | Travel Platform",
@@ -49,7 +50,7 @@ function readQuery(params: Record<string, string | string[] | undefined>): Query
     maxPrice: first(params.maxPrice),
     minRating: first(params.minRating),
     sort: SORTS.some(([value]) => value === first(params.sort)) ? first(params.sort) : "",
-    page: Math.max(1, Number(first(params.page)) || 1),
+    page: pageFromQuery(params.page),
   };
 }
 
@@ -57,8 +58,11 @@ export default function HotelSearchPage({ searchParams }: { searchParams: Search
   return (
     <PlatformFrame>
       <main className={ui.page}>
-        <p className="mb-2 text-xs font-bold uppercase tracking-widest text-sky-800">Hotels</p>
-        <h1 className={`${ui.title} mb-6`}>Find a place to stay</h1>
+        <p className={ui.kicker}>Hotels</p>
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+          <h1 className={ui.title}>Find a place to stay</h1>
+          <Link href="/hotel-bookings" className={ui.ghost}>My reservations</Link>
+        </div>
         <Suspense fallback={<Loading />}>
           <Search searchParams={searchParams} />
         </Suspense>
@@ -115,8 +119,8 @@ function SearchForm({ query, today }: { query: Query; today: string }) {
           <input type="number" name="rooms" required min={1} max={20} defaultValue={query.rooms} className={ui.input} />
         </label>
       </div>
-      <fieldset className="grid grid-cols-2 gap-3 border-t border-slate-200 pt-4">
-        <legend className="mb-2 text-sm font-semibold text-slate-700">Price per night</legend>
+      <fieldset className="grid grid-cols-2 gap-3 border-t border-navy/20 pt-4">
+        <legend className={`${ui.label} mb-2`}>Price per night</legend>
         <label className={ui.label}>
           Min
           <input type="number" name="minPrice" min={0} step="any" defaultValue={query.minPrice} className={ui.input} />
@@ -139,7 +143,7 @@ function SearchForm({ query, today }: { query: Query; today: string }) {
           {SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
-      <button type="submit" className={ui.button}>Search hotels</button>
+      <button type="submit" className={ui.primary}><span>Search hotels</span></button>
     </form>
   );
 }
@@ -212,25 +216,25 @@ async function Results({ query, today }: { query: Query; today: string }) {
         {result.items[0].nights} {result.items[0].nights === 1 ? "night" : "nights"}
       </p>
       {result.items.map((hotel) => (
-        <article key={hotel._id} className={`${ui.card} grid gap-4 sm:grid-cols-[12rem_1fr]`}>
+        <article key={hotel._id} className={`${ui.lift} grid gap-4 sm:grid-cols-[12rem_1fr]`}>
           {hotel.photos[0] ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={hotel.photos[0]} alt={`${hotel.name}`} className="h-36 w-full rounded-xl object-cover sm:h-full" />
+            <img src={hotel.photos[0]} alt={`${hotel.name}`} className="h-40 w-full border-[1.5px] border-navy object-cover sm:h-full" />
           ) : (
-            <div className="flex h-36 items-center justify-center rounded-xl bg-slate-100 text-sm text-slate-500 sm:h-full">No photo yet</div>
+            <div className={`${ui.placeholder} h-40 sm:h-full`}>No photo yet</div>
           )}
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h3 className={ui.subtitle}>
-                  <Link href={`/hotels/${hotel._id}?${stay}`} className="hover:text-sky-800 hover:underline">{hotel.name}</Link>
+                  <Link href={`/hotels/${hotel._id}?${stay}`} className="hover:text-magenta">{hotel.name}</Link>
                 </h3>
-                <p className="text-amber-600" aria-label={`${hotel.starClass}-star hotel`}>{stars(hotel.starClass)}</p>
+                <Stars count={hotel.starClass} />
                 <p className={ui.muted}>{cityName(hotel.cityId)}, {countryName(hotel.countryCode)}</p>
               </div>
-              <div className="text-right">
-                <p className="text-xs uppercase tracking-wide text-slate-500">From</p>
-                <p className="text-xl font-semibold">{money(hotel.cheapestRoomPricePerNight, hotel.currency)}</p>
+              <div className="sm:text-right">
+                <p className={ui.label}>From</p>
+                <p className="font-display text-2xl font-extrabold italic tracking-[-0.03em]">{money(hotel.cheapestRoomPricePerNight, hotel.currency)}</p>
                 <p className={ui.muted}>per night</p>
               </div>
             </div>
@@ -242,12 +246,12 @@ async function Results({ query, today }: { query: Query; today: string }) {
             </p>
             {hotel.amenities.length > 0 && <p className={ui.muted}>{hotel.amenities.slice(0, 5).join(" · ")}</p>}
             <div>
-              <Link href={`/hotels/${hotel._id}?${stay}`} className={ui.button}>See rooms</Link>
+              <Link href={`/hotels/${hotel._id}?${stay}`} className={ui.button}>See rooms<span className="sr-only"> at {hotel.name}</span></Link>
             </div>
           </div>
         </article>
       ))}
-      <Pagination basePath="/hotels" params={keep} page={result.meta.page} totalPages={result.meta.totalPages} />
+      <Pagination path="/hotels" params={keep} page={result.meta.page} totalPages={result.meta.totalPages} />
     </div>
   );
 }

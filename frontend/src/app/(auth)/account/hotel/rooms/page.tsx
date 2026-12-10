@@ -2,8 +2,8 @@ import { Suspense } from "react";
 
 import { AddRoomForm, RoomsList } from "@/features/hotels/manage/RoomsManager";
 import { HotelWorkspace } from "@/features/hotels/manage/workspace";
-import { Loading } from "@/features/platform/components";
-import { ui } from "@/features/platform/ui";
+import { Loading } from "@/features/hotels/states";
+import { ui } from "@/features/hotels/ui";
 
 export const metadata = { title: "Rooms and dates" };
 

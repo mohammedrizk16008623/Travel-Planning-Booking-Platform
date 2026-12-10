@@ -1,7 +1,7 @@
 "use client";
 
 import { api } from "@/features/platform/client";
-import { ui } from "@/features/platform/ui";
+import { ui } from "../ui";
 
 import { CITIES } from "../format";
 import type { HotelProfile } from "../types";
@@ -61,7 +61,7 @@ export function HotelFieldsInputs({ hotel }: { hotel?: Partial<HotelProfile> }) 
       </div>
       <label className={ui.label}>Description<textarea name="description" required rows={5} maxLength={4000} defaultValue={hotel?.description} className={ui.input} /></label>
       <label className={ui.label}>
-        Amenities <span className="font-normal text-slate-500">(separate with commas)</span>
+        Amenities <span className="normal-case tracking-normal text-navy/50">(separate with commas)</span>
         <input name="amenities" defaultValue={hotel?.amenities?.join(", ")} placeholder="WiFi, Pool, Gym" className={ui.input} />
       </label>
     </>

@@ -4,18 +4,18 @@ import { Suspense } from "react";
 import { first, isoDay, shortDate } from "@/features/hotels/format";
 import { HotelWorkspace } from "@/features/hotels/manage/workspace";
 import type { RoomStatus } from "@/features/hotels/types";
-import { Loading } from "@/features/platform/components";
+import { Loading } from "@/features/hotels/states";
 import { errorMessage } from "@/features/platform/errors";
 import { serverApi } from "@/features/platform/server";
 import type { SearchParams } from "@/features/platform/types";
-import { ui } from "@/features/platform/ui";
+import { ui } from "@/features/hotels/ui";
 
 export const metadata = { title: "Room status" };
 
 const BADGE: Record<RoomStatus["status"], string> = {
-  Available: "bg-emerald-100 text-emerald-900",
-  Booked: "bg-sky-100 text-sky-900",
-  Blocked: "bg-slate-200 text-slate-800",
+  Available: "border-navy bg-cream-light text-navy",
+  Booked: "border-magenta bg-cream-light text-magenta-deep",
+  Blocked: "border-navy bg-navy text-cream-light",
 };
 
 export default function Page({ searchParams }: { searchParams: SearchParams }) {
@@ -64,14 +64,14 @@ async function StatusTable({ hotelId, startDate, endDate }: { hotelId: string; s
     return <p role="alert" className={ui.error}>{errorMessage(error)}</p>;
   }
 
-  if (rooms.length === 0) return <p className={`${ui.card} text-slate-600`}>Your hotel has no rooms yet.</p>;
+  if (rooms.length === 0) return <p className={`${ui.card} text-navy/70`}>Your hotel has no rooms yet.</p>;
 
   const count = (s: RoomStatus["status"]) => rooms.filter((r) => r.status === s).length;
   return (
     <section aria-labelledby="status-title" className="flex flex-col gap-3">
       <h2 id="status-title" className={ui.subtitle}>{startDate} to {endDate}</h2>
       <p className={ui.muted}>{count("Available")} available · {count("Booked")} booked · {count("Blocked")} blocked</p>
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+      <div className="panel overflow-x-auto">
         <table className={ui.table}>
           <thead>
             <tr>
@@ -86,8 +86,8 @@ async function StatusTable({ hotelId, startDate, endDate }: { hotelId: string; s
               <tr key={room.roomId}>
                 <td className={`${ui.td} font-semibold`}>{room.roomNumber}</td>
                 <td className={ui.td}>{room.type}</td>
-                <td className={ui.td}><span className={`rounded-full px-3 py-1 text-xs font-semibold ${BADGE[room.status]}`}>{room.status}</span></td>
-                <td className={`${ui.td} text-slate-600`}>
+                <td className={ui.td}><span className={`${ui.badge} ${BADGE[room.status]}`}>{room.status}</span></td>
+                <td className={`${ui.td} text-navy/75`}>
                   {room.status === "Booked" && <>Reservation {room.reservationReferences.join(", ")}</>}
                   {room.status === "Blocked" && (
                     !room.isActive ? "Room is deactivated"

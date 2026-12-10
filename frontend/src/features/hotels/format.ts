@@ -41,10 +41,6 @@ export function money(amount: number, currency: string): string {
   return `${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${currency}`;
 }
 
-export function stars(count: number): string {
-  return "★".repeat(count) + "☆".repeat(Math.max(0, 5 - count));
-}
-
 export function first(value: string | string[] | undefined): string {
   return Array.isArray(value) ? value[0] ?? "" : value ?? "";
 }

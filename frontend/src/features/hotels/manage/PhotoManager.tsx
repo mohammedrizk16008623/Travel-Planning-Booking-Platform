@@ -2,9 +2,9 @@
 
 import { useRef, useState } from "react";
 
-import { ConfirmDialog } from "@/features/blog/components/ConfirmDialog";
+import { ConfirmDialog } from "../components";
 import { api } from "@/features/platform/client";
-import { ui } from "@/features/platform/ui";
+import { ui } from "../ui";
 
 import { MAX_PHOTOS, photoFileName, photoProblem, uploadHotelPhoto } from "../client";
 import { Status } from "./Status";
@@ -49,15 +49,15 @@ export function PhotoManager({ hotelId, photos }: { hotelId: string; photos: str
       </div>
       {full && <p className={ui.muted}>Remove a photo to add another one.</p>}
       {photos.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-slate-500">No photos yet. Guests see the first photo in search results.</p>
+        <p className={`${ui.placeholder} p-6 text-center`}>No photos yet. Guests see the first photo in search results.</p>
       ) : (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {photos.map((url, index) => (
             <li key={url} className="relative">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={url} alt={`Hotel photo ${index + 1}`} className="h-32 w-full rounded-xl object-cover" />
-              {index === 0 && <span className="absolute left-2 top-2 rounded bg-white/90 px-2 py-0.5 text-xs font-semibold">Cover</span>}
-              <button type="button" onClick={() => setRemoving(url)} className="absolute right-2 top-2 rounded bg-white/95 px-2 py-1 text-xs font-semibold text-red-700 hover:bg-white">
+              <img src={url} alt={`Hotel photo ${index + 1}`} className="h-32 w-full border-[1.5px] border-navy object-cover" />
+              {index === 0 && <span className={`${ui.badge} absolute left-2 top-2 border-navy bg-cream-light text-navy`}>Cover</span>}
+              <button type="button" onClick={() => setRemoving(url)} className="absolute right-2 top-2 min-h-8 border-[1.5px] border-navy bg-cream-light px-2 py-1 text-xs font-bold uppercase tracking-[0.1em] text-navy hover:bg-navy hover:text-cream-light">
                 Remove<span className="sr-only"> photo {index + 1}</span>
               </button>
             </li>
@@ -66,7 +66,6 @@ export function PhotoManager({ hotelId, photos }: { hotelId: string; photos: str
       )}
       <Status error={removing ? null : error} success={success} />
       {removing && <ConfirmDialog
-        open={removing !== null}
         title="Remove this photo?"
         message="The photo is deleted from the server and can't be restored."
         confirmLabel="Remove photo"

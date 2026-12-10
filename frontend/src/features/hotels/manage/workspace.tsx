@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 
 import { ApiError, errorMessage } from "@/features/platform/errors";
 import { requireUser, serverApi } from "@/features/platform/server";
-import { ui } from "@/features/platform/ui";
+import { ui } from "../ui";
 
 import type { ManagedHotel } from "../types";
 
@@ -36,9 +36,9 @@ export async function HotelWorkspace({ tab, title, children }: {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <p className="mb-2 text-xs font-bold uppercase tracking-widest text-sky-800">Hotel moderator workspace</p>
+        <p className={ui.kicker}>Hotel moderator workspace</p>
         <h1 className={ui.title}>{hotel ? hotel.name : "Your hotel"}</h1>
-        <p className="mt-2 text-slate-600">{title}</p>
+        <p className="mt-2 text-navy/75">{title}</p>
       </div>
       <HotelTabs active={tab} hotelId={hotel?._id} />
       {hotel && !hotel.isActive && (
@@ -55,13 +55,13 @@ export function HotelTabs({ active, hotelId }: { active: string; hotelId?: strin
     links.splice(3, 0, [`/hotels/${hotelId}/reservations`, "Reservations"], [`/hotels/${hotelId}/reviews`, "Reviews"]);
   }
   return (
-    <nav aria-label="Hotel workspace" className="flex flex-wrap gap-2 border-b border-slate-200 pb-4">
+    <nav aria-label="Hotel workspace" className="flex flex-wrap gap-2 border-b-[1.5px] border-navy/20 pb-4">
       {links.map(([href, label]) => (
         <Link
           key={href}
           href={href}
           aria-current={href === `/account/hotel${active}` ? "page" : undefined}
-          className={href === `/account/hotel${active}` ? ui.button : ui.secondary}
+          className={href === `/account/hotel${active}` ? ui.active : ui.secondary}
         >
           {label}
         </Link>

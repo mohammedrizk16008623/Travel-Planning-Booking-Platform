@@ -336,6 +336,32 @@ describe('Hotels and room availability (MongoDB)', () => {
       expect(updated).toMatchObject({ isActive: false, pricePerNight: 120 });
     });
 
+    it('an edit changes only the fields sent (the DTO carries the rest as undefined)', async () => {
+      const id = await hotel();
+      const r1 = await room(id, '101');
+      // The validated DTO instance has every declared field, unsent ones undefined.
+      const priceOnly = {
+        beds: undefined,
+        maxOccupancy: undefined,
+        pricePerNight: 650,
+        isActive: undefined,
+      };
+      const priced = await hotels.updateRoom(id, r1, priceOnly, moderatorId);
+      expect(priced).toMatchObject({ isActive: true, pricePerNight: 650 });
+
+      const deactivated = await hotels.updateRoom(
+        id,
+        r1,
+        { ...priceOnly, pricePerNight: undefined, isActive: false },
+        moderatorId,
+      );
+      expect(deactivated).toMatchObject({
+        isActive: false,
+        pricePerNight: 650,
+      });
+      expect(deactivated.beds).toBeGreaterThan(0);
+    });
+
     it('a room that was ever reserved cannot be deleted; a fresh one can, with its ranges', async () => {
       const id = await hotel();
       const reserved = await room(id, '101');
