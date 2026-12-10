@@ -6,6 +6,7 @@ import { Loading } from "@/features/platform/components";
 
 const sections = [
   ["Accounts", "/admin/accounts", "Find travellers and moderators, manage access, and reset passwords."],
+  ["Hotels", "/admin/hotels/new", "Create a hotel profile, then assign it a hotel moderator."],
   ["Moderators", "/admin/moderators", "Create a moderator account assigned to one hotel or airline."],
   ["Providers", "/admin/providers", "Control whether a hotel or airline can accept new bookings."],
   ["Bookings", "/admin/bookings", "Inspect flight and hotel bookings across the platform."],

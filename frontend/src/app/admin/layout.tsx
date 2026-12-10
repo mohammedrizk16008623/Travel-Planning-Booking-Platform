@@ -7,7 +7,7 @@ export const metadata: Metadata = {
 };
 
 const links = [
-  ["/admin", "Overview"], ["/admin/accounts", "Accounts"], ["/admin/moderators", "Moderators"],
+  ["/admin", "Overview"], ["/admin/accounts", "Accounts"], ["/admin/hotels/new", "Hotels"], ["/admin/moderators", "Moderators"],
   ["/admin/providers", "Providers"], ["/admin/bookings", "Bookings"], ["/admin/reports", "Reports"],
   ["/admin/audit-logs", "Audit logs"], ["/admin/analytics", "Analytics"],
 ];

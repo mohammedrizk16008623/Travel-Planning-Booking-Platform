@@ -19,7 +19,11 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
-import { HotelsService, type HotelDetails } from './hotels.service';
+import {
+  HotelsService,
+  type HotelDetails,
+  type ModeratorHotel,
+} from './hotels.service';
 import { CreateHotelDto, UpdateHotelDto } from './dto/create-hotel.dto';
 import { CreateRoomDto, UpdateRoomDto } from './dto/room.dto';
 import {
@@ -47,6 +51,19 @@ export class HotelsController {
   @ApiOperation({ summary: 'Create a hotel profile (Admin - HTL-01)' })
   createHotel(@Body() dto: CreateHotelDto) {
     return this.hotelsService.createHotel(dto);
+  }
+
+  // IMPORTANT: /mine must be declared BEFORE /:id
+  @Get('mine')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOTEL_MODERATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({
+    summary:
+      'Get the assigned hotel with all rooms and upcoming ranges (Hotel Moderator dashboard)',
+  })
+  getMyHotel(@CurrentUserId() userId: string): Promise<ModeratorHotel> {
+    return this.hotelsService.getModeratorHotel(userId);
   }
 
   // IMPORTANT: /search must be declared BEFORE /:id

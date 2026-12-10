@@ -2508,3 +2508,37 @@ Verification:
   again in about 3 seconds); ESLint and Prettier pass.
 - I reviewed the change before committing.
 ================================================
+Date: 2026-12-10
+Student: Ziad Khaled
+Tool: Claude (Claude Code)
+Related Requirement: HTL-01 to HTL-06, HTL-08 to HTL-12, HTL-15 (hotel frontend)
+
+Prompt:
+Go through my whole part of the hotels (HTL-01 to HTL-12 and HTL-15) and
+build the missing frontend pages against the real backend. Then pull the
+latest develop, rebase my work on it and follow the UI instructions in
+AGENTS.md (the Contrail look).
+
+How the output was used:
+- Pages: hotel search (/hotels), hotel details with the room picker
+  (/hotels/[id]), the moderator workspace (/account/hotel, /rooms,
+  /calendar, /settings) and the admin create-hotel page
+  (/admin/hotels/new). The room picker hands the chosen rooms to the
+  existing /hotel-bookings/new page.
+- Backend: GET /api/hotels/mine, so a moderator's pages can find their
+  own hotel with its rooms and date ranges (two integration tests).
+- Styled in the Contrail look with a features/hotels/ui.ts modelled on the
+  itinerary pages, a hotel ConfirmDialog for deleting rooms and photos,
+  and room cards that fit a 390 px phone.
+- Fixed a backend bug found in the browser: editing a room (PATCH
+  /api/hotels/{id}/rooms/{roomId}) also cleared the fields that were not
+  sent, so a price edit deactivated the room and the next edit failed
+  with a 500. Only the sent fields are applied now (regression test).
+
+Verification:
+- Ran against an in-memory backend with test accounts in the browser:
+  search, details, booking handoff, policies, adding, blocking and
+  deleting rooms, the room status table and creating a hotel.
+- Hotel backend tests, frontend lint, build and tests pass.
+- I reviewed the changes before committing.
+================================================
