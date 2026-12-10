@@ -7,7 +7,6 @@ import { cityName, countryName, first, isoDay } from "@/features/hotels/format";
 import { RoomPicker } from "@/features/hotels/RoomPicker";
 import { Loading, Pagination, Stars } from "@/features/hotels/states";
 import type { HotelDetails } from "@/features/hotels/types";
-import { PlatformFrame } from "@/features/platform/components";
 import { pageFromQuery } from "@/features/platform/pagination";
 import { ApiError, errorMessage } from "@/features/platform/errors";
 import { serverApi } from "@/features/platform/server";
@@ -20,14 +19,14 @@ type Params = Promise<{ id: string }>;
 
 export default function HotelPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   return (
-    <PlatformFrame>
+    <>
       <main className={ui.page}>
         <Link href="/hotels" className={`${ui.ghost} mb-6`}>← Back to hotel search</Link>
         <Suspense fallback={<Loading />}>
           <Hotel params={params} searchParams={searchParams} />
         </Suspense>
       </main>
-    </PlatformFrame>
+    </>
   );
 }
 

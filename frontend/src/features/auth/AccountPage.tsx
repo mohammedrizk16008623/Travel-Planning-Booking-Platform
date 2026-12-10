@@ -16,10 +16,10 @@ async function Account({ searchParams, role }: { searchParams: SearchParams; rol
   await requireUser(path, role ? [role] : undefined);
   const user = await serverApi<User>("/users/me");
   return <div className="space-y-8">
-    <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="mb-2 text-xs font-bold uppercase tracking-widest text-sky-800">{user.role.replaceAll("_", " ")} workspace</p><h1 className={ui.title}>{role === "hotel_moderator" ? "Hotel moderator dashboard" : role === "airline_moderator" ? "Airline moderator dashboard" : "Your account"}</h1><p className="mt-3 text-slate-600">Welcome, {user.name}. Manage your details and account security.</p></div><LogoutButton /></div>
+    <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="mb-2 text-[0.7rem] font-bold uppercase tracking-[0.14em] text-navy/60">{user.role.replaceAll("_", " ")} workspace</p><h1 className={ui.title}>{role === "hotel_moderator" ? "Hotel moderator dashboard" : role === "airline_moderator" ? "Airline moderator dashboard" : "Your account"}</h1><p className="mt-3 text-navy/70">Welcome, {user.name}. Manage your details and account security.</p></div><LogoutButton /></div>
     {params.denied === "1" && <p role="alert" className={ui.error}>You do not have permission to open that workspace.</p>}
     {user.role === "admin" && <Link className={ui.button} href="/admin">Open administration</Link>}
-    {role && <p className={`${ui.card} text-slate-600`}>Your moderator account is limited to its assigned {role === "hotel_moderator" ? "hotel" : "airline"}. Contact an administrator if the assignment needs to change.</p>}
+    {role && <p className={`${ui.card} text-navy/70`}>Your moderator account is limited to its assigned {role === "hotel_moderator" ? "hotel" : "airline"}. Contact an administrator if the assignment needs to change.</p>}
     <div className="grid items-start gap-6 lg:grid-cols-2"><ProfileForm user={user} /><div className="space-y-6"><PasswordForm />{user.role === "user" && <DeactivateForm />}</div></div>
   </div>;
 }

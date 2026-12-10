@@ -110,7 +110,7 @@ export function AuthForm({ mode, next, initialEmail = "", initialToken = "", not
       <input className={ui.input} id={name} name={name} type={type} autoComplete={autoComplete} defaultValue={defaultValue}
         required aria-invalid={Boolean(errors[name])} aria-describedby={errors[name] ? `${name}-error` : hint ? `${name}-hint` : undefined} />
       {hint && <p id={`${name}-hint`} className={ui.muted}>{hint}</p>}
-      {errors[name] && <p id={`${name}-error`} className="mt-1 text-sm text-red-700">{errors[name]}</p>}
+      {errors[name] && <p id={`${name}-error`} className="mt-1 text-sm text-magenta-deep">{errors[name]}</p>}
     </div>;
   }
 
@@ -131,8 +131,8 @@ export function AuthForm({ mode, next, initialEmail = "", initialToken = "", not
         {["temporary", "reset"].includes(mode) && field("newPassword", "New password", "password", "new-password", "At least 8 characters, including a letter and a number.")}
         {["register", "temporary", "reset"].includes(mode) && field("confirmPassword", "Confirm password", "password", "new-password")}
         {mode === "register" && <div>
-          <label className="flex items-start gap-3 text-sm leading-6"><input className="mt-1 size-4 accent-sky-800" type="checkbox" name="consent" aria-invalid={Boolean(errors.consent)} aria-describedby={errors.consent ? "consent-error" : undefined} />I accept the platform terms and privacy policy.</label>
-          {errors.consent && <p id="consent-error" className="text-sm text-red-700">{errors.consent}</p>}
+          <label className="flex items-start gap-3 text-sm leading-6"><input className="mt-1 size-4 accent-magenta" type="checkbox" name="consent" aria-invalid={Boolean(errors.consent)} aria-describedby={errors.consent ? "consent-error" : undefined} />I accept the platform terms and privacy policy.</label>
+          {errors.consent && <p id="consent-error" className="text-sm text-magenta-deep">{errors.consent}</p>}
         </div>}
         <button className={`${ui.button} w-full`} type="submit">{busy ? "Please wait…" : actionLabels[mode]}</button>
       </fieldset>
@@ -141,7 +141,7 @@ export function AuthForm({ mode, next, initialEmail = "", initialToken = "", not
       <Link className={ui.button} href={href(verificationNeeded || mode === "resend" ? "/verify-email" : mode === "forgot" ? "/reset-password" : "/login", true)}>{verificationNeeded || mode === "resend" ? "Enter verification code" : mode === "forgot" ? "Enter reset code" : "Continue to login"}</Link>
       {verificationNeeded && <Link className={ui.secondary} href={href("/resend-verification", true)}>Resend verification</Link>}
     </div>}
-    <div className="flex flex-wrap gap-x-5 gap-y-3 text-sm font-semibold text-sky-800">
+    <div className="flex flex-wrap gap-x-5 gap-y-3 text-sm font-semibold text-magenta-deep">
       {mode !== "login" && <Link href={href("/login")}>Back to login</Link>}
       {mode === "login" && <><Link href={href("/register")}>Create an account</Link><Link href={href("/forgot-password")}>Forgot password?</Link></>}
       {mode === "verify" && <Link href={href("/resend-verification", true)}>Request another email</Link>}

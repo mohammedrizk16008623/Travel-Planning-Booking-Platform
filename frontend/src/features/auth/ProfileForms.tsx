@@ -31,10 +31,10 @@ export function ProfileForm({ user }: { user: User }) {
   }
   return <section className={ui.card}><h2 className={ui.subtitle}>Personal details</h2><p className={`${ui.muted} mb-6`}>Keep your details up to date.</p>
     <form onSubmit={save} noValidate><fieldset disabled={busy} className="space-y-5">
-      <div><label className={ui.label} htmlFor="profile-name">Full name</label><input id="profile-name" name="name" className={ui.input} autoComplete="name" defaultValue={user.name} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "profile-name-error" : undefined} />{errors.name && <p id="profile-name-error" className="text-sm text-red-700">{errors.name}</p>}</div>
+      <div><label className={ui.label} htmlFor="profile-name">Full name</label><input id="profile-name" name="name" className={ui.input} autoComplete="name" defaultValue={user.name} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "profile-name-error" : undefined} />{errors.name && <p id="profile-name-error" className="text-sm text-magenta-deep">{errors.name}</p>}</div>
       <div><label className={ui.label} htmlFor="profile-email">Email address</label><input id="profile-email" className={ui.input} value={user.email} readOnly /><p className={ui.muted}>Your sign-in email cannot be changed here.</p></div>
       <div><label className={ui.label} htmlFor="profile-phone">Phone number (optional)</label><input id="profile-phone" name="phone" type="tel" className={ui.input} autoComplete="tel" defaultValue={user.phone ?? ""} /></div>
-      <div><label className={ui.label} htmlFor="profile-currency">Preferred currency</label><select id="profile-currency" name="preferredCurrency" className={ui.input} defaultValue={user.preferredCurrency ?? "USD"} aria-invalid={Boolean(errors.preferredCurrency)} aria-describedby="currency-hint">{currencies.map((currency) => <option key={currency}>{currency}</option>)}</select><p id="currency-hint" className={ui.muted}>Used for itinerary display. Booking payments keep the platform settlement currency.</p>{errors.preferredCurrency && <p className="text-sm text-red-700">{errors.preferredCurrency}</p>}</div>
+      <div><label className={ui.label} htmlFor="profile-currency">Preferred currency</label><select id="profile-currency" name="preferredCurrency" className={ui.input} defaultValue={user.preferredCurrency ?? "USD"} aria-invalid={Boolean(errors.preferredCurrency)} aria-describedby="currency-hint">{currencies.map((currency) => <option key={currency}>{currency}</option>)}</select><p id="currency-hint" className={ui.muted}>Used for itinerary display. Booking payments keep the platform settlement currency.</p>{errors.preferredCurrency && <p className="text-sm text-magenta-deep">{errors.preferredCurrency}</p>}</div>
       {error && <p role="alert" className={ui.error}>{error}</p>}{success && <p role="status" className={ui.success}>{success}</p>}
       <button className={ui.button}>{busy ? "Saving…" : "Save profile"}</button>
     </fieldset></form>
@@ -69,7 +69,7 @@ export function PasswordForm() {
     <form onSubmit={change} noValidate><fieldset className="space-y-4" disabled={busy}>
       {[["currentPassword", "Current password"], ["newPassword", "New password"], ["confirmPassword", "Confirm new password"]].map(([name, label]) => <div key={name}>
         <label className={ui.label} htmlFor={`change-${name}`}>{label}</label><input className={ui.input} id={`change-${name}`} name={name} type="password" autoComplete={name === "currentPassword" ? "current-password" : "new-password"} aria-invalid={Boolean(errors[name])} aria-describedby={errors[name] ? `${name}-error` : name === "newPassword" ? "password-rules" : undefined} />
-        {errors[name] && <p className="text-sm text-red-700" id={`${name}-error`}>{errors[name]}</p>}
+        {errors[name] && <p className="text-sm text-magenta-deep" id={`${name}-error`}>{errors[name]}</p>}
       </div>)}
       <p id="password-rules" className={ui.muted}>At least 8 characters, including a letter and a number.</p>
       {error && <p role="alert" className={ui.error}>{error}</p>}
@@ -97,9 +97,9 @@ export function DeactivateForm() {
     }
     catch (error) { setError(errorMessage(error)); setBusy(false); }
   }
-  return <section className={`${ui.card} border-red-200`}><h2 className={ui.subtitle}>Deactivate account</h2><p className={`${ui.muted} my-4`}>Your public posts and itineraries will be hidden, and you will no longer be able to log in. Upcoming confirmed bookings or active payment holds can prevent deactivation.</p>
+  return <section className={`${ui.card} border-magenta`}><h2 className={ui.subtitle}>Deactivate account</h2><p className={`${ui.muted} my-4`}>Your public posts and itineraries will be hidden, and you will no longer be able to log in. Upcoming confirmed bookings or active payment holds can prevent deactivation.</p>
     <button className={ui.danger} onClick={() => { setError(""); dialog.current?.showModal(); }}>Deactivate account</button>
-    <dialog ref={dialog} aria-labelledby="deactivate-title" onCancel={(event) => { if (busy) event.preventDefault(); }} className="m-auto w-[min(94vw,30rem)] rounded-2xl bg-white p-6 text-slate-900 shadow-xl backdrop:bg-slate-950/50">
+    <dialog ref={dialog} aria-labelledby="deactivate-title" onCancel={(event) => { if (busy) event.preventDefault(); }} className="m-auto w-[min(94vw,30rem)] border-[1.5px] border-navy bg-cream-light p-6 text-navy shadow-[0.45rem_0.45rem_0_rgb(35_42_77/0.2)] backdrop:bg-navy/40">
       <h2 id="deactivate-title" className={ui.subtitle}>Deactivate your account?</h2><p className={`${ui.muted} my-4`}>This ends your session and hides your public content. Enter your password to confirm.</p>
       <form onSubmit={deactivate}><label className={ui.label} htmlFor="deactivate-password">Current password</label><input id="deactivate-password" name="password" type="password" autoComplete="current-password" className={ui.input} disabled={busy} required />
         {error && <p role="alert" className={`${ui.error} mt-4`}>{error}</p>}

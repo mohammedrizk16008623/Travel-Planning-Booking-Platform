@@ -1,0 +1,327 @@
+/* The itinerary opened flat to read (ItineraryReader.tsx). */
+.reader {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-navy);
+  overflow: hidden;
+}
+
+.reader::backdrop {
+  background: rgb(27 31 54 / 72%);
+  backdrop-filter: blur(6px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reader[open] .reader-sheet {
+    transition: opacity 260ms ease-out, translate 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    @starting-style {
+      opacity: 0;
+      translate: 0 1.5rem;
+    }
+  }
+
+  .reader[open]::backdrop {
+    transition: opacity 260ms ease-out;
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+}
+
+.reader-sheet {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: clamp(0.75rem, 2vh, 1.25rem);
+  height: 100%;
+  padding: clamp(0.75rem, 2.5vh, 1.5rem) clamp(1rem, 3vw, 2.5rem);
+}
+
+/* A table to lay the paper on */
+.reader-sheet::before {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at 50% 45%, rgb(255 255 255 / 6%), transparent 70%),
+    repeating-linear-gradient(97deg, rgb(255 255 255 / 1.5%) 0 2px, transparent 2px 9px);
+  content: "";
+  pointer-events: none;
+}
+
+.reader-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  color: var(--color-cream-light);
+}
+
+.reader-masthead {
+  font-size: clamp(1.25rem, 2.6vw, 2rem);
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+
+.reader-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.reader-toggle {
+  display: flex;
+  border: 1.5px solid var(--color-cream-light);
+}
+
+.reader-toggle button {
+  padding: 0.4rem 0.8rem;
+  font: 700 0.72rem var(--font-display);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-cream-light);
+  cursor: pointer;
+}
+
+.reader-toggle button[aria-pressed="true"] {
+  background: var(--color-cream-light);
+  color: var(--color-navy);
+}
+
+.reader-close {
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border: 1.5px solid var(--color-cream-light);
+  color: var(--color-cream-light);
+  cursor: pointer;
+  transition: background-color 150ms;
+}
+
+.reader-close svg {
+  width: 0.9rem;
+}
+
+.reader-close:hover {
+  background: var(--color-magenta);
+}
+
+/* One page */
+.reader-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.5rem, 2vw, 2rem);
+  min-height: 0;
+}
+
+.reader-turn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  border: 1.5px solid var(--color-cream-light);
+  color: var(--color-cream-light);
+  cursor: pointer;
+  transition: background-color 150ms, color 150ms;
+}
+
+.reader-turn svg {
+  width: 1.1rem;
+}
+
+.reader-turn:hover {
+  background: var(--color-cream-light);
+  color: var(--color-navy);
+}
+
+.reader-page {
+  position: relative;
+  flex: none;
+  width: min(100%, 100dvh - 13rem);
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: #f8eadd;
+  /* Paper with a little weight: a soft shadow and a slight lift at one corner */
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 40%) inset,
+    0 1.4rem 2.6rem -0.8rem rgb(0 0 0 / 55%),
+    0 0.3rem 0.6rem rgb(0 0 0 / 25%);
+  rotate: -0.5deg;
+  cursor: zoom-in;
+}
+
+/* Creases at the edges where it was folded, and a gentle sheen */
+.reader-page::after {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgb(35 42 77 / 13%), transparent 4%, transparent 96%, rgb(35 42 77 / 10%)),
+    linear-gradient(160deg, rgb(255 255 255 / 12%), transparent 40%, rgb(35 42 77 / 5%));
+  content: "";
+  pointer-events: none;
+}
+
+.reader-page img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: var(--zx, 50%) var(--zy, 50%);
+  transition: scale 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.reader-page.is-zoomed {
+  cursor: zoom-out;
+}
+
+.reader-page.is-zoomed img {
+  scale: 2.2;
+  transition: scale 320ms cubic-bezier(0.2, 0.8, 0.2, 1), transform-origin 80ms linear;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reader-page {
+    animation: reader-page-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+@keyframes reader-page-in {
+  from {
+    opacity: 0;
+    translate: 0 0.75rem;
+    rotate: 1.2deg;
+  }
+}
+
+.reader-blank {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #f8eadd;
+}
+
+/* The whole Z-fold: four pages side by side, alternately leaning in and out */
+.reader-spread {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-self: center;
+  width: min(100%, 4 * (100dvh - 15rem));
+  margin-inline: auto;
+  perspective: 2600px;
+  filter: drop-shadow(0 1.4rem 1.6rem rgb(0 0 0 / 45%));
+}
+
+.reader-spread-page {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  transform: rotateY(calc(var(--lean) * 7deg));
+  transform-origin: center;
+  cursor: zoom-in;
+  transition: transform 260ms ease-out;
+}
+
+.reader-spread-page::after {
+  position: absolute;
+  inset: 0;
+  /* Mountain folds catch the light on one side, valleys fall into shade */
+  background: linear-gradient(90deg, rgb(35 42 77 / calc(var(--lean) * 6% + 6%)), transparent 30%, transparent 70%, rgb(35 42 77 / calc(var(--lean) * -6% + 6%)));
+  content: "";
+  transition: background-color 200ms;
+}
+
+.reader-spread-page:hover {
+  transform: rotateY(calc(var(--lean) * 3deg)) translateZ(40px);
+}
+
+.reader-spread-page img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.reader-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+
+.reader-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.reader-thumbs button {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  padding: 0.4rem 0.7rem;
+  border: 1.5px solid rgb(248 238 225 / 55%);
+  font: 700 0.7rem var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-cream-light);
+  cursor: pointer;
+  transition: background-color 150ms, border-color 150ms;
+}
+
+.reader-thumbs button span {
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+.reader-thumbs button:hover {
+  border-color: var(--color-cream-light);
+}
+
+.reader-thumbs button[aria-current="page"] {
+  border-color: var(--color-magenta);
+  background: var(--color-magenta);
+}
+
+@media (width < 48rem) {
+  /* The page takes the width; the arrows sit underneath it */
+  .reader-stage {
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 0.75rem 1.5rem;
+  }
+
+  .reader-turn {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  .reader-page {
+    order: -1;
+    width: min(100%, 100dvh - 19rem);
+  }
+
+  /* Swipe through the spread a page at a time */
+  .reader-spread {
+    grid-template-columns: repeat(4, 80vw);
+    width: 100%;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    perspective: none;
+  }
+
+  .reader-spread-page {
+    scroll-snap-align: center;
+    transform: none;
+  }
+}

@@ -1,0 +1,99 @@
+/* SkyBackdrop.tsx: the home page's sky behind other pages */
+
+/* The whole page is sky; the content floats above a sea of clouds */
+.sky-full {
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  overflow: clip;
+}
+
+/* No fade into cream: the sky runs all the way down behind the clouds */
+.sky-full .home-sky::after {
+  display: none;
+}
+
+.sky-floor {
+  --floor: clamp(5.5rem, 15svh, 11rem);
+
+  position: absolute;
+  inset: auto 0 0;
+  z-index: -1;
+  height: calc(var(--floor) * 1.9);
+  pointer-events: none;
+}
+
+.sky-floor-row {
+  position: absolute;
+  inset-inline: 0;
+  overflow: clip;
+}
+
+.sky-floor-back {
+  bottom: calc(var(--floor) * 0.45);
+  height: calc(var(--floor) * 1.35);
+  /* Further away: hazed into the yellow and a touch smaller */
+  opacity: 0.8;
+  filter: saturate(0.85) brightness(1.04);
+}
+
+.sky-floor-front {
+  bottom: calc(var(--floor) * -0.18);
+  height: var(--floor);
+}
+
+.sky-floor-track {
+  display: flex;
+  width: max-content;
+  height: 100%;
+}
+
+.sky-floor-cloud {
+  flex: none;
+  height: 100%;
+  aspect-ratio: var(--aspect);
+  /* Overlap the next cloud a little so no sky shows through the sea */
+  margin-inline-end: calc(var(--floor) * -0.45);
+  background: center / 100% 100% no-repeat;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sky-floor-track {
+    animation: sky-floor-drift linear infinite;
+  }
+
+  .sky-floor-back .sky-floor-track {
+    animation-duration: 260s;
+  }
+
+  .sky-floor-front .sky-floor-track {
+    animation-duration: 150s;
+  }
+}
+
+/* One copy of the row to the left, where the second copy takes its place */
+@keyframes sky-floor-drift {
+  to {
+    translate: -50% 0;
+  }
+}
+
+/* A strip of sky behind the top of the page, fading into the cream */
+.sky-page-band {
+  position: relative;
+  isolation: isolate;
+  background: var(--color-cream);
+}
+
+.sky-page-band-sky {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: var(--sky-band, clamp(24rem, 62svh, 34rem));
+  overflow: clip;
+  pointer-events: none;
+}
+
+.sky-page-band-sky .home-sky::after {
+  height: 42%;
+}

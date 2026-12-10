@@ -10,7 +10,7 @@ import {
   isBookingType,
 } from "@/features/booking-policies/types";
 
-import { PlatformFrame, Loading } from "@/features/platform/components";
+import { Loading } from "@/features/platform/components";
 import {
   ApiError,
   errorMessage,
@@ -32,13 +32,13 @@ export default function PoliciesPage({
   params: Params;
 }) {
   return (
-    <PlatformFrame>
+    <>
       <main className={ui.page}>
         <Suspense fallback={<Loading />}>
           <AuthenticatedPolicies params={params} />
         </Suspense>
       </main>
-    </PlatformFrame>
+    </>
   );
 }
 

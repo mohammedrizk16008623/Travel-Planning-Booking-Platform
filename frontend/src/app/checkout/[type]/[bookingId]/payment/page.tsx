@@ -11,7 +11,6 @@ import {
 import { PaymentCheckout } from "@/features/payments/PaymentCheckout";
 import {
   Loading,
-  PlatformFrame,
 } from "@/features/platform/components";
 import { requireUser } from "@/features/platform/server";
 import { contrailUi as ui } from "@/features/platform/contrail-ui";
@@ -27,13 +26,13 @@ export default function PaymentPage({
   params: Params;
 }) {
   return (
-    <PlatformFrame>
+    <>
       <main className={ui.page}>
         <Suspense fallback={<Loading />}>
           <ProtectedCheckout params={params} />
         </Suspense>
       </main>
-    </PlatformFrame>
+    </>
   );
 }
 

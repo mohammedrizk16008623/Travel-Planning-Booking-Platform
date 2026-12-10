@@ -12,4 +12,5 @@ The rules that matter most:
 - Change only what you were asked to work on. Do not assume any folder belongs
   to a particular person; assignments are agreed in the team's group chat.
 - Follow the Contrail look: the tokens and classes in `frontend/src/app/globals.css`,
-  with `frontend/src/features/itineraries` as the example to copy.
+  with `frontend/src/features/itineraries` as the example to copy and
+  `frontend/src/components/site/SiteShell.tsx` as every page's frame.

@@ -1,5 +1,7 @@
-import { PlatformFrame } from "@/features/platform/components";
+import type { ReactNode } from "react";
 
-export default function HotelBookingsLayout({ children }: { children: React.ReactNode }) {
-  return <PlatformFrame>{children}</PlatformFrame>;
+import { HotelsShell } from "@/features/hotels/HotelsShell";
+
+export default function HotelBookingsLayout({ children }: { children: ReactNode }) {
+  return <HotelsShell>{children}</HotelsShell>;
 }

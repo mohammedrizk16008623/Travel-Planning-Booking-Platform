@@ -1,41 +1,13 @@
-
-import { Manrope, Poppins } from "next/font/google";
 import type { ReactNode } from "react";
 
-import {
-  ItineraryFrame,
-} from "@/features/itineraries/components/Frame";
+import { SectionMenu, SiteShell } from "@/components/site/SiteShell";
 
-const display = Poppins({
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
-  style: ["normal", "italic"],
-  variable: "--font-poppins",
-  display: "swap",
-});
+const LINKS = [
+  { href: "/flight-bookings", label: "My flights" },
+  { href: "/hotel-bookings", label: "My stays" },
+  { href: "/itineraries", label: "My trips" },
+] as const;
 
-const body = Manrope({
-  subsets: ["latin"],
-  variable: "--font-manrope",
-  display: "swap",
-});
-
-export default function FlightBookingsLayout({
-  children,
-}: {
-  children: ReactNode;
-}) {
-  return (
-    <div
-      className={[
-        display.variable,
-        body.variable,
-        "flex min-h-screen flex-col",
-        "bg-cream font-body text-ink",
-        "[color-scheme:light]",
-      ].join(" ")}
-    >
-      <ItineraryFrame>{children}</ItineraryFrame>
-    </div>
-  );
+export default function FlightBookingsLayout({ children }: { children: ReactNode }) {
+  return <SiteShell menu={<SectionMenu label="Bookings" links={LINKS} />}>{children}</SiteShell>;
 }
