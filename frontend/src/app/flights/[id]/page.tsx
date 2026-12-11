@@ -41,12 +41,13 @@ async function Details({ params, searchParams }: { params: Params; searchParams:
   const backHref = roundTrip ? `/flights?${search}` : "/flights";
   const bookHref = (cabinClass: string) => {
     if (!roundTrip) return `/flight-bookings/new?${new URLSearchParams({ flight: flight.id, cabin: cabinClass, ...travellers })}`;
-    const outbound = search.get("outbound");
+    const outbound = search.get("outboundFlight");
     const outboundCabin = search.get("outboundCabin");
     if (leg === "return" && outbound && outboundCabin) return `/flight-bookings/new?${new URLSearchParams({ flight: outbound, cabin: outboundCabin, return: flight.id, returnCabin: cabinClass, ...travellers })}`;
     if (leg === "return") return `${backHref}#return-flights`;
     const picked = new URLSearchParams(search);
-    picked.set("outbound", flight.id);
+    picked.set("outboundFlight", flight.id);
+    picked.set("returnPage", "1");
     picked.set("outboundCabin", cabinClass);
     return `/flights?${picked}#return-flights`;
   };

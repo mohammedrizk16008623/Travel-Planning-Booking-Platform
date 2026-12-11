@@ -6,13 +6,18 @@ import PosterFooter from "@/components/home/PosterFooter";
 import TripShowcase from "@/components/home/TripShowcase";
 import UnfoldedTrip from "@/components/home/UnfoldedTrip";
 import Navbar from "@/components/site/Navbar";
+import { AIRPORTS, homeAirports, type AirportRecord } from "@/data/airports";
+import { serverApi } from "@/features/platform/server";
+import { Suspense } from "react";
 
 export default function Home() {
   return (
     <>
       <Navbar />
       <main>
-        <HomeStory />
+        <Suspense fallback={<HomeStory airports={AIRPORTS} />}>
+          <LiveHomeStory />
+        </Suspense>
         {/* Featured Routes and the Tokyo itinerary share one sky. */}
         <div className="relative isolate">
           <FeaturedSky />
@@ -23,4 +28,14 @@ export default function Home() {
       <PosterFooter />
     </>
   );
+}
+
+async function LiveHomeStory() {
+  let records: AirportRecord[] = [];
+  try {
+    records = await serverApi<AirportRecord[]>("/airports");
+  } catch {
+    // Keep the homepage usable while the API is temporarily unavailable.
+  }
+  return <HomeStory airports={homeAirports(records)} />;
 }
