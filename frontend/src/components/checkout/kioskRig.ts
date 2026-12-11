@@ -43,6 +43,9 @@ export type KioskLink = {
   stand?: { base: number; tall: number; x: number; eye: number; turn: number };
   /** 0 in the sky, 1 come out of it to the machine (eased by the scene) */
   near?: number;
+  /** In the room: a plane lands on the runway outside as the view comes out
+   * of the sky (the page draws it in the scene's `plane`) */
+  plane?: boolean;
   /** In the room: close in on the screen (eased by the scene) */
   look?: boolean;
   /** In the room: the real card form, kept over its frame on the screen
@@ -116,13 +119,27 @@ const ROOM = { wall: -0.8, sill: 0.22, bay: 1.9, transoms: [2.25, 4.5], top: 6.4
  * comes into the hall, how far it drops and how far it drifts along the
  * glass (to the right), so the panes fall on the floor as slanted patches */
 const SUN = { rise: 0.9, drift: 1.05 };
-/** Outside, in metres from the glass: the runway, and the far terminal and
- * its tower (along the glass, to the left) */
-const OUT = { runway: [26, 44], terminal: 260 };
+/** Outside, in metres from the glass: a taxiway close by, the runway in
+ * front of the far terminal, and the terminal and its tower (along the
+ * glass, to the left) */
+const OUT = { taxiway: [26, 44], runway: [88, 112], terminal: 260, tower: -235 };
+/** A plane landing on the runway, the real airliner (KioskLink.plane), in
+ * seconds from when the view starts out of the sky: it comes down the glide
+ * from `high` metres, touches down at `touch` and rolls `roll` metres to a
+ * stop at `stop`, its middle `at` across the window as seen from where the
+ * view comes to rest. Nose up `pitch` on the glide, `flarePitch` more in the
+ * flare (the last `flare` metres), lowered over `derotate` of the roll. Its
+ * outline is `ink` metres thick, for its size far off */
+const LAND = { touch: 5.2, stop: 8, roll: 95, high: 48, flare: 70, pitch: 0.03, flarePitch: 0.06, derotate: 0.3, at: 0.34, ink: 0.32 };
+// The airliner's main wheels (model metres, as home/FoldScene.tsx)
+const MAIN_WHEELS = [1.4, -4.58] as const;
+const NOSE_RIGHT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const START = { at: new THREE.Vector3(-ROOM.bay, 1.45, ROOM.wall + 0.5), pitch: degrees(24) };
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 type Stand = NonNullable<KioskLink["stand"]>;
+const STAND: Stand = { base: 0.93, tall: 0.8, x: 0.72, eye: 0.9, turn: 15 };
 type Pose = { pos: THREE.Vector3; yaw: number; pitch: number; vp: THREE.Vector2 };
 const makePose = (): Pose => ({ pos: new THREE.Vector3(), yaw: 0, pitch: 0, vp: new THREE.Vector2(0.5, 0.5) });
 function blend(a: Pose, b: Pose, k: number) {
@@ -354,11 +371,12 @@ function makeRoom() {
     return m;
   };
   const apron = far("#F2CDAF");
-  const [r0, r1] = OUT.runway;
-  const runway = smoothstep(r0 - 0.3, r0, out).mul(float(1).sub(smoothstep(r1, r1 + 0.3, out)));
-  const dash = soft(abs(out.sub((r0 + r1) / 2)), 0.5).mul(step(0.55, fract(p.x.div(36))));
+  const band = ([r0, r1]: readonly number[]) => smoothstep(r0 - 0.3, r0, out).mul(float(1).sub(smoothstep(r1, r1 + 0.3, out)));
+  const dash = ([r0, r1]: readonly number[], wide: number) => soft(abs(out.sub((r0 + r1) / 2)), wide).mul(step(0.55, fract(p.x.div(36))));
+  const runway = band(OUT.taxiway).max(band(OUT.runway));
+  const dashes = dash(OUT.taxiway, 0.5).max(dash(OUT.runway, 1.2)).mul(runway);
   const tarmac = mix(mix(color("#F2CDAF"), color("#DCD7EC"), haze), mix(color("#BFB7D4"), color("#DCD7EC"), haze), runway);
-  apron.colorNode = mix(tarmac, color("#F7F1F6"), dash.mul(runway));
+  apron.colorNode = mix(tarmac, color("#F7F1F6"), dashes);
   const field = new THREE.Mesh(new THREE.PlaneGeometry(2600, 1400), apron);
   field.rotation.x = -Math.PI / 2;
   field.position.set(-400, -0.01, ROOM.wall - 0.06 - 700);
@@ -367,17 +385,29 @@ function makeRoom() {
   const hall = far("#C2BBDD", 0.3);
   const roof = far("#9C94C4", 0.3);
   const glass = far("#A9A1CC", 0.3);
-  box(240, 9, 30, -190, 4.5, z, hall, outside);
-  box(240.4, 2.6, 30.4, -190, 5.6, z, glass, outside);
-  box(242, 1.2, 31, -190, 9.4, z, roof, outside);
-  box(90, 14, 30, -250, 7, z - 30, hall, outside);
-  box(91, 1.2, 31, -250, 14.4, z - 30, roof, outside);
-  box(150, 6, 24, -470, 3, z - 40, hall, outside);
-  box(4, 40, 4, -150, 20, z + 20, hall, outside);
-  box(11, 6, 11, -150, 42, z + 20, roof, outside);
-  box(13, 1.4, 13, -150, 45.6, z + 20, hall, outside);
+  const tx = OUT.tower;
+  box(240, 9, 30, tx - 40, 4.5, z, hall, outside);
+  box(240.4, 2.6, 30.4, tx - 40, 5.6, z, glass, outside);
+  box(242, 1.2, 31, tx - 40, 9.4, z, roof, outside);
+  box(90, 14, 30, tx - 100, 7, z - 30, hall, outside);
+  box(91, 1.2, 31, tx - 100, 14.4, z - 30, roof, outside);
+  box(150, 6, 24, tx - 320, 3, z - 40, hall, outside);
+  box(4, 40, 4, tx, 20, z + 20, hall, outside);
+  box(11, 6, 11, tx, 42, z + 20, roof, outside);
+  box(13, 1.4, 13, tx, 45.6, z + 20, hall, outside);
   room.add(outside);
-  return { room, shown };
+
+  // The landing plane's shadow on the runway, fainter the higher it is
+  const shade = uniform(0);
+  const dark = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+  dark.colorNode = color("#8E87C0");
+  dark.opacityNode = float(1).sub(smoothstep(0.45, 1, length(positionLocal.xy.mul(2)))).mul(shade).mul(shown);
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), dark);
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.scale.set(34, 30, 1);
+  shadow.visible = false;
+  room.add(shadow);
+  return { room, shown, shadow, shade };
 }
 
 export function makeKioskRig(model: THREE.Object3D) {
@@ -403,6 +433,12 @@ export function makeKioskRig(model: THREE.Object3D) {
   logo.mesh.visible = false;
   kiosk.add(logo.mesh);
   let room: ReturnType<typeof makeRoom> | null = null;
+  // The plane landing outside (KioskLink.plane): the airliner is drawn in
+  // `plane` (KioskScene), its gear down; seconds into the landing, -1 for none
+  const plane = new THREE.Group();
+  plane.visible = false;
+  const gear = { current: 1 };
+  let landing = -1;
 
   const art = document.createElement("canvas");
   art.width = PASS_PX.w;
@@ -466,7 +502,7 @@ export function makeKioskRig(model: THREE.Object3D) {
         camera.far = HALL.far;
         camera.updateProjectionMatrix();
       }
-      const st = link.stand ?? { base: 0.93, tall: 0.8, x: 0.72, eye: 0.9, turn: 15 };
+      const st = link.stand ?? STAND;
       const { at, to } = poses;
       // Up close to the glass, looking up into the sky, then out of it
       at.pos.copy(START.at);
@@ -547,6 +583,42 @@ export function makeKioskRig(model: THREE.Object3D) {
     return [((corner.x + 1) / 2) * size.width, ((1 - corner.y) / 2) * size.height] as const;
   };
   const ahead = new THREE.Vector3();
+  const rest = makePose();
+  const wheels = new THREE.Vector3();
+  /** The plane down the glide onto the runway and along it to a stop, as
+   * far into the window as LAND.at from where the view comes to rest */
+  const placePlane = (l: KioskLink) => {
+    if (!room || landing < 0) return;
+    restPose(l.stand ?? STAND, size.width / size.height, rest);
+    const across = (LAND.at - 0.5) * (size.width / size.height) * HALL_PER;
+    const [dx, dz] = [across * Math.cos(rest.yaw) - Math.sin(rest.yaw), -across * Math.sin(rest.yaw) - Math.cos(rest.yaw)];
+    const line = ROOM.wall - (OUT.runway[0] + OUT.runway[1]) / 2;
+    const stop = rest.pos.x + (dx * (line - rest.pos.z)) / dz;
+    const speed = (2 * LAND.roll) / (LAND.stop - LAND.touch);
+    let along: number;
+    let high = 0;
+    let pitch: number;
+    if (landing < LAND.touch) {
+      // Down the glide, rounding out into the flare
+      const d = speed * (LAND.touch - landing);
+      const all = speed * LAND.touch;
+      high = ((LAND.high * (all + LAND.flare)) / (all * all)) * ((d * d) / (d + LAND.flare));
+      along = -LAND.roll - d;
+      pitch = LAND.pitch + LAND.flarePitch * THREE.MathUtils.smoothstep(1 - d / all, 0.8, 1);
+    } else {
+      // Braking along the runway to a stop, the nose coming down
+      const r = Math.min((landing - LAND.touch) / (LAND.stop - LAND.touch), 1);
+      along = -LAND.roll * (1 - r) ** 2;
+      pitch = THREE.MathUtils.lerp(LAND.pitch + LAND.flarePitch, 0, THREE.MathUtils.smoothstep(r, 0, LAND.derotate));
+    }
+    plane.quaternion.setFromAxisAngle(Z_AXIS, pitch).multiply(NOSE_RIGHT);
+    wheels.set(MAIN_WHEELS[0], MAIN_WHEELS[1], 0).applyQuaternion(plane.quaternion);
+    plane.position.set(stop + along, high, line).sub(wheels);
+    plane.visible = true;
+    room.shadow.visible = true;
+    room.shadow.position.set(stop + along, 0.05, line);
+    room.shade.value = 0.32 * (1 - THREE.MathUtils.smoothstep(high, 0, 30));
+  };
   const placeRoom = (l: KioskLink) => {
     const { width: W, height: H } = size;
     // The airport comes out of the haze as the view comes out of the sky
@@ -581,6 +653,9 @@ export function makeKioskRig(model: THREE.Object3D) {
 
   return {
     root,
+    plane,
+    gear,
+    ink: LAND.ink,
     attach(to: KioskLink) {
       link = to;
       to.pay = () => {
@@ -612,8 +687,11 @@ export function makeKioskRig(model: THREE.Object3D) {
         crt.setSoft(true);
         room ??= makeRoom();
         root.add(room.room);
-        // (After a reload it is already in)
+        // (After a reload it is already in, and the plane has landed)
         walked = to.near ?? 0;
+        if (to.plane) {
+          landing = walked >= 1 ? LAND.stop : 0;
+        }
       }
     },
 
@@ -648,6 +726,7 @@ export function makeKioskRig(model: THREE.Object3D) {
       if (l.whole) {
         const near = l.near ?? 0;
         walked = still ? near : walked + THREE.MathUtils.clamp(near - walked, -dt / HALL.reveal, dt / HALL.reveal);
+        if (landing >= 0 && near >= 1) landing = still ? LAND.stop : Math.min(landing + dt, LAND.stop);
         looked = still ? +!!l.look : THREE.MathUtils.damp(looked, +!!l.look, LOOK, dt);
         if (Math.abs(looked - +!!l.look) < 0.0005) looked = +!!l.look;
       }
@@ -664,7 +743,10 @@ export function makeKioskRig(model: THREE.Object3D) {
       overPicture(l.nameEl, SCREEN_FIELDS.name, atForm);
       overPicture(l.payEl, SCREEN_FIELDS.pay, atForm);
       overPicture(l.cardEl, SCREEN_FIELDS.card, l.stage === "idle" && !!l.form.card && looked > 0.97, true);
-      if (l.whole) placeRoom(l);
+      if (l.whole) {
+        placeRoom(l);
+        placePlane(l);
+      }
       if (l.readerEl) {
         reader.mesh.updateWorldMatrix(true, false);
         const corner = (x: number, y: number) => {

@@ -3026,3 +3026,37 @@ How the output was used:
 - Checked on a local preview page with a made-up booking at 1920x945,
   1280x720 and 390x844. The real Stripe payment was not run here.
 ================================================
+
+================================================
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22, PAY-01, FLT-23
+
+Prompt:
+In the sky step, open the bottom clouds left and right smoothly and level
+the plane out to signal a landing, the way the home page's last section
+lands its plane, but flying right: gear down and land, stopping near the
+tower outside the terminal window. Zoom the kiosk in so its screen is most
+of the view (the bottom may clip). Keep only the high clouds; remove the low
+ones near the ground.
+
+How the output was used:
+- Sky step: as the roof closes the plane levels off, lowers its gear and
+  sinks out of the bottom of the frame while the cloud horizon and the low
+  clouds part from the middle to the left and right; the high clouds stay.
+- Hall: the same 3D airliner, gear down, comes down a glide onto a runway
+  in front of the far terminal, flares, touches down and brakes to a stop
+  near the tower, with a faint shadow on the runway. After a reload it is
+  already parked.
+- The kiosk stands much closer on wide screens: the screen takes most of
+  the right side and the base clips off the bottom. The phone is unchanged.
+- Shared files, all through optional props that default to the old
+  behaviour: components/scene/Sky.tsx (`part`), components/scene/
+  SkyClouds.tsx (`partLow`), components/checkout/KioskScene.tsx (`plane`)
+  and kioskRig.ts (`plane` on the link). The home page and the hotel
+  checkout do not pass them and are unchanged.
+- Checked on a local preview page with a made-up booking at 1920x945,
+  1280x720 and a phone width, and the home page. The real Stripe payment
+  was not run here.
+================================================

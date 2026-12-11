@@ -8,10 +8,12 @@
 // out to as long as its rows need (seatDeck.ts: the cabin model's own seats
 // laid out from the real seat map), and the camera glides down over it. When
 // the seats are done the cabin folds back as it was, the camera comes back
-// out and the roof closes. Then the terminal's glass wall comes up round the
-// view: the page pulls back from it, the sky staying as it is, far off, and
-// the plane flying on away from the glass, small over the airport, until it
-// has gone. Everything moves from refs read every frame.
+// out and the roof closes. Then it comes in to land: it levels off, lowers
+// its gear and sinks out of the sky through the clouds below, which part
+// left and right for it, and the terminal's glass wall comes up round the
+// view, the sky far off through it with only its high clouds (the hall's own
+// scene lands the plane on the runway outside). Everything moves from refs
+// read every frame.
 import { useFrame, useThree } from "@react-three/fiber";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { Suspense, useEffect, useMemo, type RefObject } from "react";
@@ -113,20 +115,27 @@ const backOut = (t: number) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) **
  * out to, how far the others shrink, and how far each is from it */
 type FoldPlan = { chosen: number; open: number; shrink: number; rank: number[] };
 const PULL = 1.1;
-// Once the roof has closed and the terminal's glass is up, the plane flies on
-// away from it: speeding up to its cruise over `ramp` seconds (cruise in
-// world units a second, as seen at its size then), and given up on by `end`
-const DRIFT = { ramp: 2.4, cruise: 0.55, end: 120 };
-/** How small the plane gets as the hall pulls back from its glass, far off
- * over the airport */
-const AWAY = 0.13;
-/** Where the plane is carried to in the glass (shares of its width from
- * the side it flies away from, and of its height): low over the terminal's
- * roof, with the whole glass to fly across */
-const SPOT = { x: 0.5, y: 0.5 };
-// How far the camera itself pulls back as the hall does: the clouds, the
-// wind and the plane all go smaller together, as the sky seen far off
-// through the glass, the clouds coming up into it
+// Coming in to land, as the roof closes (seconds from then): levelling off
+// (turned `view` to show a little of its belly), the gear coming down, the
+// clouds below the frame's `low` line parting, and sinking `drop` world
+// units out of the bottom of the frame while it goes on `ahead`, its trails
+// swinging round by `tilt` (radians) to come down to it from above. The
+// glass comes up at `end`
+const DESCEND = {
+  level: [0.15, 1.5],
+  gear: [0.5, 1.8],
+  part: [0.3, 2.5],
+  sink: [1.1, 3],
+  end: 3,
+  view: 0.14,
+  drop: 9.5,
+  ahead: 2.2,
+  tilt: -0.32,
+  low: -0.05,
+} as const;
+// How far the camera itself pulls back as the hall does: the clouds and the
+// wind go smaller together, as the sky seen far off through the glass, the
+// clouds coming up into it
 const AWAY_ZOOM = 0.56;
 // Where the clouds' band sits in the glass's visible pane (share of its
 // height from the top): high, above the apron and the far terminal
@@ -153,7 +162,6 @@ export default function JourneyScene({ link, host, paused }: { link: RefObject<J
   return (
     <Stage paused={paused} camera={{ fov: 40, near: 0.1, far: 600, position: [0, 0, 12] }} style={{ pointerEvents: "none" }}>
       <Suspense fallback={null}>
-        <Sky progress={zero} />
         <World link={link} host={host} />
       </Suspense>
     </Stage>
@@ -172,9 +180,6 @@ type Move = {
   clock: number;
   still: boolean;
   yaw: number;
-  /** The plane flying on away from the terminal's glass: seconds since the
-   * roof closed, counted once the glass is up, or -1 */
-  leaving: number;
   pan: number;
   panTo: number;
   focus: string | null;
@@ -215,6 +220,9 @@ function makeRig() {
     return { outer, body, rest, dir };
   };
   const sides = [makeSide(PATH, 1), makeSide(PATH.map(([x, y, z]): Vec3 => [2 * middleX - x + BACK_SHIFT, y, z]), -1)];
+  // The outbound levelled off to land
+  const levelQ = new THREE.Quaternion();
+  makeFlight(PATH, { ...POSE, view: DESCEND.view }).pose(1, new THREE.Vector3(), levelQ);
   // The turn from the outbound pose to the return one, about the axis that
   // brings the nose round towards the camera (so the tail, and its trail,
   // swing away from it)
@@ -267,6 +275,7 @@ function makeRig() {
     washFade,
     streakFade: { current: 0 },
     skyTurn,
+    gear: { current: 0 },
   };
   // Where it is heading (0 the outbound, 1 the return), and the same for the
   // trails and the wind, which follow it round late
@@ -322,8 +331,11 @@ function makeRig() {
     .catch(() => {});
   // The clouds part as the camera goes down to the seats
   const cloudsApart = { current: 0 };
-  // ...and come up into the terminal's glass as the hall pulls back from it
+  // ...and come up into the terminal's glass as the hall pulls back from it,
+  // the low ones having parted for the plane coming in to land
   const cloudLift = { current: 0 };
+  const lowApart = { current: 0 };
+  const partLow = { below: DESCEND.low, part: lowApart };
   const m: { current: Move } = { current: {
     shown: "cabin",
     phase: "arrive",
@@ -332,7 +344,6 @@ function makeRig() {
     clock: 0,
     still: false,
     yaw: NaN,
-    leaving: -1,
     pan: 0,
     panTo: 0,
     focus: null,
@@ -451,12 +462,9 @@ function makeRig() {
     camera.updateProjectionMatrix();
   };
 
-  // The plane flying off as the hall pulls back from its glass: where its
-  // middle was when the glass came up, how far it has flown on since (world
-  // units), and whether it has gone from the window
-  const away = { from: null as THREE.Vector3 | null, onward: 0, out: false };
-  const spot = new THREE.Vector3();
-  const mid = new THREE.Vector3();
+  // The plane has sunk out of the sky, to land (the hall's scene has it now)
+  let gone = false;
+  const tilted = new THREE.Quaternion();
   /** How far the hall's camera has come out of the sky, 0..1, eased (it
    * writes it on the sky's part of the window; 1 straight away after a
    * reload) */
@@ -464,18 +472,6 @@ function makeRig() {
     const v = Number(link.current.windowEl?.dataset.pulled ?? 0);
     return Number.isFinite(v) ? THREE.MathUtils.clamp(v, 0, 1) : 0;
   };
-  /** The plane's SPOT in the glass, in the world at the depth of `at` */
-  const spotAt = (at: THREE.Vector3, dir: number, W: number, H: number) => {
-    const el = link.current.windowEl;
-    if (!el || !stageEl) return spot.copy(at);
-    const r = el.getBoundingClientRect();
-    const c = stageEl.getBoundingClientRect();
-    const x = r.left - c.left + r.width * (dir > 0 ? SPOT.x : 1 - SPOT.x);
-    const y = r.top - c.top + r.height * Number(el.dataset.spot ?? SPOT.y);
-    const z = v.copy(at).project(camera).z;
-    return spot.set((x / W) * 2 - 1, 1 - (y / H) * 2, z).unproject(camera);
-  };
-
   const frame = (delta: number) => {
     const dt = Math.min(delta, 0.1);
     const s = m.current;
@@ -490,7 +486,8 @@ function makeRig() {
     const aspect = W / H;
 
     const key = deckKey(l.map);
-    const wantSide = l.facing > 0 ? 0 : 1;
+    // (It comes in to land flying right, the return too)
+    const wantSide = l.scene === "away" || l.facing > 0 ? 0 : 1;
     // The seats are out (or on their way): the plane holds its pose
     const deckOut = s.shown === "seats";
 
@@ -535,14 +532,13 @@ function makeRig() {
         }
       } else if (l.scene === "away" && s.shown === "cabin") {
         s.shown = "away";
-        s.leaving = -1;
         s.phase = "pull";
         s.t = 0;
       } else if (l.scene !== s.shown) {
         // Back after leaving: fly in again
         s.shown = l.scene === "away" ? "away" : "cabin";
-        s.leaving = -1;
-        away.out = false;
+        // (Back to the terminal: the plane has landed already)
+        gone = s.shown === "away";
         s.clock = 0;
         s.phase = "arrive";
         s.t = 0;
@@ -579,18 +575,27 @@ function makeRig() {
       cur.body.quaternion.copy(cur.rest.quaternion);
       head.plane = side;
     }
+    // Coming in to land: seconds into it (all of it once landing)
+    const win = (x: number, [a, b]: readonly [number, number]) => THREE.MathUtils.smootherstep(x, a, b);
+    const landing = s.shown !== "away" ? -1 : s.phase === "pull" ? s.t / (s.still ? 0.01 : 1) : DESCEND.end;
+    const level = landing < 0 ? 0 : win(landing, DESCEND.level);
+    if (level > 0) cur.body.quaternion.slerp(levelQ, level);
+    plane.gear.current = landing < 0 ? 0 : win(landing, DESCEND.gear);
+    lowApart.current = landing >= 0 ? win(landing, DESCEND.part) : s.still ? 0 : THREE.MathUtils.damp(lowApart.current, 0, 2, dt);
+    // (After a reload the hall is up already: nothing left to see land)
+    if (landing >= 0 && s.phase === "pull" && l.windowEl) gone = true;
     head.trails = s.still ? head.plane : THREE.MathUtils.damp(head.trails, head.plane, 4.5, dt);
     head.wind = s.still ? head.plane : THREE.MathUtils.damp(head.wind, head.plane, 1.8, dt);
     skyTurn.current = head.wind;
     const dir = cur.dir;
     const fit = Math.min(1, aspect / 1.45);
     const o = cur.outer;
-    sides.forEach((p) => (p.outer.visible = p === cur && !away.out));
-    // The trails stay with the plane until it has gone from the window
-    // (flying off far over the airport too), then stay behind and fade; the
-    // speed lines come in once it has come in, and go as it flies off
-    const here = s.leaving < 0;
-    const flying = here || !away.out;
+    sides.forEach((p) => (p.outer.visible = p === cur && !gone));
+    // The trails stay with the plane until it has gone down out of the sky,
+    // then stay behind and fade; the speed lines come in once it has come
+    // in, and go as it comes in to land
+    const here = landing < 0;
+    const flying = !gone;
     const fadeTo = (r: { current: number }, to: number, rate: number) =>
       (r.current = s.still ? to : THREE.MathUtils.damp(r.current, to, rate, dt));
     fadeTo(trailFade, flying ? 1 : 0, flying ? 5 : 2.2);
@@ -603,37 +608,15 @@ function makeRig() {
     o.quaternion.identity();
     // How far the hall has pulled back from its glass, on the kiosk step
     const back = s.shown === "away" ? pulled() : 0;
-    // How big the plane is now, against its size in flight
-    let small = 1;
-    if (s.leaving >= 0 && !away.out) {
-      // Waiting for the glass to come up; then, as the hall pulls back, off
-      // into the distance to its SPOT, flying on along its nose
-      if (l.windowEl) s.leaving += dt;
-      const e = back;
-      // (Against the camera's own pull back, AWAY in the end)
-      small = THREE.MathUtils.lerp(1, AWAY / AWAY_ZOOM, e);
-      o.scale.setScalar(fit * small);
-      o.updateMatrixWorld(true);
-      cur.body.localToWorld(mid.copy(MIDDLE));
-      away.from ??= mid.clone();
-      const speed = DRIFT.cruise * Math.min(s.leaving / DRIFT.ramp, 1);
-      away.onward += speed * dt * Math.max(small, (AWAY * 4) / AWAY_ZOOM);
-      // (spotAt uses v, so the heading comes after it)
-      const target = spotAt(away.from, dir, W, H);
-      v.set(-1, 0, 0).applyQuaternion(cur.rest.quaternion).setZ(0).normalize();
-      if (Math.sign(v.x) !== dir) v.set(dir, 0, 0);
-      spot.lerpVectors(away.from, target, e).addScaledVector(v, away.onward);
-      o.position.add(spot.sub(mid));
-      // Gone once past the far side of the stage, or given up on
-      o.updateMatrixWorld(true);
-      cur.body.localToWorld(mid.copy(MIDDLE)).project(camera);
-      if ((e > 0.99 && mid.x * dir > 1.15) || s.leaving > DRIFT.end) {
-        away.out = true;
-      }
+    // Sinking out of the sky, quicker and quicker, going on as it goes
+    if (landing >= 0) {
+      const k = THREE.MathUtils.clamp((landing - DESCEND.sink[0]) / (DESCEND.sink[1] - DESCEND.sink[0]), 0, 1);
+      o.position.y -= DESCEND.drop * k * k;
+      o.position.x += dir * DESCEND.ahead * k;
     }
     if (!s.still) {
-      o.position.x += small * SHAKE * 0.4 * (Math.sin(t * 1.1 + 1.3) * 0.7 + Math.sin(t * 5.3) * 0.3);
-      o.position.y += small * SHAKE * (Math.sin(t * 1.7) * 0.55 + Math.sin(t * 4.1 + 0.7) * 0.3 + Math.sin(t * 9.7 + 2) * 0.15);
+      o.position.x += SHAKE * 0.4 * (Math.sin(t * 1.1 + 1.3) * 0.7 + Math.sin(t * 5.3) * 0.3);
+      o.position.y += SHAKE * (Math.sin(t * 1.7) * 0.55 + Math.sin(t * 4.1 + 0.7) * 0.3 + Math.sin(t * 9.7 + 2) * 0.15);
       axis.set(Math.sin(t * 0.9), 0.3 * Math.sin(t * 1.3 + 2), 1).normalize();
       o.quaternion.premultiply(knock.setFromAxisAngle(axis, SHAKE_TURN * (Math.sin(t * 2.3 + 0.4) * 0.6 + Math.sin(t * 6.1) * 0.4)));
     }
@@ -643,11 +626,12 @@ function makeRig() {
     const pin = (p: (typeof pins)[number], heading: number, sway: number) => {
       if (flying) {
         cur.body.localToWorld(p.outer.position.copy(p.local));
-        p.outer.scale.setScalar(fit * small);
+        p.outer.scale.setScalar(fit);
       }
       p.outer.quaternion
         .setFromAxisAngle(yAxis, -Math.PI * heading)
-        .multiply(knock.setFromAxisAngle(zAxis, s.still ? 0 : sway));
+        .multiply(knock.setFromAxisAngle(zAxis, s.still ? 0 : sway))
+        .premultiply(tilted.setFromAxisAngle(zAxis, DESCEND.tilt * dir * level));
     };
     const wide = flying ? 0 : 1 - trailFade.current;
     pins.forEach((p, i) =>
@@ -747,7 +731,6 @@ function makeRig() {
           k = 0;
           if (next === "away") {
             s.shown = "away";
-            s.leaving = -1;
             s.phase = "pull";
           } else {
             // (Into the seats again, for the other leg, once the plane has turned)
@@ -758,14 +741,11 @@ function makeRig() {
         break;
       }
       case "pull": {
-        // The roof closing; then the page puts the terminal's wall up
-        // round the view, and the plane flies on past its window
+        // The roof closing as it comes in to land; once it has sunk out of
+        // the sky the page puts the terminal's wall up round the view
         roof = 1 - ease(Math.min(s.t / (PULL * cut), 1));
-        if (s.t >= PULL * cut) {
-          s.leaving = 0;
-          away.from = null;
-          away.onward = 0;
-          away.out = s.still;
+        if (s.t >= DESCEND.end * cut) {
+          gone = true;
           s.phase = "rest";
           l.onArrived("away");
         }
@@ -911,6 +891,7 @@ function makeRig() {
     plane,
     cloudsApart,
     cloudLift,
+    partLow,
     attach(to: RefObject<JourneyLink>) {
       link = to;
       top.current.chosen = to.current.chosen;
@@ -946,8 +927,9 @@ function World({ link, host }: { link: RefObject<JourneyLink>; host: RefObject<H
 
   return (
     <>
+      <Sky progress={zero} part={rig.partLow.part} />
       <primitive object={rig.plane.sky}>
-        <SkyClouds progress={zero} layers={CLOUDS} part={rig.cloudsApart} lift={rig.cloudLift} />
+        <SkyClouds progress={zero} layers={CLOUDS} part={rig.cloudsApart} lift={rig.cloudLift} partLow={rig.partLow} />
         <SkyWind patches={WIND} turn={rig.plane.skyTurn} />
       </primitive>
       <primitive object={rig.plane.streaks.outer}>
@@ -971,7 +953,7 @@ function World({ link, host }: { link: RefObject<JourneyLink>; host: RefObject<H
       {rig.plane.sides.map((p) => (
         <primitive key={p.dir} object={p.outer}>
           <primitive object={p.body}>
-            <Airliner scale={1} cutaway="top" topView={rig.top} gear={zero} ink={0.07} />
+            <Airliner scale={1} cutaway="top" topView={rig.top} gear={rig.plane.gear} ink={0.07} />
           </primitive>
         </primitive>
       ))}

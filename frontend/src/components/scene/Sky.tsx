@@ -19,7 +19,7 @@
 // as the plane flies, slower further back.
 import { useFrame, useLoader, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
-import { Fn, If, abs, exp, float, hash, mix, mx_noise_float, screenCoordinate, sin, smoothstep, texture, uniform, vec2, vec3 } from "three/tsl";
+import { Fn, If, abs, exp, float, hash, mix, mx_noise_float, screenCoordinate, sign, sin, smoothstep, texture, uniform, vec2, vec3 } from "three/tsl";
 import * as THREE from "three/webgpu";
 import { FRAME_ASPECT, visible } from "./framing";
 import { isLowEnd } from "./perfTier";
@@ -34,6 +34,10 @@ type SkyProps = {
   from?: number;
   /** Story only: above 0 the sky is not drawn and the canvas is see-through there */
   gone?: RefObject<number>;
+  /** Optional, 0..1 read every frame: the cloud horizon opens from the
+   * middle, its two halves sliding out of the left and right sides (the
+   * front band quickest), as for a plane coming down through it */
+  part?: RefObject<number>;
 };
 
 // The cloud shade under the nearest band
@@ -55,6 +59,12 @@ const WAKE_REACH = 0.17;
 const WAKE_PUSH = 0.75;
 const WAKE_FOLLOW = [7, 4.5];
 
+// How far each half of the cloud horizon slides out when it opens (screen
+// heights, at `part` 1), and where the soft edge of the gap starts (a share
+// of the way out to its hard edge)
+const PART_OPEN = 1.5;
+const PART_EDGE = 0.6;
+
 // Print grain strength
 const GRAIN = 0.025;
 
@@ -74,7 +84,7 @@ const CLOUD_LAYERS = [
   { scale: 1, base: -0.05, speed: 1, flip: false, phase: 0.31, haze: 0 },
 ];
 
-export default function Sky({ progress, from = 0, gone }: SkyProps) {
+export default function Sky({ progress, from = 0, gone, part }: SkyProps) {
   const get = useThree((s) => s.get);
   const loaded = useLoader(THREE.TextureLoader, "/sprites/horizon/horizon-band.webp");
   // With reduced motion the clouds hold still apart from the scroll
@@ -93,6 +103,7 @@ export default function Sky({ progress, from = 0, gone }: SkyProps) {
 
     const slide = uniform(0);
     const clock = uniform(0);
+    const opened = uniform(0);
     // Screen coordinates in screen heights: x across, y up from the bottom
     const x = screenX();
     // Up from the horizon's resting place, which moves up as the story camera tilts down
@@ -150,7 +161,12 @@ export default function Sky({ progress, from = 0, gone }: SkyProps) {
       // climbs, the front layer most
       const rise = seaRise.mul(layer.speed);
       const bandH = rise.mul(1.6).add(1).mul(BAND_H * layer.scale);
+      // Opening: each half slid out of its side, the gap between clear
+      const fromMid = x.sub(FRAME_ASPECT / 2);
+      const push = opened.mul(PART_OPEN * (0.55 + 0.45 * layer.speed));
+      const kept = smoothstep(push.mul(PART_EDGE), push, abs(fromMid)).oneMinus().mul(smoothstep(0, 0.05, push)).oneMinus();
       const u = x
+        .sub(sign(fromMid).mul(push))
         .div(bandH.mul(BAND_ASPECT))
         .mul(layer.flip ? -1 : 1)
         .add(slide.mul(layer.speed))
@@ -158,10 +174,10 @@ export default function Sky({ progress, from = 0, gone }: SkyProps) {
         .add(layer.phase);
       const v = y.sub(rise.mul(0.22).add(layer.base)).div(bandH);
       const band = texture(tex, vec2(u, v));
-      const painted = mix(col, gradeCloud(band.rgb, layer.haze, hazeColor), band.a);
+      const painted = mix(col, gradeCloud(band.rgb, layer.haze, hazeColor), band.a.mul(kept));
       // Under the nearest band (seen when the story camera tilts down): cloud
       // shade, flat, rather than the picture's bottom edge drawn out
-      return layer.haze === 0 ? mix(painted, rgb(UNDER_BAND), smoothstep(0.04, 0, v)) : painted;
+      return layer.haze === 0 ? mix(painted, rgb(UNDER_BAND), smoothstep(0.04, 0, v).mul(kept)) : painted;
     }, backdrop);
     // The wake follows the pointer (frame units, like screenX and screenY)
     const chain = Array.from({ length: WAKE }, () => ({ x: 0, y: 0 }));
@@ -182,10 +198,11 @@ export default function Sky({ progress, from = 0, gone }: SkyProps) {
         wake[i].value.set(c.x, c.y, lagX, lagY);
       });
     };
-    const update = (r: number, seconds: number) => {
+    const update = (r: number, seconds: number, apart: number) => {
       const k = Math.min(Math.max((r - from) / (1 - from), 0), 1);
       slide.value = k * BAND_SLIDE;
       clock.value = seconds;
+      opened.value = apart;
     };
     return { node, update, stir, tex };
   }, [from, loaded]);
@@ -217,7 +234,7 @@ export default function Sky({ progress, from = 0, gone }: SkyProps) {
   }, []);
 
   useFrame(({ clock, scene }, dt) => {
-    parts.update(progress.current ?? 0, still.current ? 0 : clock.getElapsedTime());
+    parts.update(progress.current ?? 0, still.current ? 0 : clock.getElapsedTime(), part?.current ?? 0);
     parts.stir(still.current ? null : pointer.current, Math.min(dt, 0.1));
     const s = scene as unknown as THREE.Scene;
     const next = (gone?.current ?? 0) > 0 ? null : parts.node;

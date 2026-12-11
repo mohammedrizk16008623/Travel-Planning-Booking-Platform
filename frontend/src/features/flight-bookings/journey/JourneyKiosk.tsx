@@ -88,14 +88,13 @@ function beep() {
   }
 }
 
-/** How far down the sky's part of the window the plane is left (the plane's
- * scene puts it there): low, just over the far terminal */
-const SPOT_Y = 0.74;
-/** Where the kiosk stands, as shares of the hall: on a wide screen big on
- * the right, seen from low down and a little from its right, the glass and
- * the sky going off to the left; on a phone in the middle */
+/** Where the kiosk stands, as shares of the hall: on a wide screen close
+ * up on the right, its screen the biggest thing in view and its foot below
+ * the window, seen from just over the screen and a little from its right,
+ * the glass and the plane landing outside off to the left; on a phone in
+ * the middle */
 const STAND = {
-  wide: { base: 0.95, tall: 0.82, x: 0.72, eye: 0.9, turn: 15 },
+  wide: { base: 1.9, tall: 1.75, x: 0.72, eye: 1.25, turn: 18 },
   narrow: { base: 0.9, tall: 0.6, x: 0.5, eye: 1.0, turn: 10 },
 };
 
@@ -189,6 +188,7 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
     whole: true,
     stand: STAND.wide,
     near: zoom ? 0 : 1,
+    plane: true,
     look: false,
     onStage: () => {},
     onCloser: () => {},
@@ -351,12 +351,12 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
       <section className="terminal-hall" aria-label="Check-out kiosk">
         {/* The sky's part of the window, for the plane's scene: the hall's
             scene keeps it where its camera sees the sky */}
-        <div ref={glass} className="hall-sky" data-spot={SPOT_Y} aria-hidden />
+        <div ref={glass} className="hall-sky" aria-hidden />
 
         {/* The hall itself, the airport outside its glass and the kiosk in front of it */}
         <div className="terminal-kiosk">
           <div ref={host} className="absolute inset-0 touch-pan-y select-none">
-            <KioskScene link={link} host={host} paused={false} />
+            <KioskScene link={link} host={host} paused={false} plane />
           </div>
           {/* The screen's PAY BY CARD is drawn on it (passArt.ts); this is the
               real button, unseen, which the scene keeps over that picture */}
