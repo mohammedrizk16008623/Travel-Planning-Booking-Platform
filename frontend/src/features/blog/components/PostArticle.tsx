@@ -35,7 +35,7 @@ export function PostArticle({ post }: { post: PostDetail }) {
       <div className="panel flex flex-col gap-5 p-5 sm:p-8">
       {post.images.length > 0 && (
         <div
-          className={`grid grid-cols-1 gap-3 ${post.images.length > 1 ? "sm:grid-cols-2" : ""}`}
+          className={`grid grid-cols-1 gap-3 empty:hidden ${post.images.length > 1 ? "sm:grid-cols-2" : ""}`}
         >
           {post.images.map((image, index) => (
             <PostImage
