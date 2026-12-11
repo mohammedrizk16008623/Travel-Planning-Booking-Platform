@@ -210,14 +210,12 @@ nav:has(~ #main-content .journey-stage) {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.14em;
+  line-height: 1;
   color: var(--color-magenta);
-  transition: color 0.2s;
 }
-/* On the open (navy) tag magenta reads too dark: cream, underlined in magenta */
+/* The open tag says what to do instead (its bar), so it drops the mark */
 .cabin-fare[data-more] .cabin-fare-chosen {
-  color: var(--color-cream-light);
-  text-decoration: underline 1.5px var(--color-magenta);
-  text-underline-offset: 0.25em;
+  display: none;
 }
 .cabin-fare-head {
   display: block;

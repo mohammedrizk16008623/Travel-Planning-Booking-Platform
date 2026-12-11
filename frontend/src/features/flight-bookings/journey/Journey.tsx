@@ -495,7 +495,7 @@ function Journey3D({
                     className="cabin-fare"
                   >
                     <span className="cabin-fare-head">
-                      <span className="flex items-baseline justify-between gap-4">
+                      <span className="flex items-center justify-between gap-4">
                         <span className="font-display text-sm font-extrabold italic leading-tight">{zone.label}</span>
                         {on && <span className="cabin-fare-chosen">Chosen</span>}
                       </span>
