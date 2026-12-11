@@ -2768,3 +2768,27 @@ How the output was used:
   settles about its middle as the class opens, so nothing jumps.
 - The plane sits higher and about 8% bigger.
 ================================================
+
+================================================
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22
+
+Prompt:
+The wind on the return leg points down instead of along the plane; the
+plane sits too far right, make it slightly bigger, push the return further
+left; the route header shrinks then vanishes on the way to the seats, slide
+it off and fade it instead, without shrinking; the other classes' seats
+shrink instead of fading away.
+
+How the output was used:
+- The speed lines tip onto the return plane's nose as they swing round;
+  the plane moved left (the return further still) and is about 7% bigger.
+- The route header stays mounted into the seats step and slides up off the
+  screen as it fades.
+- cabinCut.ts (shared home scene): TopView.fold.size now dissolves a span's
+  furniture away (screen-door cut, still opaque) instead of shrinking it;
+  the home page passes no fold and is unchanged. The journey dissolves the
+  other classes' seats before their span starts to shrink.
+================================================

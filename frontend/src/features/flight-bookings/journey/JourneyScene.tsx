@@ -98,17 +98,16 @@ const OUT_OF = { fold: 0, camera: [0.35, 1.6], wide: [1.2, 1.6], end: 1.65 } as 
 // The fold: each other class takes `each` seconds to shrink, starting
 // `stagger` later the further it is from the chosen one, overshooting a
 // little and hopping up as it goes (`hop`, a share of its height). None
-// shrinks below `least` of its length. Its seats then pop away to nothing,
-// `gone` seconds from `pop` of the way through its shrink, so no toy-sized
-// seats are left beside the chosen class
-const FOLD = { time: 1.25, each: 0.8, stagger: 0.13, hop: 0.2, least: 0.3, pop: 0.7, gone: 0.25 } as const;
+// shrinks below `least` of its length. Its seats first dissolve away over
+// `fade` seconds, the shrink starting `lag` seconds in, so no seat is seen
+// getting smaller
+const FOLD = { time: 1.25, each: 0.8, stagger: 0.1, hop: 0.2, least: 0.3, fade: 0.2, lag: 0.15 } as const;
 const SPAN_START = CABIN_SPANS[0].from;
 const SPAN_ALL = CABIN_SPANS[CABIN_SPANS.length - 1].to - SPAN_START;
 const spanLength = (i: number) => CABIN_SPANS[i].to - CABIN_SPANS[i].from;
 /** Overshoots a little before it settles */
 const backOut = (t: number) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2;
 /** Swells a little before it goes */
-const backIn = (t: number) => 2.70158 * t ** 3 - 1.70158 * t ** 2;
 /** How the cabin folds round one class: the chosen span, how long it opens
  * out to, how far the others shrink, and how far each is from it */
 type FoldPlan = { chosen: number; open: number; shrink: number; rank: number[] };
@@ -278,8 +277,8 @@ function makeRig() {
     const lengths = CABIN_SPANS.map((_, i) => {
       if (i === p.chosen) return 0;
       const since = f * FOLD.time - FOLD.stagger * p.rank[i];
-      const fi = THREE.MathUtils.clamp(since / FOLD.each, 0, 1);
-      folded.size[i] = 1 - backIn(THREE.MathUtils.clamp((since - FOLD.pop * FOLD.each) / FOLD.gone, 0, 1));
+      const fi = THREE.MathUtils.clamp((since - FOLD.lag) / FOLD.each, 0, 1);
+      folded.size[i] = 1 - THREE.MathUtils.smoothstep(since, 0, FOLD.fade);
       const k = Math.max(1 + (p.shrink - 1) * backOut(fi), 0.15);
       folded.scale[i] = k;
       folded.tall[i] = k * (1 + FOLD.hop * Math.min(1, (1 - p.shrink) * 3) * Math.sin(Math.PI * fi));
