@@ -75,7 +75,9 @@ export class BookingPoliciesService {
     }
 
     const booking = await this.findHotelBooking(userId, bookingId);
-    const version = await this.currentHotelPolicyVersion(booking.hotelId);
+    const { version, tiers } = await this.currentHotelPolicyVersion(
+      booking.hotelId,
+    );
     if (
       policyVersion !== undefined &&
       policyVersion !== version.toISOString()
@@ -94,7 +96,12 @@ export class BookingPoliciesService {
         stripePaymentIntentId: { $exists: false },
       },
       {
-        $set: { policiesAcceptedAt: now, acceptedPolicyUpdatedAt: version },
+        $set: {
+          policiesAcceptedAt: now,
+          acceptedPolicyUpdatedAt: version,
+          // HTL-21: the refund tiers of the policy accepted here
+          acceptedCancellationTiers: tiers,
+        },
       },
     );
     if (result.matchedCount === 0) {
@@ -199,7 +206,7 @@ export class BookingPoliciesService {
   private async currentHotelPolicyVersion(hotelId: Types.ObjectId) {
     const hotel = await this.hotels
       .findById(hotelId)
-      .select('policy.updatedAt')
+      .select('policy.updatedAt policy.cancellationTiers')
       .lean()
       .exec();
     if (!hotel) throw new ConflictException('Booking hotel no longer exists');
@@ -207,7 +214,11 @@ export class BookingPoliciesService {
     if (!validDate(version)) {
       throw new ConflictException('The hotel has not published its policies');
     }
-    return version;
+    const tiers = (hotel.policy?.cancellationTiers ?? []).map((t) => ({
+      daysBeforeCheckIn: t.daysBeforeCheckIn,
+      refundPercentage: t.refundPercentage,
+    }));
+    return { version, tiers };
   }
 
   private async findHotelBooking(userId: string, bookingId: string) {
