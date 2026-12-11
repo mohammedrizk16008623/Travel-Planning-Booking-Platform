@@ -1,4 +1,8 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
@@ -62,6 +66,14 @@ export class FlightBookingPayments {
     // Only platform-currency bookings can start a new checkout.
     if (lockForPayment && currency === PLATFORM_CURRENCY) {
       assertPaymentEligible(payable, userId);
+      // FLT-19, FLT-21: policies can be accepted on their own (PAY-02), but
+      // a ticket needs every passenger, so checkout waits for the details.
+      // Locking checkout first would leave a booking nobody can finish.
+      if (!booking.detailsSubmittedAt || booking.passengers.length === 0) {
+        throw new BadRequestException(
+          "Add every passenger's details before paying for this booking.",
+        );
+      }
       // Compare the terms read above in the same write that locks checkout.
       // A concurrent passenger edit either commits first or sees the lock.
       const result = await this.bookingModel
