@@ -8,6 +8,15 @@ import { ApiError, errorMessage } from "@/features/platform/errors";
 import { roleHome, safeReturnTo } from "@/features/platform/navigation";
 import type { User } from "@/features/platform/types";
 import { ui } from "@/features/platform/ui";
+
+// GEN-16: the boarding pass's own fields and links, in the Contrail look
+// (cream fields with a navy rule, navy links with a magenta underline; magenta
+// is never a fill, so the main action is the site's slanted cream button)
+const pass = {
+  input: "mt-1 w-full border-[1.5px] border-navy/30 bg-cream px-3 py-2.5 font-display text-base font-semibold text-navy placeholder:font-normal placeholder:text-navy/40 focus:border-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-magenta aria-[invalid=true]:border-magenta",
+  link: "font-semibold text-navy underline decoration-magenta decoration-2 underline-offset-4 hover:text-magenta-deep",
+  primary: "btn-slant w-full justify-center text-sm",
+};
 import { emailError, passwordError, tokenError } from "./validation";
 import type { AuthMode } from "./config";
 
@@ -107,10 +116,10 @@ export function AuthForm({ mode, next, initialEmail = "", initialToken = "", not
   function field(name: string, label: string, type = "text", autoComplete?: string, hint?: string, defaultValue?: string) {
     return <div key={name}>
       <label className={ui.label} htmlFor={name}>{label}</label>
-      <input className={ui.input} id={name} name={name} type={type} autoComplete={autoComplete} defaultValue={defaultValue}
+      <input className={pass.input} id={name} name={name} type={type} autoComplete={autoComplete} defaultValue={defaultValue}
         required aria-invalid={Boolean(errors[name])} aria-describedby={errors[name] ? `${name}-error` : hint ? `${name}-hint` : undefined} />
       {hint && <p id={`${name}-hint`} className={ui.muted}>{hint}</p>}
-      {errors[name] && <p id={`${name}-error`} className="mt-1 text-sm text-magenta-deep">{errors[name]}</p>}
+      {errors[name] && <p id={`${name}-error`} className="mt-1 text-xs font-semibold text-magenta-deep">{errors[name]}</p>}
     </div>;
   }
 
@@ -134,17 +143,17 @@ export function AuthForm({ mode, next, initialEmail = "", initialToken = "", not
           <label className="flex items-start gap-3 text-sm leading-6"><input className="mt-1 size-4 accent-magenta" type="checkbox" name="consent" aria-invalid={Boolean(errors.consent)} aria-describedby={errors.consent ? "consent-error" : undefined} />I accept the platform terms and privacy policy.</label>
           {errors.consent && <p id="consent-error" className="text-sm text-magenta-deep">{errors.consent}</p>}
         </div>}
-        <button className={`${ui.button} w-full`} type="submit">{busy ? "Please wait…" : actionLabels[mode]}</button>
+        <button className={pass.primary} type="submit"><span>{busy ? "Please wait…" : actionLabels[mode]}</span></button>
       </fieldset>
     </form>}
     {complete && <div className="flex flex-wrap gap-3">
-      <Link className={ui.button} href={href(verificationNeeded || mode === "resend" ? "/verify-email" : mode === "forgot" ? "/reset-password" : "/login", true)}>{verificationNeeded || mode === "resend" ? "Enter verification code" : mode === "forgot" ? "Enter reset code" : "Continue to login"}</Link>
+      <Link className="btn-slant text-sm" href={href(verificationNeeded || mode === "resend" ? "/verify-email" : mode === "forgot" ? "/reset-password" : "/login", true)}><span>{verificationNeeded || mode === "resend" ? "Enter verification code" : mode === "forgot" ? "Enter reset code" : "Continue to login"}</span></Link>
       {verificationNeeded && <Link className={ui.secondary} href={href("/resend-verification", true)}>Resend verification</Link>}
     </div>}
-    <div className="flex flex-wrap gap-x-5 gap-y-3 text-sm font-semibold text-magenta-deep">
-      {mode !== "login" && <Link href={href("/login")}>Back to login</Link>}
-      {mode === "login" && <><Link href={href("/register")}>Create an account</Link><Link href={href("/forgot-password")}>Forgot password?</Link></>}
-      {mode === "verify" && <Link href={href("/resend-verification", true)}>Request another email</Link>}
+    <div className="flex flex-wrap gap-x-5 gap-y-3 border-t-[1.5px] border-dashed border-navy/25 pt-4 text-sm">
+      {mode !== "login" && <Link className={pass.link} href={href("/login")}>Back to login</Link>}
+      {mode === "login" && <><Link className={pass.link} href={href("/register")}>Create an account</Link><Link className={pass.link} href={href("/forgot-password")}>Forgot password?</Link></>}
+      {mode === "verify" && <Link className={pass.link} href={href("/resend-verification", true)}>Request another email</Link>}
     </div>
   </div>;
 }
