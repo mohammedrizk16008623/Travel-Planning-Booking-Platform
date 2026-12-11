@@ -24,8 +24,8 @@
 // Miller projection of the latitude down (so the far north is not stretched
 // as much as on a Mercator map).
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
-import { AIRPORTS, airportForTimeZone, type Airport } from "@/data/airports";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { airportForTimeZone, type Airport } from "@/data/airports";
 import type { Weather } from "@/app/api/weather/route";
 import { isLowEnd } from "@/components/scene/perfTier";
 import { cabinMotion, mapPlane, moveCabin, usePlaneHost } from "./mapPlaneState";
@@ -326,7 +326,6 @@ type Pt = { x: number; y: number };
 type Route = { a: Pt; b: Pt; c: Pt; length: number };
 
 const spot = (a: Airport): Pt => ({ x: a.lon, y: mapY(a.lat) });
-const byCode = new Map(AIRPORTS.map((a) => [a.code, a]));
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 const smooth = (x: number, a: number, b: number) => {
   const t = clamp((x - a) / (b - a), 0, 1);
@@ -514,7 +513,8 @@ self.onmessage = async ({ data: { id, url } }) => {
 
 // `shown`: the clouds cover the window or have parted, so the map is drawn.
 // `live`: it is in the clear and answers the pointer.
-export default function WorldMap({ shown, live: docked }: { shown: boolean; live: boolean }) {
+export default function WorldMap({ airports, shown, live: docked }: { airports: Airport[]; shown: boolean; live: boolean }) {
+  const byCode = useMemo(() => new Map(airports.map((airport) => [airport.code, airport])), [airports]);
   const inCity = useCityOpen();
   const [inView, setInView] = useState(true);
   const inCabin = useCabinOpen();
@@ -748,7 +748,7 @@ export default function WorldMap({ shown, live: docked }: { shown: boolean; live
     // On the screen, at the turn nearest the middle of the view
     const toScreenNear = (p: Pt, camera = view): Pt => toScreen({ x: nearTo(p.x, camera.x), y: p.y }, camera);
     // Where the visitor is, as near as the time zone tells; the flight starts there
-    const here = airportForTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone) ?? getTrip().from ?? AIRPORTS[0];
+    const here = airportForTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone, airports) ?? getTrip().from ?? airports[0];
     setTrip({ from: here, to: getTrip().to === here ? null : getTrip().to });
     const homeZoom = () => (size.stacked ? HOME_ZOOM_STACKED : HOME_ZOOM);
     const home = () => {
@@ -886,7 +886,7 @@ export default function WorldMap({ shown, live: docked }: { shown: boolean; live
       let least = reach;
       // The turn of the map under the pointer
       const under = view.x + (px - size.cx) / scale();
-      for (const a of AIRPORTS) {
+      for (const a of airports) {
         const s = toScreen({ x: nearTo(a.lon, under), y: mapY(a.lat) });
         const d = Math.hypot(s.x - px, s.y - py) * (a === held ? STICKY : 1);
         if (d < least) {
@@ -1609,7 +1609,7 @@ export default function WorldMap({ shown, live: docked }: { shown: boolean; live
       tagged.length = 0;
       const seen = (s: Pt) => s.x > -40 && s.x < size.w + 40 && s.y > -40 && s.y < size.h + 40;
       const places: { airport: Airport; at: Pt; major: boolean }[] = [];
-      for (const a of AIRPORTS) for (const turn of turnsOver(a.lon, a.lon, 40)) {
+      for (const a of airports) for (const turn of turnsOver(a.lon, a.lon, 40)) {
         const s = toScreen({ x: a.lon + turn, y: mapY(a.lat) });
         if (!seen(s)) continue;
         const chosen = a === to || a === from;
@@ -1789,7 +1789,7 @@ export default function WorldMap({ shown, live: docked }: { shown: boolean; live
       const from = trip.from ? spot(trip.from) : null;
       const to = trip.to ? spot(trip.to) : null;
       const stay = trip.stay ? spot(trip.stay) : null;
-      const landfall = from ?? stay ?? spot(AIRPORTS[0]);
+      const landfall = from ?? stay ?? spot(airports[0]);
       if (on) {
         const key = trip.tab === "flight" ? `f:${trip.from?.code}:${trip.to?.code}` : `h:${trip.stay?.code}`;
         if (key !== fly.key) {
@@ -2027,7 +2027,7 @@ export default function WorldMap({ shown, live: docked }: { shown: boolean; live
       area.removeEventListener("wheel", wheel);
       el.removeEventListener("dblclick", twice);
     };
-  }, []);
+  }, [airports, byCode]);
 
   const button =
     "grid size-9 place-items-center border-[1.5px] border-navy bg-cream-light font-display text-lg font-bold leading-none text-navy transition-colors hover:bg-magenta hover:text-cream";

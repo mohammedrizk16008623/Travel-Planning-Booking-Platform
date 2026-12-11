@@ -1,8 +1,6 @@
-// PLACEHOLDER DATA. A hand-picked list of large airports so the home page's
-// globe has something to snap to. Replace it with the course's official
-// Airports.csv (through the backend's GET /api/airports) once that is wired
-// up: the records and identifiers used in the evaluation come from there, not
-// from here. Coordinates are rounded to two decimals.
+// Coordinates used by the home page globe. Airport choices and identifiers
+// come from the backend; this catalogue only supplies the visual position for
+// an official airport with the same IATA code.
 
 export type Airport = {
   /** IATA code */
@@ -13,6 +11,14 @@ export type Airport = {
   /** Degrees north and east */
   lat: number;
   lon: number;
+};
+
+export type AirportRecord = {
+  iata: string;
+  name: string;
+  cityId: string;
+  countryCode: string;
+  timeZone: string;
 };
 
 const ROWS: [code: string, name: string, city: string, country: string, lat: number, lon: number][] = [
@@ -120,7 +126,26 @@ const ROWS: [code: string, name: string, city: string, country: string, lat: num
 
 export const AIRPORTS: Airport[] = ROWS.map(([code, name, city, country, lat, lon]) => ({ code, name, city, country, lat, lon }));
 
-export const airportByCode = (code: string) => AIRPORTS.find((a) => a.code === code.toUpperCase()) ?? null;
+export const airportByCode = (code: string, airports = AIRPORTS) => airports.find((a) => a.code === code.toUpperCase()) ?? null;
+
+const title = (value: string) => value.replace(/[-_]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+/** Official API airports enriched with coordinates used by the decorative globe. */
+export function homeAirports(records: AirportRecord[]): Airport[] {
+  const coordinates = new Map(AIRPORTS.map((airport) => [airport.code, airport]));
+  const joined = records.flatMap((record) => {
+    const visual = coordinates.get(record.iata.toUpperCase());
+    if (!visual) return [];
+    return [{
+      ...visual,
+      code: record.iata.toUpperCase(),
+      name: record.name,
+      city: title(record.cityId),
+      country: record.countryCode.toUpperCase(),
+    }];
+  });
+  return joined.length ? joined : AIRPORTS;
+}
 
 const RAD = Math.PI / 180;
 
@@ -147,15 +172,15 @@ export function nearestAirport(lat: number, lon: number, within = 0.3): Airport 
 }
 
 /** Matches what someone typed in a field: a code, "City (CODE)" or a city name */
-export function findAirport(text: string): Airport | null {
+export function findAirport(text: string, airports = AIRPORTS): Airport | null {
   const q = text.trim().toLowerCase();
   if (!q) return null;
   const code = q.match(/\(([a-z]{3})\)\s*$/)?.[1] ?? (q.length === 3 ? q : null);
   if (code) {
-    const byCode = airportByCode(code);
+    const byCode = airportByCode(code, airports);
     if (byCode) return byCode;
   }
-  return AIRPORTS.find((a) => a.city.toLowerCase() === q) ?? AIRPORTS.find((a) => a.city.toLowerCase().startsWith(q)) ?? null;
+  return airports.find((a) => a.city.toLowerCase() === q) ?? airports.find((a) => a.city.toLowerCase().startsWith(q)) ?? null;
 }
 
 export const airportLabel = (a: Airport) => `${a.city} (${a.code})`;
@@ -181,8 +206,8 @@ const plain = (text: string) =>
 /** A guess at the visitor's airport from their time zone ("Africa/Cairo"),
  * which the browser gives without asking: the zone's city if it has an airport
  * here, else the region's hub */
-export function airportForTimeZone(zone: string): Airport | null {
+export function airportForTimeZone(zone: string, airports = AIRPORTS): Airport | null {
   const parts = zone.split("/");
   const city = plain(parts[parts.length - 1] ?? "");
-  return (city && AIRPORTS.find((a) => plain(a.city) === city)) || airportByCode(REGION_HUB[parts[0]] ?? "") || null;
+  return (city && airports.find((a) => plain(a.city) === city)) || airportByCode(REGION_HUB[parts[0]] ?? "", airports) || airports[0] || null;
 }

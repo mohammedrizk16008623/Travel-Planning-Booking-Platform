@@ -53,7 +53,7 @@ const CARRY_TIME = 3400;
 const CARRY_LEAST = 700;
 const LINK_MOST = 1800;
 
-export default function HomeStory() {
+export default function HomeStory({ airports }: { airports: Airport[] }) {
   for (const href of HERO_IMAGES) preload(href, { as: "image", crossOrigin: "anonymous" });
   preload(HERO_MODEL, { as: "fetch", crossOrigin: "anonymous" });
   const root = useRef<HTMLElement>(null);
@@ -299,10 +299,10 @@ export default function HomeStory() {
       <div ref={stage} className={`sticky top-0 z-20 h-dvh overflow-clip [overflow-anchor:none] ${left ? "pointer-events-none" : ""}`}>
         {/* Hide the whole planner at the swap, including the ticket's visibility transition. */}
         <div inert={left} className={`absolute inset-0 bg-sky ${left ? "invisible opacity-0" : ""}`}>
-          <WorldMap shown={(phase === "covered" || live) && !left} live={onMap} />
+          <WorldMap airports={airports} shown={(phase === "covered" || live) && !left} live={onMap} />
           <Hero shown={phase === "poster"} />
           <CabinView live={onMap} />
-          <TripPanel docked={onMap} />
+          <TripPanel airports={airports} docked={onMap} />
           {cityMounted && <CityView live={onMap} />}
         </div>
         <div ref={cloudBackdrop} aria-hidden className="pointer-events-none absolute inset-0 z-[6] bg-lavender-light opacity-0" />

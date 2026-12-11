@@ -28,8 +28,9 @@ export const scenarios = [["Flight search details and mobile layout", async ({ p
   await expect(page.getByRole("link", { name: /Economy/ })).toBeVisible();
   await page.getByRole("link", { name: /Economy/ }).click();
   await expect(page).toHaveURL(/\/flights\/[a-f0-9]{24}/);
-  await expect(page.getByRole("heading", { name: /CAI.*LHR/ })).toBeVisible();
-  await expect(page.getByText("75% refund")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "CAI" })).toBeVisible();
+  await expect(page.getByText("London Heathrow Airport", { exact: true })).toBeVisible();
+  await expect(page.getByText("75% back")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.screenshot({ path: "frontend/coverage/browser/flights-mobile.png", fullPage: true });

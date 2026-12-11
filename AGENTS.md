@@ -235,9 +235,10 @@ Done in the migration:
 
 Still to do:
 
-4. Replace placeholder data: airports from `GET /api/airports` (grading uses
-   the official dataset), hotels and rooms from the backend's hotel search
-   instead of `home-data/hotels` and `data/hotels.ts`.
+4. Replace the remaining placeholder hotels and rooms with the backend's hotel
+   search instead of `home-data/hotels` and `data/hotels.ts`. Homepage airport
+   choices already come from `GET /api/airports`; its local coordinate catalogue
+   is retained only for positioning official airports on the decorative globe.
 5. Point the search panel's forms at this repo's real flight and hotel pages.
 
 The home page carries the full 3D scroll story. Other pages use the flat
