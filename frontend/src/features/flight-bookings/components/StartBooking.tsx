@@ -359,7 +359,7 @@ function SeatRow({ counts }: { counts: PassengerCounts }) {
   );
 }
 
-function Counter({ label, hint, value, min, disabled, onChange }: { label: string; hint: string; value: number; min: number; disabled: boolean; onChange: (v: number) => void }) {
+export function Counter({ label, hint, value, min, disabled, onChange }: { label: string; hint: string; value: number; min: number; disabled: boolean; onChange: (v: number) => void }) {
   return (
     <div>
       <p className="font-display font-bold italic text-navy">{label}</p>

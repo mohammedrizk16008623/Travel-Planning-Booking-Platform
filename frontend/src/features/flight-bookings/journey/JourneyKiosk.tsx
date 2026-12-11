@@ -1,0 +1,382 @@
+"use client";
+
+// PAY-01 and FLT-23 at the end of the 3D journey. The terminal's window opens
+// on the sky the plane just left, and the check-out kiosk stands in it with
+// the booking on its screen. "Pay by card" slides a card into the kiosk's
+// dark reader, the screen goes to "contacting bank" and Stripe's card form
+// opens beside it. Once the backend has the verified webhook and the booking
+// is confirmed, the kiosk beeps, says payment OK and prints the real
+// boarding pass; the camera comes down to the slot and the passes, e-ticket
+// and links appear below.
+import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
+import { loadStripe } from "@stripe/stripe-js";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+
+import type { KioskLink } from "@/components/checkout/kioskRig";
+import type { PassData, ScreenState } from "@/components/checkout/passArt";
+import type { CabinId } from "@/components/scene/cabinShape";
+import type { PaymentDetails, PaymentSession } from "@/features/payments/types";
+import { api } from "@/features/platform/client";
+import { errorMessage } from "@/features/platform/errors";
+
+import { BoardingPass } from "../components/BoardingPass";
+import { HoldTimer } from "../components/HoldTimer";
+import { TicketDownload } from "../components/TicketActions";
+import { money, plural } from "../format";
+import type { FlightBookingDetail, FlightConfirmation, FlightTicket } from "../types";
+import { ui } from "../ui";
+
+const KioskScene = dynamic(() => import("@/components/checkout/KioskScene"), { ssr: false });
+
+const KEY = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? "";
+const stripePromise = KEY.startsWith("pk_test_") ? loadStripe(KEY) : null;
+
+const CABIN: Record<string, CabinId> = { Economy: "economy", "Premium Economy": "premium_economy", Business: "business", First: "first" };
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
+
+type Leg = FlightBookingDetail["segments"][number];
+
+function passFrom(leg: Leg, name: string, ref: string, footer: string): PassData {
+  const [y, m, d] = leg.departureLocal.date.split("-").map(Number);
+  return {
+    name: name.toUpperCase(),
+    fromCode: leg.origin.iata,
+    fromCity: leg.origin.city ?? leg.origin.name,
+    toCode: leg.destination.iata,
+    toCity: leg.destination.city ?? leg.destination.name,
+    cabin: CABIN[leg.cabinClass] ?? "economy",
+    seat: leg.seats.find((s) => s.passengerIndex === 0)?.seat ?? "ANY",
+    flight: leg.flightNumber,
+    date: DAY.format(new Date(Date.UTC(y, m - 1, d))).toUpperCase(),
+    boards: leg.departureLocal.time,
+    gate: "TBA",
+    ref,
+    footer,
+  };
+}
+
+function leadName(names: string[]): string {
+  return names.length > 1 ? `${names[0]} +${names.length - 1}` : (names[0] ?? "");
+}
+
+/** A short two-tone beep from the kiosk's speaker */
+function beep() {
+  try {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new Ctx();
+    [880, 1320].forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "square";
+      osc.frequency.value = f;
+      const at = ctx.currentTime + i * 0.13;
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(0.08, at + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.11);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(at);
+      osc.stop(at + 0.12);
+    });
+    setTimeout(() => void ctx.close(), 600);
+  } catch {
+    // No sound is fine
+  }
+}
+
+type Phase = "review" | "card" | "stripe" | "waiting" | "printed" | "failed";
+
+export function JourneyKiosk({ booking, resumePayment }: { booking: FlightBookingDetail; resumePayment: string | null }) {
+  const host = useRef<HTMLDivElement>(null);
+  const done = useRef<HTMLDivElement>(null);
+  const [phase, setPhase] = useState<Phase>(resumePayment ? "waiting" : "review");
+  const [stage, setStage] = useState<ScreenState>(resumePayment ? "paying" : "idle");
+  const [session, setSession] = useState<PaymentSession | null>(null);
+  const [paymentId, setPaymentId] = useState<string | null>(resumePayment);
+  const [ticket, setTicket] = useState<FlightTicket | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [live, setLive] = useState(false);
+  const names = booking.passengers.map((p) => `${p.firstName} ${p.lastName}`.trim());
+  const total = money(booking.price.totalPrice, booking.price.currency);
+  const first = booking.segments[0];
+
+  const link = useRef<KioskLink>({
+    stage: resumePayment ? "paying" : "idle",
+    ready: true,
+    data: passFrom(first, leadName(names), booking.bookingReference ?? "PENDING", "SHOW THE E-TICKET AT THE AIRPORT"),
+    closer: false,
+    form: { name: leadName(names), focus: null, hover: false, total, live: true },
+    nameEl: null,
+    payEl: null,
+    waiting: !!resumePayment,
+    readerEl: null,
+    scrolled: () => 0,
+    onStage: () => {},
+    onCloser: () => {},
+    onLow: () => {},
+    onLive: () => {},
+    pay: () => {},
+    again: () => {},
+    picture: () => null,
+  });
+
+  useEffect(() => {
+    const l = link.current;
+    l.onStage = setStage;
+    l.onLive = () => setLive(true);
+    l.scrolled = () => (l.stage === "take" || l.stage === "done" ? 1 : 0.3);
+  }, []);
+
+  // Paid and confirmed: the real pass goes to the printer, with a beep
+  const confirmed = useCallback(async () => {
+    const result = await api<FlightConfirmation>(`/flight-bookings/${booking.id}/confirmation`);
+    if (!result.ticket) return false;
+    const t = result.ticket;
+    const l = link.current;
+    l.data = passFrom(t.flights[0], leadName(t.passengers.map((p) => p.name)), t.bookingReference, "SHOW THE E-TICKET AT THE AIRPORT");
+    if (l.stage === "idle") l.pay();
+    l.waiting = false;
+    setTicket(t);
+    setPhase("printed");
+    beep();
+    return true;
+  }, [booking.id]);
+
+  // While the bank answers, ask the backend every few seconds
+  useEffect(() => {
+    if (phase !== "waiting" || !paymentId) return;
+    let stop = false;
+    const look = async () => {
+      try {
+        const p = await api<PaymentDetails>(`/payments/${encodeURIComponent(paymentId)}`);
+        if (stop) return;
+        if (p.status === "succeeded" && p.bookingConfirmationStatus === "confirmed") await confirmed();
+        else if (p.status === "failed" || p.status === "canceled") {
+          setError("The bank turned the payment down. Nothing was charged; try another card.");
+          link.current.waiting = false;
+          link.current.again();
+          setPhase("failed");
+        }
+      } catch {
+        // An unreachable server is not proof of a failed payment
+      }
+    };
+    void look();
+    const timer = setInterval(() => void look(), 2500);
+    return () => {
+      stop = true;
+      clearInterval(timer);
+    };
+  }, [phase, paymentId, confirmed]);
+
+  // Printed: bring the passes into view once the paper is out
+  useEffect(() => {
+    if (stage === "take" && done.current) done.current.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [stage]);
+
+  async function pay() {
+    if (busy) return;
+    if (!stripePromise) {
+      setError("Card payments are not set up on this computer (NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is missing).");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await api<PaymentSession>("/payments", { method: "POST", body: { bookingType: "flight", bookingId: booking.id } });
+      if (!created.clientSecret || !created.paymentId) throw new Error("Incomplete payment information was returned.");
+      const url = new URL(window.location.href);
+      url.searchParams.set("payment_id", created.paymentId);
+      window.history.replaceState(window.history.state, "", url.toString());
+      setSession(created);
+      setPaymentId(created.paymentId);
+      // The card slides into the reader, then the screen starts talking to the bank
+      setPhase("card");
+      const l = link.current;
+      l.waiting = true;
+      setTimeout(() => {
+        l.pay();
+        setPhase("stripe");
+      }, 1100);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const cancel = () => {
+    link.current.waiting = false;
+    link.current.again();
+    setPhase("review");
+  };
+
+  const printed = stage === "take" || stage === "done";
+
+  return (
+    <div className="space-y-12">
+      <section className="grid items-stretch gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]" aria-label="Check-out kiosk">
+        <div className="terminal-window relative h-[30rem] overflow-clip sm:h-[34rem] lg:h-[min(38rem,72svh)]">
+          <div ref={host} className="absolute inset-0 touch-pan-y select-none">
+            <KioskScene link={link} host={host} paused={false} />
+          </div>
+          <div className="terminal-mullion" aria-hidden />
+          {/* The card, sliding into the kiosk's reader */}
+          <div
+            ref={(el) => {
+              link.current.readerEl = el;
+            }}
+            className="pointer-events-none absolute left-0 top-0 z-10"
+            aria-hidden
+          >
+            <span className={`pay-card ${phase === "card" || phase === "stripe" || phase === "waiting" ? "pay-card-in" : ""}`}>
+              <i />
+            </span>
+          </div>
+          <p role="status" className="sr-only">
+            {stage === "paying" ? "Contacting the bank." : stage === "paid" ? "Payment OK." : stage === "printing" ? "Printing your boarding pass." : printed ? "Your boarding pass is out of the kiosk." : ""}
+          </p>
+          {!live && <p className="absolute inset-x-0 bottom-4 text-center text-sm font-semibold text-navy">Bringing the kiosk over…</p>}
+        </div>
+
+        <div className="relative flex flex-col justify-center gap-5">
+          {phase === "printed" && ticket ? (
+            <>
+              <div className="space-y-2">
+                <p className={ui.kicker}>Payment OK</p>
+                <h2 className={ui.title}>You&apos;re going. Have a good flight.</h2>
+                <p className={ui.muted}>Your pass is printing. The PDF e-ticket is the one to keep.</p>
+              </div>
+              <dl className="grid grid-cols-2 gap-4 border-y-[1.5px] border-navy py-4 text-navy">
+                <div>
+                  <dt className={ui.label}>Reference</dt>
+                  <dd className="font-display text-2xl font-extrabold italic tracking-wide">{ticket.bookingReference}</dd>
+                </div>
+                <div>
+                  <dt className={ui.label}>Paid</dt>
+                  <dd className="font-display text-2xl font-extrabold italic">{money(ticket.totalPaid, ticket.currency)}</dd>
+                </div>
+              </dl>
+              <TicketDownload bookingId={booking.id} reference={ticket.bookingReference} />
+            </>
+          ) : (
+            <>
+              <div className="space-y-2">
+                <p className={ui.kicker}>Check-out</p>
+                <h2 className={ui.title}>One tap and you&apos;re boarding.</h2>
+                {booking.holdExpiresAt && <HoldTimer expiresAt={booking.holdExpiresAt} />}
+              </div>
+              <ul className="divide-y divide-navy/15 border-y-[1.5px] border-navy text-sm text-navy">
+                {booking.passengers.map((p, i) => (
+                  <li key={i} className="flex items-baseline justify-between gap-3 py-2">
+                    <span className="font-semibold">{`${p.firstName} ${p.lastName}`}</span>
+                    <span className="text-xs uppercase tracking-[0.12em] text-navy/70">
+                      {booking.segments.map((s) => s.seats.find((x) => x.passengerIndex === i)?.seat ?? (p.type === "infant" ? "lap" : "any")).join(" · ")}
+                      {p.extraBags ? ` · +${plural(p.extraBags, "bag")}` : ""}
+                    </span>
+                  </li>
+                ))}
+                <li className="flex items-baseline justify-between gap-3 py-3">
+                  <span className={ui.label}>Total</span>
+                  <span className={ui.stat}>{total}</span>
+                </li>
+              </ul>
+
+              {phase === "stripe" && session && stripePromise ? (
+                <div className="panel bg-cream-light p-4">
+                  <Elements stripe={stripePromise} options={{ clientSecret: session.clientSecret, appearance: { theme: "flat", variables: { colorPrimary: "#2D3A73", borderRadius: "0px" } } }}>
+                    <CardForm paymentId={session.paymentId} onSent={() => setPhase("waiting")} onCancel={cancel} />
+                  </Elements>
+                </div>
+              ) : phase === "waiting" ? (
+                <p className={ui.note}>The bank has your card. Waiting for it to confirm the booking; this takes a few seconds.</p>
+              ) : (
+                <button type="button" className={`${ui.primary} w-full justify-center`} disabled={busy || phase === "card"} onClick={pay}>
+                  <span>{busy ? "Opening the card reader…" : phase === "failed" ? "Try another card" : `Pay ${total} by card`}</span>
+                </button>
+              )}
+              {error && (
+                <p role="alert" className={ui.error}>
+                  {error}{" "}
+                  {!stripePromise && (
+                    <Link href={`/checkout/flight/${booking.id}/payment`} className={ui.link}>
+                      Open the check-out page
+                    </Link>
+                  )}
+                </p>
+              )}
+              <p className="text-xs text-navy/60">Card details go straight to Stripe. The booking is confirmed only once our server has checked the payment.</p>
+            </>
+          )}
+        </div>
+      </section>
+
+      {ticket && (
+        <div ref={done} className="relative scroll-mt-28 space-y-10">
+          <h2 className={ui.subtitle}>Every pass</h2>
+          {ticket.flights.map((leg, index) => (
+            <BoardingPass key={`${leg.flightId}-${index}`} ticket={ticket} leg={leg} index={index} />
+          ))}
+          <p className="text-xs text-navy/60">Times are local to each airport. Take a passport or ID matching the names above to the airport.</p>
+          <div className="flex flex-wrap gap-4">
+            <Link href={`/flight-bookings/${booking.id}`} className={ui.secondary}>
+              Booking details
+            </Link>
+            <Link href="/flight-bookings" className={ui.ghost}>
+              All my flights
+            </Link>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Stripe's card form; sends the card, then hands over to the waiting screen */
+function CardForm({ paymentId, onSent, onCancel }: { paymentId: string; onSent: () => void; onCancel: () => void }) {
+  const stripe = useStripe();
+  const elements = useElements();
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!stripe || !elements || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      // A bank that wants its own check (3-D Secure) brings the traveller back here
+      const back = new URL(window.location.href);
+      back.searchParams.set("payment_id", paymentId);
+      const result = await stripe.confirmPayment({ elements, confirmParams: { return_url: back.toString() }, redirect: "if_required" });
+      if (result.error) setError(result.error.message ?? "The card was not accepted. Check the details and try again.");
+      else onSent();
+    } catch {
+      setError("Stripe could not be reached. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <PaymentElement onReady={() => setReady(true)} options={{ layout: "tabs" }} />
+      {error && (
+        <p role="alert" className={ui.error}>
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-4">
+        <button type="submit" className={`${ui.primary} flex-1 justify-center`} disabled={!stripe || !ready || busy}>
+          <span>{busy ? "Paying…" : "Pay securely"}</span>
+        </button>
+        <button type="button" className={ui.ghost} onClick={onCancel} disabled={busy}>
+          Take the card out
+        </button>
+      </div>
+    </form>
+  );
+}

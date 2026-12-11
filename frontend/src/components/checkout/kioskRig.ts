@@ -22,6 +22,10 @@ export type KioskLink = {
   /** The real field and button, which the scene keeps over their pictures on the screen */
   nameEl: HTMLElement | null;
   payEl: HTMLElement | null;
+  /** A real payment: the screen stays on "paying" while this is true, until the bank answers */
+  waiting?: boolean;
+  /** Kept over the card reader, for a card that slides into it */
+  readerEl?: HTMLElement | null;
   /** How far the page has been scrolled through the section: 0 at the screen, 1 down at the slot */
   scrolled: () => number;
   onStage: (stage: ScreenState) => void;
@@ -295,7 +299,8 @@ export function makeKioskRig(model: THREE.Object3D) {
       let progress = 0;
       if (l.stage === "paying") {
         progress = clock / PAYING_S;
-        if (progress >= 1) go(l, "paid");
+        if (l.waiting) progress = Math.min(progress, 0.35 + 0.6 * (1 - Math.exp(-clock / 6)));
+        else if (progress >= 1) go(l, "paid");
       } else if (l.stage === "paid" && clock > PAID_S && l.data) {
         drawPass(art, l.data, fonts);
         paper.texture.needsUpdate = true;
@@ -320,6 +325,18 @@ export function makeKioskRig(model: THREE.Object3D) {
       const atForm = l.stage === "idle" && down < 0.04;
       overPicture(l.nameEl, SCREEN_FIELDS.name, atForm);
       overPicture(l.payEl, SCREEN_FIELDS.pay, atForm);
+      if (l.readerEl) {
+        reader.mesh.updateWorldMatrix(true, false);
+        const corner = (x: number, y: number) => {
+          v.set(x * READER.w, y * READER.h, 0).applyMatrix4(reader.mesh.matrixWorld).project(camera!);
+          return [((v.x + 1) / 2) * size.width, ((1 - v.y) / 2) * size.height];
+        };
+        const [x0, y0] = corner(-0.5, 0.5);
+        const [x1, y1] = corner(0.5, -0.5);
+        l.readerEl.style.transform = `translate(${Math.min(x0, x1).toFixed(1)}px, ${Math.min(y0, y1).toFixed(1)}px)`;
+        l.readerEl.style.width = `${Math.abs(x1 - x0).toFixed(1)}px`;
+        l.readerEl.style.height = `${Math.abs(y1 - y0).toFixed(1)}px`;
+      }
 
       // Looking closer takes the pass out of the slot
       if (l.closer && sim.phase === "held") sim.release();

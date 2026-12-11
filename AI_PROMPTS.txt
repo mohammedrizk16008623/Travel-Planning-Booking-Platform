@@ -2641,3 +2641,35 @@ How the output was used:
   desktop and 390 px; frontend lint, tests and build and the backend specs
   of the touched modules passed.
 ================================================
+================================================
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22, FLT-28, FLT-19, FLT-21, PAY-01, FLT-23
+
+Prompt:
+Make /flight-bookings/new a full 3D interactive journey like the home page:
+sky, the plane shaking to show movement, wind like the hero, a pink trail
+and clouds, the roof open to pick a cabin (route header, outbound/return
+tabs, a bottom bar with the total and "choose your seats"); clicking a
+cabin zooms in to pick seats that show occupied and selected clearly; a
+seat opens a clean passenger pop-up; then it zooms out to a window and the
+check-out kiosk; pay slides the card into the dark card reader, goes to
+Stripe, beeps on success and goes down to the boarding pass and
+confirmation.
+
+How the output was used:
+- New features/flight-bookings/journey/: the 3D stage (the existing
+  airliner model, sky, clouds, wind streaks, trail), a procedural seat deck
+  built from the backend's seat map, the passenger and policy pop-ups, and
+  the kiosk check-out with Stripe's Payment Element.
+- It calls the existing routes only (hold, seats, details, seat, payments,
+  confirmation); the backend still checks everything. Phones and "reduce
+  motion" keep the flat booking pages.
+- Edited outside my folders, minimally: the shared kiosk rig (a waiting
+  state and the reader's screen position) and the kiosk screen art (a
+  "pay by card" screen).
+- Checked in the browser against a local backend with a test account and
+  the demo flights; the Stripe step needs a pk_test key in .env.local and
+  was not run.
+================================================

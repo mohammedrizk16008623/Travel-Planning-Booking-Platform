@@ -324,7 +324,14 @@ export const SCREEN_FIELDS = {
   pay: { x: 30, y: 240, w: 340, h: 36 },
 };
 /** The check-out form as it stands, which the screen shows */
-export type ScreenForm = { name: string; focus: "name" | "pay" | null; hover: boolean; total: string };
+export type ScreenForm = {
+  name: string;
+  focus: "name" | "pay" | null;
+  hover: boolean;
+  total: string;
+  /** A real payment (the flight booking journey): the name is already known and money does move */
+  live?: boolean;
+};
 
 const P_BG = "#A91B69";
 const P_SKY = "#C6317F";
@@ -398,7 +405,7 @@ export function drawScreen(canvas: HTMLCanvasElement, state: ScreenState, d: Pas
     const typing = form.focus === "name";
     c.fillStyle = P_MID;
     c.font = mono(11);
-    c.fillText("PASSENGER NAME", left, 146);
+    c.fillText(form.live ? "LEAD PASSENGER" : "PASSENGER NAME", left, 146);
     if (typing) {
       c.fillStyle = P_SKY;
       c.fillRect(box.x, box.y, box.w, box.h);
@@ -419,7 +426,7 @@ export function drawScreen(canvas: HTMLCanvasElement, state: ScreenState, d: Pas
       c.font = mono(16, 500);
       c.fillText("TYPE YOUR NAME", textX + 16, textY - 1);
     }
-    if (blink || typing) {
+    if ((blink || typing) && !form.live) {
       if (blink) {
         c.fillStyle = P_HI;
         c.fillRect(textX + (typed ? c.measureText(typed).width + 3 : 0), box.y + 9, 10, 18);
@@ -456,12 +463,12 @@ export function drawScreen(canvas: HTMLCanvasElement, state: ScreenState, d: Pas
       c.lineWidth = 2;
       c.strokeRect(go.x - 4, go.y - 4, go.w + 8, go.h + 8);
     }
-    centre("PAY AND PRINT", go.y + 24, 18, ready ? "#560C38" : P_MID);
+    centre(form.live ? "PAY BY CARD" : "PAY AND PRINT", go.y + 24, 18, ready ? "#560C38" : P_MID);
     c.font = mono(10, 500);
-    centre("DEMO. NO PAYMENT IS TAKEN", 293, 10, P_MID);
+    centre(form.live ? "CARD DETAILS ARE HANDLED BY STRIPE" : "DEMO. NO PAYMENT IS TAKEN", 293, 10, P_MID);
   } else if (state === "paying") {
     centre("CONTACTING BANK", 130, 24);
-    centre("DEMO: NO MONEY MOVES", 160, 15, P_MID);
+    centre(form.live ? "KEEP YOUR CARD IN THE READER" : "DEMO: NO MONEY MOVES", 160, 15, P_MID);
     bar(192, progress);
   } else if (state === "paid") {
     centre("PAYMENT OK", 130, 34);
