@@ -5,7 +5,7 @@ import { Suspense } from "react";
 
 import { cityName, countryName, first, isoDay } from "@/features/hotels/format";
 import { RoomPicker } from "@/features/hotels/RoomPicker";
-import { Loading, Pagination, Stars } from "@/features/hotels/states";
+import { Loading, Stars } from "@/features/hotels/states";
 import type { HotelDetails } from "@/features/hotels/types";
 import { pageFromQuery } from "@/features/platform/pagination";
 import { ApiError, errorMessage } from "@/features/platform/errors";
@@ -152,21 +152,19 @@ async function Hotel({ params, searchParams }: { params: Params; searchParams: S
             </div>
           ) : (
             <>
+              {/* HTL-15/16: one picker for all the room pages, so the choice stays while paging */}
               <RoomPicker
-                key={`${checkIn}-${checkOut}-${roomPage}`}
+                key={`${checkIn}-${checkOut}`}
                 hotelId={hotel._id}
                 checkIn={checkIn}
                 checkOut={checkOut}
                 guests={guests}
+                roomsWanted={rooms}
                 rooms={hotel.availableRooms}
                 currency={hotel.currency}
-              />
-              <Pagination
-                path={`/hotels/${hotel._id}`}
-                params={{ checkIn, checkOut, guests: String(guests), rooms: String(rooms) }}
+                picked={[...new Set((first(search.picked) ?? "").split(",").filter(Boolean))]}
                 page={hotel.availableRoomsPagination?.page ?? 1}
                 totalPages={hotel.availableRoomsPagination?.totalPages ?? 1}
-                pageParam="roomPage"
               />
             </>
           )
