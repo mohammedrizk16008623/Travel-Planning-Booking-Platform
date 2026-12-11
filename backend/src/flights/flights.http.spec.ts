@@ -127,8 +127,47 @@ describe('POST /api/flights', () => {
       flight.departureLocalDate,
     ].join('/');
   }
+  type MineFilter = {
+    airlineId: Types.ObjectId;
+    departureTimeUtc: { $gt?: Date; $lte?: Date };
+  };
+  const mineRows = (filter: MineFilter) =>
+    [...stored.values()]
+      .map((flight) => flight.toObject() as Flight & { _id: Types.ObjectId })
+      .filter(
+        (flight) =>
+          flight.airlineId.equals(filter.airlineId) &&
+          (!filter.departureTimeUtc.$gt ||
+            flight.departureTimeUtc > filter.departureTimeUtc.$gt) &&
+          (!filter.departureTimeUtc.$lte ||
+            flight.departureTimeUtc <= filter.departureTimeUtc.$lte),
+      );
   const flightModel = {
     init: jest.fn(),
+    find: (filter: MineFilter) => ({
+      sort: ({ departureTimeUtc }: { departureTimeUtc: 1 | -1 }) => ({
+        skip: (skip: number) => ({
+          limit: (limit: number) => ({
+            lean: () => ({
+              exec: () =>
+                Promise.resolve(
+                  mineRows(filter)
+                    .sort(
+                      (a, b) =>
+                        departureTimeUtc *
+                        (a.departureTimeUtc.getTime() -
+                          b.departureTimeUtc.getTime()),
+                    )
+                    .slice(skip, skip + limit),
+                ),
+            }),
+          }),
+        }),
+      }),
+    }),
+    countDocuments: (filter: MineFilter) => ({
+      exec: () => Promise.resolve(mineRows(filter).length),
+    }),
     aggregate: jest.fn<{ exec: typeof searchResults }, [PipelineStage[]]>(
       () => ({ exec: searchResults }),
     ),
@@ -551,6 +590,114 @@ describe('POST /api/flights', () => {
       201, 409,
     ]);
     expect(stored.size).toBe(1);
+  });
+
+  describe('GET /api/flights/mine (FLT-06, FLT-29)', () => {
+    const mine = (query = '', actor = moderator.toString()) =>
+      http()
+        .get(`/api/flights/mine${query}`)
+        .set('Cookie', `access_token=${actor}`);
+
+    // Other tests share the store: set it aside and put it back afterwards.
+    let saved: [string, HydratedDocument<Flight>][] = [];
+    beforeAll(() => {
+      saved = [...stored.entries()];
+    });
+    beforeEach(() => stored.clear());
+    afterAll(() => {
+      stored.clear();
+      for (const [key, flight] of saved) stored.set(key, flight);
+    });
+
+    it('lists only the airline flights in the chosen window with seats left', async () => {
+      const soon = await flightModel.create({
+        airlineId: airline,
+        flightNumber: 'MS100',
+        departureAirport: 'CAI',
+        arrivalAirport: 'LHR',
+        departureTimeUtc: new Date('2099-01-02T08:00:00Z'),
+        arrivalTimeUtc: new Date('2099-01-02T13:00:00Z'),
+        departureLocalDate: '2099-01-02',
+        cabins: [
+          {
+            _id: new Types.ObjectId(),
+            cabinClass: 'Economy',
+            totalSeats: 10,
+            price: 100,
+            freeBaggageAllowance: 1,
+            maxWeightPerBagKg: 23,
+            bookedSeats: 3,
+            heldSeats: 2,
+          },
+        ],
+      });
+      await flightModel.create({
+        airlineId: airline,
+        flightNumber: 'MS101',
+        departureAirport: 'CAI',
+        arrivalAirport: 'LHR',
+        departureTimeUtc: new Date('2099-03-02T08:00:00Z'),
+        arrivalTimeUtc: new Date('2099-03-02T13:00:00Z'),
+        departureLocalDate: '2099-03-02',
+      });
+      await flightModel.create({
+        airlineId: airline,
+        flightNumber: 'MS050',
+        departureAirport: 'CAI',
+        arrivalAirport: 'LHR',
+        departureTimeUtc: new Date('2020-03-02T08:00:00Z'),
+        arrivalTimeUtc: new Date('2020-03-02T13:00:00Z'),
+        departureLocalDate: '2020-03-02',
+      });
+      await flightModel.create({
+        airlineId: otherAirline,
+        flightNumber: 'XX100',
+        departureAirport: 'CAI',
+        arrivalAirport: 'LHR',
+        departureTimeUtc: new Date('2099-01-01T08:00:00Z'),
+        arrivalTimeUtc: new Date('2099-01-01T13:00:00Z'),
+        departureLocalDate: '2099-01-01',
+      });
+
+      type MinePage = {
+        when: string;
+        items: { flightNumber: string }[];
+        meta: object;
+      };
+      const body = (await mine().expect(200)).body as MinePage;
+      expect(body.when).toBe('upcoming');
+      expect(body.items.map((f) => f.flightNumber)).toEqual(['MS100', 'MS101']);
+      expect(body.items[0]).toMatchObject({
+        id: soon._id.toString(),
+        status: FlightStatus.SCHEDULED,
+        cabins: [
+          {
+            cabinClass: 'Economy',
+            totalSeats: 10,
+            bookedSeats: 3,
+            heldSeats: 2,
+            seatsRemaining: 5,
+          },
+        ],
+      });
+      expect(body.meta).toEqual({
+        page: 1,
+        pageSize: 10,
+        totalItems: 2,
+        totalPages: 1,
+      });
+
+      const past = (await mine('?when=past').expect(200)).body as MinePage;
+      expect(past.items.map((f) => f.flightNumber)).toEqual(['MS050']);
+    });
+
+    it('requires an assigned airline moderator and a valid query', async () => {
+      await http().get('/api/flights/mine').expect(401);
+      await mine('', UserRole.ADMIN).expect(403);
+      await mine('', unassignedModerator.toString()).expect(403);
+      await mine('?when=later').expect(400);
+      await mine('?page=0').expect(400);
+    });
   });
 
   describe('GET /api/flights/:id', () => {

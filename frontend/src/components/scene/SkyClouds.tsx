@@ -30,6 +30,9 @@ type SkyCloudsProps = {
   /** Story only: how far every cloud has come up the frame (frame heights),
    * the same at every depth, as when the camera tilts down */
   lift?: RefObject<number>;
+  /** Blows apart (as `part`) only the clouds lower in the frame than `below`
+   * (frame heights from the centre), by `part` 0..1, leaving the high ones */
+  partLow?: { below: number; part: RefObject<number> };
 };
 
 // One cloud, in frame heights from the centre of the 16:9 frame (framing.ts): x across, y up
@@ -189,7 +192,7 @@ function pick(textures: THREE.Texture[], which: THREE.Node<"float">, at: THREE.N
   })();
 }
 
-export default function SkyClouds({ progress, from = 0, layers = FLIGHT_LAYERS, part, lift }: SkyCloudsProps) {
+export default function SkyClouds({ progress, from = 0, layers = FLIGHT_LAYERS, part, lift, partLow }: SkyCloudsProps) {
   const sources = useMemo(() => urls(layers), [layers]);
   const loaded = useLoader(THREE.TextureLoader, sources);
   // With reduced motion the clouds hold still apart from the scroll
@@ -272,7 +275,7 @@ export default function SkyClouds({ progress, from = 0, layers = FLIGHT_LAYERS, 
       return { mesh, material, layer, sprites, sourcesAt, buffers };
     });
 
-    const update = (r: number, seconds: number, camera: THREE.PerspectiveCamera, parting: number, lifted: number) => {
+    const update = (r: number, seconds: number, camera: THREE.PerspectiveCamera, partAll: number, lifted: number, lowBelow = -Infinity, lowPart = 0) => {
       const k = Math.min(Math.max((r - from) / (1 - from), 0), 1);
       time.value = seconds;
       // Placed in the fixed frame (framing.ts), not the window
@@ -292,6 +295,7 @@ export default function SkyClouds({ progress, from = 0, layers = FLIGHT_LAYERS, 
           let y = cloud.y + lifted;
           let size = cloud.h;
           let shown = true;
+          const parting = cloud.y < lowBelow ? Math.max(partAll, lowPart) : partAll;
           if (parting <= 0) {
             // Each goes out of the side it is on when the wind starts
             sprite.side = x < 0 ? -1 : 1;
@@ -350,6 +354,8 @@ export default function SkyClouds({ progress, from = 0, layers = FLIGHT_LAYERS, 
       camera as unknown as THREE.PerspectiveCamera,
       part?.current ?? 0,
       lift?.current ?? 0,
+      partLow?.below,
+      partLow?.part.current ?? 0,
     ),
   );
 

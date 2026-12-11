@@ -340,7 +340,7 @@ export function PolicyReview({
   const returnPath =
     bookingType === "hotel"
       ? `/hotel-bookings/${bookingId}`
-      : "/account";
+      : `/flight-bookings/${bookingId}`;
 
 
 const paymentPath =

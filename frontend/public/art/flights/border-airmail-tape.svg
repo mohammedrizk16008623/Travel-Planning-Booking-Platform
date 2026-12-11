@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="44" viewBox="0 0 320 44" fill="none">
+  <rect width="320" height="44" fill="#F8EEE1"/>
+  <!-- Top & bottom hand-inked navy rule -->
+  <line x1="0" y1="1" x2="320" y2="1" stroke="#232A4D" stroke-width="2"/>
+  <line x1="0" y1="43" x2="320" y2="43" stroke="#232A4D" stroke-width="2"/>
+
+  <!-- Repeating slanted Par Avion airmail chevrons on left & center -->
+  <g>
+    <polygon points="8,7 24,7 16,37 0,37" fill="#232A4D"/>
+    <polygon points="32,7 48,7 40,37 24,37" fill="#E2287E"/>
+    <polygon points="168,7 184,7 176,37 160,37" fill="#232A4D"/>
+    <polygon points="192,7 208,7 200,37 184,37" fill="#E2287E"/>
+  </g>
+
+  <!-- Vintage scalloped cobalt-sky postage stamp #1 (airliner) -->
+  <g transform="translate(64,6)">
+    <rect x="0" y="0" width="44" height="32" fill="#F3E6D3" stroke="#232A4D" stroke-width="1.6" stroke-dasharray="3 2.2"/>
+    <rect x="4" y="4" width="36" height="24" fill="#3F7DB8" stroke="#232A4D" stroke-width="1.2"/>
+    <!-- Puff cloud -->
+    <path d="M8 23c1-3 4-4 7-3 2-3 6-3 8 0 2-1 5 0 6 3H8z" fill="#F8EEE1" stroke="#232A4D" stroke-width="1"/>
+    <!-- Tiny classic jet -->
+    <path d="M13 13l18-3-6 5 2 4-5-2-4 3 1-4-6-3z" fill="#F8EEE1" stroke="#232A4D" stroke-width="1.1" stroke-linejoin="round"/>
+    <line x1="7" y1="15" x2="14" y2="13.5" stroke="#E2287E" stroke-width="1.8" stroke-linecap="round"/>
+  </g>
+
+  <!-- Wavy cancellation postmark lines -->
+  <g stroke="#232A4D" stroke-width="1.35" stroke-linecap="round" opacity="0.72">
+    <path d="M116 14 q6 -4 12 0 t12 0 t12 0"/>
+    <path d="M116 22 q6 -4 12 0 t12 0 t12 0"/>
+    <path d="M116 30 q6 -4 12 0 t12 0 t12 0"/>
+  </g>
+
+  <!-- Vintage circular ink postmark + compass stamp #2 -->
+  <g transform="translate(222,6)">
+    <rect x="0" y="0" width="44" height="32" fill="#F3E6D3" stroke="#232A4D" stroke-width="1.6" stroke-dasharray="3 2.2"/>
+    <rect x="4" y="4" width="36" height="24" fill="#A9A4C1" stroke="#232A4D" stroke-width="1.2"/>
+    <circle cx="22" cy="16" r="8" fill="#F8EEE1" stroke="#232A4D" stroke-width="1.2"/>
+    <ellipse cx="22" cy="16" rx="3.8" ry="8" stroke="#232A4D" stroke-width="1"/>
+    <line x1="14" y1="16" x2="30" y2="16" stroke="#232A4D" stroke-width="1"/>
+    <circle cx="22" cy="16" r="2.1" fill="#E2287E"/>
+  </g>
+
+  <!-- Circular cancel ring on right bridging back to x=0 -->
+  <g transform="translate(292,22)">
+    <circle cx="0" cy="0" r="13" stroke="#232A4D" stroke-width="1.4" stroke-dasharray="2 1.5"/>
+    <circle cx="0" cy="0" r="8.5" stroke="#E2287E" stroke-width="1.2"/>
+    <path d="M-4 0 L0 -4 L4 0 L0 4 Z" fill="#232A4D"/>
+  </g>
+</svg>

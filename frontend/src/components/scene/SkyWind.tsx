@@ -7,7 +7,7 @@
 // further on. They are placed in the fixed 16:9 frame (framing.ts), so the
 // layout holds at any window shape.
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { smoothstep } from "three/tsl";
 import * as THREE from "three/webgpu";
 import { FRAME_ASPECT, FRAME_FOV } from "./framing";
@@ -24,6 +24,8 @@ export type WindPatch = {
   length?: [number, number];
   /** Sideways bend, as a share of the length (positive bows upwards) */
   bend?: number;
+  /** How strong its strokes are, 0-1 (default 1), to keep them faint behind text */
+  strength?: number;
 };
 
 type SkyWindProps = {
@@ -31,7 +33,13 @@ type SkyWindProps = {
   /** Depth of the strokes (world z; the camera is at 12) */
   z?: number;
   seed?: number;
+  /** 0..1, read every frame: turns each stroke round in place to blow the
+   * other way (mirrored left to right), one after another (default 0) */
+  turn?: RefObject<number>;
 };
+
+// How much of the turn each stroke's start is spread over, at random
+const TURN_SPREAD = 0.45;
 
 const TINT = "#F4F8FF";
 // Thickness as a share of the frame's height, peak opacity, seconds per pass
@@ -45,7 +53,7 @@ const CAMERA_Z = 12;
 
 const between = (rand: () => number, [a, b]: [number, number]) => a + (b - a) * rand();
 
-export default function SkyWind({ patches, z = 0, seed = 11 }: SkyWindProps) {
+export default function SkyWind({ patches, z = 0, seed = 11, turn }: SkyWindProps) {
   // With reduced motion the strokes hold still
   const still = useRef(false);
   useEffect(() => {
@@ -77,8 +85,10 @@ export default function SkyWind({ patches, z = 0, seed = 11 }: SkyWindProps) {
           dir: new THREE.Vector2(Math.cos(angle), Math.sin(angle)),
           length,
           pass: between(rand, PASS),
-          peak: between(rand, OPACITY),
+          peak: between(rand, OPACITY) * (patch.strength ?? 1),
           phase: rand(),
+          lag: rand() * TURN_SPREAD,
+          angle,
         };
       }),
     );
@@ -91,12 +101,27 @@ export default function SkyWind({ patches, z = 0, seed = 11 }: SkyWindProps) {
     batch.mesh.renderOrder = 1;
     const at = new THREE.Vector3();
     const place = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const yaw = new THREE.Quaternion();
+    const along = new THREE.Vector3();
+    const yAxis = new THREE.Vector3(0, 1, 0);
 
-    const update = (seconds: number) => {
+    const update = (seconds: number, turned: number) => {
       strokes.forEach((s, i) => {
         const k = (seconds / s.pass + s.phase) % 1;
         const slide = (k - 0.5) * SLIDE * s.length;
-        batch.place(i, place.compose(at.set(s.x + s.dir.x * slide, s.y + s.dir.y * slide, z), s.turn, s.size));
+        if (turned <= 0) {
+          batch.place(i, place.compose(at.set(s.x + s.dir.x * slide, s.y + s.dir.y * slide, z), s.turn, s.size));
+        } else {
+          // Swung about its middle, about the upright, away from the camera
+          const e = THREE.MathUtils.smootherstep(turned, s.lag, s.lag + 1 - TURN_SPREAD);
+          q.copy(s.turn).premultiply(yaw.setFromAxisAngle(yAxis, -Math.PI * e));
+          along.set(1, 0, 0).applyQuaternion(q);
+          const cx = s.x + (s.length / 2) * s.dir.x;
+          const cy = s.y + (s.length / 2) * s.dir.y;
+          const from = slide - s.length / 2;
+          batch.place(i, place.compose(at.set(cx + along.x * from, cy + along.y * from, z + along.z * from), q, s.size));
+        }
         batch.opacity[i] = Math.sin(Math.PI * k) ** 1.5 * s.peak;
       });
       batch.changed();
@@ -108,7 +133,7 @@ export default function SkyWind({ patches, z = 0, seed = 11 }: SkyWindProps) {
   useEffect(() => parts.dispose, [parts]);
 
   // Held still, every stroke sits at the middle of its pass at full strength
-  useFrame(({ clock }) => parts.update(still.current ? 0 : clock.getElapsedTime()));
+  useFrame(({ clock }) => parts.update(still.current ? 0 : clock.getElapsedTime(), THREE.MathUtils.clamp(turn?.current ?? 0, 0, 1)));
 
   return <primitive object={parts.mesh} />;
 }

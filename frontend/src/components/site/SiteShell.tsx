@@ -23,7 +23,10 @@ export function SiteShell({
   menu?: ReactNode;
   band?: "short" | "tall";
 }) {
-  const style = band === "short" ? ({ "--sky-band": "clamp(12rem, 30svh, 15rem)" } as CSSProperties) : undefined;
+  // Without a row of section links the page starts 3rem higher, so the band
+  // ends 3rem sooner too and the title still sits on the cream
+  const short = menu ? "clamp(12rem, 30svh, 15rem)" : "clamp(9rem, calc(30svh - 3rem), 12rem)";
+  const style = band === "short" ? ({ "--sky-band": short } as CSSProperties) : undefined;
   return (
     <div style={style} className="flex min-h-dvh flex-col bg-cream font-body text-ink [color-scheme:light]">
       <a

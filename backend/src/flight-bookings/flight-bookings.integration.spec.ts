@@ -714,6 +714,7 @@ describe('Flight bookings over HTTP', () => {
         route: 'CAI - DXB',
         tripType: 'one-way',
       });
+      expect(body.items[0].cabinClasses).toHaveLength(1);
       expect(body.counts).toEqual({
         upcoming: 11,
         pending: 1,

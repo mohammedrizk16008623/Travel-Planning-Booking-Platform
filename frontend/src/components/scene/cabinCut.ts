@@ -9,14 +9,18 @@
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import {
+  cameraPosition,
+  clamp,
   color,
   dot,
   exp,
   float,
+  fract,
   fwidth,
   mix,
   mx_noise_float,
   normalLocal,
+  positionGeometry,
   positionLocal,
   positionWorld,
   screenCoordinate,
@@ -39,7 +43,36 @@ export type TopView = {
   /** The class under the pointer, if any */
   hover: CabinId | null;
   chosen: CabinId;
+  /** A class whose seats are left out (something else stands in for them); none by default */
+  lifted?: CabinId | null;
+  /** 0 the usual hole, 1 the whole roof off across its width, along the hole's length */
+  wide?: number;
+  /** The cabin's spans (CABIN_SPANS) folded along the plane: each one's new
+   * middle (model x), its furniture's scale about its own middle on the
+   * floor, and an extra scale upwards; optionally how much of its furniture
+   * is left (1 all of it, 0 dissolved away, the floor and walls staying). None by default: as built */
+  fold?: { at: ArrayLike<number>; scale: ArrayLike<number>; tall: ArrayLike<number>; size?: ArrayLike<number> } | null;
+  /** 0 the chosen class's outline up over the seats, 1 its side nearer the
+   * camera down on the floor just outside the window seats (for a low view
+   * across the seats, so it does not cross them); 0 by default */
+  low?: number;
 };
+
+/** The cabin, end to end, in spans that can each be squeezed or stretched
+ * along the plane (model x, metres): the four classes and the lounge between
+ * business and premium economy. Furniture outside them never moves */
+const SPANS_BUILT: { id: CabinId | null; from: number; to: number }[] = [
+  { id: "first", from: 4.8, to: 8.8 },
+  { id: "business", from: 8.8, to: 12.95 },
+  { id: null, from: 12.95, to: 15.65 },
+  { id: "premium_economy", from: 15.65, to: 19.2 },
+  { id: "economy", from: 19.2, to: 25.2 },
+];
+export const CABIN_SPANS = SPANS_BUILT.map((span) => ({ ...span, from: span.from - CX, to: span.to - CX }));
+/** The cabin floor's top (model y), what folded furniture stands on */
+const CABIN_FLOOR = -0.75;
+// How far out the chosen class's outline runs on the floor beside the window seats (TopView.low)
+const PICK_LOW_EDGE = 1.88;
 
 let cabinFile: Promise<GLTF> | null = null;
 export const loadCabin = () => (cabinFile ??= new GLTFLoader().loadAsync(CABIN_MODEL));
@@ -168,6 +201,8 @@ const WALL_MOST = 2.0;
 // The roof's hole: how far it reaches each way (metres, model space) and how
 // round its corners are
 const TOP = { x: 0.35, hx: 10.05, hz: 1.72, round: 1.25 };
+// With the roof off across its width (`wide`), past the fuselage's sides
+const TOP_WIDE_HZ = BODY_RADIUS + 0.25;
 // Skin further out than this from the axis is never cut: wings, engines
 const BODY_LIMIT = (BODY_RADIUS + 0.6) ** 2;
 const SIDE_LIMIT = BODY_RADIUS + 0.2;
@@ -375,7 +410,49 @@ export function makeCutaway(mode: CutMode) {
   const dim = uniform(0);
   const inZone = smoothstep(zone.x.sub(0.05), zone.x.add(0.05), q.x).mul(float(1).sub(smoothstep(zone.y.sub(0.05), zone.y.add(0.05), q.x)));
   const picked = uniform(new THREE.Vector2(0, 1));
+  // A class left out (model x from-to, where it was built); empty by default
+  const gone = uniform(new THREE.Vector2(1e3, -1e3));
+  const stays = positionGeometry.x.lessThan(gone.x).or(positionGeometry.x.greaterThan(gone.y));
+  // The spans folded along the plane (TopView.fold); as built by default
+  const spanAt = CABIN_SPANS.map((span) => uniform((span.from + span.to) / 2));
+  const spanScale = CABIN_SPANS.map(() => uniform(1));
+  const spanTall = CABIN_SPANS.map(() => uniform(1));
+  const spanSize = CABIN_SPANS.map(() => uniform(1));
+  type V3 = typeof positionLocal;
+  type F1 = ReturnType<typeof float>;
+  /** A point of the cabin as built, where its span has moved it: furniture
+   * shrinks or grows about its span's middle on the floor (`whole`), walls
+   * across the cabin only slide along it */
+  const fold = (p: V3, whole: boolean): V3 => {
+    let out: V3 = p;
+    CABIN_SPANS.forEach((span, i) => {
+      const inside = p.x.greaterThanEqual(span.from).and(p.x.lessThan(span.to));
+      const k = spanScale[i];
+      const x = spanAt[i].add(p.x.sub((span.from + span.to) / 2).mul(k));
+      const moved = whole ? vec3(x, p.y.sub(CABIN_FLOOR).mul(spanTall[i]).add(CABIN_FLOOR), p.z.mul(k)) : vec3(x, p.y, p.z);
+      out = select(inside, moved, out) as unknown as V3;
+    });
+    return out;
+  };
+  /** How much a point's furniture is scaled, for its outline */
+  const foldScale = (p: V3): F1 => {
+    let k = float(1) as unknown as F1;
+    CABIN_SPANS.forEach((span, i) => {
+      k = select(p.x.greaterThanEqual(span.from).and(p.x.lessThan(span.to)), spanScale[i], k) as unknown as F1;
+    });
+    return k;
+  };
+  // How much of a span's furniture is left (TopView.fold.size), as a dissolve:
+  // a fixed scatter of the screen's pixels, the ones above what is left cut
+  // away (so the cabin stays opaque and sorts as before)
+  let left = float(1) as unknown as F1;
+  CABIN_SPANS.forEach((span, i) => {
+    left = select(positionGeometry.x.greaterThanEqual(span.from).and(positionGeometry.x.lessThan(span.to)), spanSize[i], left) as unknown as F1;
+  });
+  const scatter = fract(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189));
+  const kept = stays.and(scatter.lessThan(left));
   const pickedOn = uniform(0);
+  const pickLow = uniform(0);
 
   // In the cabin's own axes, so it stays lit from the viewer's side as it turns
   const light = uniform(new THREE.Vector3(-0.25, 0.75, -0.6).normalize());
@@ -482,6 +559,7 @@ export function makeCutaway(mode: CutMode) {
     const floorKept = positionLocal.z.greaterThan(FLOOR_EDGE);
     const underRoof = q.y.lessThan(ROOF_LINE);
     const inked: THREE.BufferGeometry[] = [];
+    const walled: THREE.BufferGeometry[] = [];
     let floorTop = -Infinity;
     let floorFrom = Infinity;
     let floorTo = -Infinity;
@@ -500,8 +578,12 @@ export function makeCutaway(mode: CutMode) {
       let keep = null;
       if (mode === "side") keep = kind === "floor" ? floorKept : nearKept;
       if (mode === "top" && kind === "lining") keep = underRoof;
+      if (mode === "top" && kind === "furniture") keep = kept;
       const walls = mode === "side" && (kind === "lining" || kind === "shell");
       const paint = toon(name, keep, walls ? WALL_SHADE : SEAT_SHADE);
+      if (mode === "top" && kind === "furniture") paint.positionNode = fold(positionLocal, true);
+      // The floor, its aisle and the lounge's boards slide with their spans
+      if (mode === "top" && (kind === "partition" || kind === "floor")) paint.positionNode = fold(positionLocal, false);
       // Both faces, so it reads as a floor from below too
       if (mode === "side" && kind === "floor") paint.side = THREE.DoubleSide;
       if (mode === "side" && kind === "floor") paint.colorNode = mix(color(INK), paint.colorNode as ReturnType<typeof color>, smoothstep(FLOOR_EDGE + 0.03, FLOOR_EDGE + 0.05, positionLocal.z));
@@ -509,7 +591,8 @@ export function makeCutaway(mode: CutMode) {
       mesh.name = `${kind}-${name}`;
       mesh.frustumCulled = false;
       room.add(mesh);
-      if (kind === "furniture" || (mode === "top" && kind === "partition")) inked.push(merged);
+      if (kind === "furniture") inked.push(merged);
+      else if (mode === "top" && kind === "partition") walled.push(merged);
     }
     if (mode === "side") {
       floorLevel.value = floorTop;
@@ -524,24 +607,32 @@ export function makeCutaway(mode: CutMode) {
       mesh.frustumCulled = false;
       room.add(mesh);
     }
-    const shapes = inked.map((g) => {
-      const bare = new THREE.BufferGeometry();
-      bare.setAttribute("position", g.getAttribute("position"));
-      if (g.index) bare.setIndex(g.index);
-      const welded = mergeVertices(bare, 1e-3);
-      welded.computeVertexNormals();
-      return welded;
-    });
-    const hull = mergeGeometries(shapes, false);
-    shapes.forEach((g) => g.dispose());
-    if (hull) {
+    // An inked outline round the furniture (and from above round the walls
+    // across the cabin), folded with them
+    const outlineOf = (list: THREE.BufferGeometry[], whole: boolean) => {
+      const shapes = list.map((g) => {
+        const bare = new THREE.BufferGeometry();
+        bare.setAttribute("position", g.getAttribute("position"));
+        if (g.index) bare.setIndex(g.index);
+        const welded = mergeVertices(bare, 1e-3);
+        welded.computeVertexNormals();
+        return welded;
+      });
+      const hull = shapes.length ? mergeGeometries(shapes, false) : null;
+      shapes.forEach((g) => g.dispose());
+      if (!hull) return;
       geoms.push(hull);
       const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
       m.name = "cabin-ink";
       m.colorNode = color(INK);
-      m.positionNode = positionLocal.add(normalLocal.mul(CABIN_INK[mode]));
       if (mode === "side") {
+        m.positionNode = positionLocal.add(normalLocal.mul(CABIN_INK[mode]));
         m.opacityNode = select(nearKept, float(1), float(0));
+        m.alphaTest = 0.5;
+      } else {
+        const width = whole ? foldScale(positionLocal).mul(CABIN_INK[mode]) : float(CABIN_INK[mode]);
+        m.positionNode = fold(positionLocal, whole).add(normalLocal.mul(width));
+        m.opacityNode = select(whole ? kept : stays, float(1), float(0));
         m.alphaTest = 0.5;
       }
       mats.push(m);
@@ -550,19 +641,27 @@ export function makeCutaway(mode: CutMode) {
       mesh.frustumCulled = false;
       mesh.renderOrder = -1;
       room.add(mesh);
-    }
+    };
+    outlineOf(inked, true);
+    outlineOf(walled, false);
     if (mode === "top") {
       // The chosen class's outline, gliding from one to the next
-      const p = new THREE.PlaneGeometry(26, 6);
+      const p = new THREE.PlaneGeometry(26, 6, 1, 60);
       p.rotateX(-Math.PI / 2);
       p.translate(0.4, 1.0, 0);
       geoms.push(p);
       const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: false });
       m.name = "cabin-pick";
+      // With `low`, the half nearer the camera slopes down to the floor, its
+      // edge moved out past the window seats
+      const near = toModel.mul(vec4(cameraPosition, 1)).z.sign();
+      const out = clamp(positionLocal.z.mul(near).div(PICK_LOW_EDGE), 0, 1);
+      m.positionNode = positionLocal.sub(vec3(0, pickLow.mul(out).mul(1.0 - CABIN_FLOOR - 0.03), 0));
       const mid = picked.x.add(picked.y).mul(0.5);
       const wide = picked.y.sub(picked.x).mul(0.5);
+      const half = select(q.z.mul(near).greaterThan(0), mix(float(1.62), float(PICK_LOW_EDGE), pickLow), float(1.62));
       const c = q.x.sub(mid).abs().sub(wide).add(0.42);
-      const e = q.z.abs().sub(1.62).add(0.42);
+      const e = q.z.abs().sub(half).add(0.42);
       const d = c.max(0).mul(c.max(0)).add(e.max(0).mul(e.max(0))).sqrt().add(c.max(e).min(0)).sub(0.42);
       const line = d.abs();
       const aa = fwidth(d).max(0.0001);
@@ -635,7 +734,8 @@ export function makeCutaway(mode: CutMode) {
     group.visible = shown;
     if (shown) {
       const e = THREE.MathUtils.smootherstep(view.open, 0, 1);
-      place(TOP.x, 0, TOP.hx * e, Math.max(TOP.hz * e, 0.02), TOP.round * e);
+      const hz = THREE.MathUtils.lerp(TOP.hz, TOP_WIDE_HZ, THREE.MathUtils.smootherstep(view.wide ?? 0, 0, 1));
+      place(TOP.x, 0, TOP.hx * e, Math.max(hz * e, 0.02), TOP.round * e);
     } else half.value.set(-1, -1);
     const ease = 1 - Math.exp(-11 * dt);
     const spot = CABIN_ZONES.find((z) => z.id === view.hover);
@@ -647,8 +747,25 @@ export function makeCutaway(mode: CutMode) {
     }
     zone.value.set(state.a, state.b);
     dim.value = state.dim * view.open;
+    const out = view.lifted ? CABIN_SPANS.find((span) => span.id === view.lifted) : undefined;
+    if (out) gone.value.set(out.from, out.to);
+    else gone.value.set(1e3, -1e3);
+    const fold = view.fold;
+    CABIN_SPANS.forEach((span, i) => {
+      spanAt[i].value = fold ? fold.at[i] : (span.from + span.to) / 2;
+      spanScale[i].value = fold ? fold.scale[i] : 1;
+      spanTall[i].value = fold ? fold.tall[i] : 1;
+      spanSize[i].value = fold?.size ? fold.size[i] : 1;
+    });
+    /** Where a point along the cabin (model x, as built) is now */
+    const along = (x: number) => {
+      const i = CABIN_SPANS.findIndex((span) => x >= span.from && x <= span.to);
+      if (!fold || i < 0) return x;
+      const span = CABIN_SPANS[i];
+      return fold.at[i] + (x - (span.from + span.to) / 2) * fold.scale[i];
+    };
     const pick = CABIN_ZONES.find((z) => z.id === view.chosen) ?? CABIN_ZONES[3];
-    const [pa, pb] = [pick.from - CX - 0.02, pick.to - CX + 0.02];
+    const [pa, pb] = [along(pick.from - CX) - 0.02, along(pick.to - CX) + 0.02];
     if (!state.pickSet) {
       state.pickSet = true;
       state.pickA = pa;
@@ -659,6 +776,7 @@ export function makeCutaway(mode: CutMode) {
     state.pickB += (pb - state.pickB) * glide;
     picked.value.set(state.pickA, state.pickB);
     pickedOn.value = THREE.MathUtils.smoothstep(view.open, 0.72, 1);
+    pickLow.value = view.low ?? 0;
     return shown;
   };
 

@@ -1,16 +1,17 @@
 /* PlatformFrame (components.tsx): the navbar is fixed over the top. Pages on
-   cream start below it, with the account links under it; a page that opens
-   on the sky (SkyBackdrop.tsx) runs up under the bar and needs neither */
-.platform-frame:not(:has([data-nav-sky])) {
+   the band of sky start below it; a page that brings its own full sky
+   (SkyBackdrop.tsx, the sign-in pages) runs up under the bar instead, and
+   the band hides so there is only ever one sky behind the bar */
+.platform-frame:not(:has(.sky-full)) .platform-body {
   padding-top: 4rem;
 }
 
-.platform-frame:has([data-nav-sky]) .platform-subnav {
+.platform-frame:has(.sky-full) .sky-page-band-sky {
   display: none;
 }
 
 @media (width >= 40rem) {
-  .platform-frame:not(:has([data-nav-sky])) {
+  .platform-frame:not(:has(.sky-full)) .platform-body {
     padding-top: 4.5rem;
   }
 }

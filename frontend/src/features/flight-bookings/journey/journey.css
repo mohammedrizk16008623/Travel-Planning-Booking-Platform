@@ -1,0 +1,996 @@
+/* The 3D booking journey (Journey.tsx). Contrail: cream paper, navy ink,
+   hard offset shadows, magenta only as an accent. */
+
+/* The stage runs up under the navbar and the section links (Journey measures
+   how far as --journey-lift), so its sky is the page's sky, with no seam */
+.journey-stage {
+  --lift: var(--journey-lift, 0px);
+  --stage-h: max(38rem, 100svh);
+  height: var(--stage-h);
+  margin-top: calc(-1 * var(--lift));
+  isolation: isolate;
+  /* Painted sky until the 3D one has compiled */
+  background: linear-gradient(var(--color-sky-deep), var(--color-sky) 45%, #a9c8e8 80%, #f3dcc0);
+}
+nav:has(~ #main-content .journey-stage) {
+  position: relative;
+  z-index: 20;
+}
+.journey-stage:has(.terminal-wall) {
+  height: auto;
+  min-height: var(--stage-h);
+}
+.journey-stage > div:first-child {
+  height: var(--stage-h);
+  bottom: auto;
+}
+
+/* Over the sky: the route in big cream letters across the page, inked navy */
+.journey-hud-top {
+  --gutter: max(1.25rem, calc((100% - 72rem) / 2 + 2rem));
+  position: absolute;
+  inset-inline: var(--gutter);
+  top: calc(var(--lift) + 0.25rem);
+  z-index: 10;
+  pointer-events: none;
+  color: var(--color-cream-light);
+  animation: journey-drop 0.7s 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.journey-hud-top button,
+.journey-hud-top [role="dialog"] {
+  pointer-events: auto;
+}
+.journey-ink {
+  color: var(--color-cream-light);
+  text-shadow: 2px 2px 0 var(--color-navy);
+}
+/* The route as a navigation chart (RouteChart.tsx), cream on the sky */
+.journey-hud-top {
+  transform-origin: 0 0;
+  transition:
+    scale 0.6s cubic-bezier(0.5, 0, 0.2, 1),
+    opacity 0.6s;
+}
+/* Holding the seats: the header's chips and prompt go first */
+.journey-hud-top[data-going] .journey-meta,
+.journey-hud-top[data-going] > p {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+/* Seats: it slides up off the screen, fading as it goes (the fly-in's
+   animation let go, so its own transitions run) */
+.journey-hud-top[data-gone] {
+  animation: none;
+  transform: translateY(-40vh);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform 0.7s cubic-bezier(0.45, 0, 0.75, 0.4),
+    opacity 0.6s 0.1s,
+    visibility 0s 0.7s;
+}
+.route-chart-small {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  opacity: 0.85;
+  text-shadow: 1.5px 1.5px 0 var(--color-navy);
+}
+.route-chart-code {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 800;
+  font-size: clamp(3.6rem, 8.5vw, 7.5rem);
+  line-height: 0.95;
+  letter-spacing: -0.05em;
+  text-shadow: 4px 4px 0 var(--color-navy);
+}
+.route-chart-when {
+  margin-top: 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-shadow: 1.5px 1.5px 0 var(--color-navy);
+}
+.route-chart svg path,
+.route-chart svg circle {
+  fill: none;
+}
+/* The course still to fly: a dashed cream line */
+.route-chart-course {
+  stroke: var(--color-cream-light);
+  stroke-opacity: 0.85;
+  stroke-width: 0.9;
+  stroke-dasharray: 0.012 0.014;
+}
+/* What the plane has flown: a thin magenta line drawn behind it */
+.route-chart-flown {
+  stroke: var(--color-magenta);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+  animation: route-chart-draw 2.2s 0.26s cubic-bezier(0.55, 0, 0.25, 1) forwards;
+}
+.route-chart-end {
+  stroke: var(--color-cream-light);
+  stroke-width: 1.2;
+}
+/* The destination's ring goes as the plane lands on it */
+.route-chart-end[data-to] {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: route-chart-land 0.25s 2.05s ease-in forwards;
+}
+@keyframes route-chart-land {
+  to {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+.route-chart .route-chart-plane path {
+  fill: var(--color-cream-light);
+  stroke: var(--color-navy);
+  stroke-width: 1;
+}
+.route-chart-caption {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% + 0.15rem);
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.32em;
+  text-shadow: 1px 1px 0 var(--color-navy);
+}
+@keyframes route-chart-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* The class names on the plane: a fare tag that opens up on hover or focus */
+/* An open fare tag sits over the ticket button */
+.journey .cabin-tag:has(.cabin-fare[data-more]) {
+  z-index: 11;
+}
+.journey .cabin-tag[data-side="above"] .cabin-fare {
+  translate: -50% -100%;
+}
+.journey .cabin-tag[data-side="below"] .cabin-fare {
+  translate: -50% 0;
+}
+.cabin-fare {
+  position: absolute;
+  left: var(--lx);
+  top: var(--ly);
+  min-width: 9.5rem;
+  pointer-events: auto;
+  white-space: nowrap;
+  text-align: left;
+  padding: 0;
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-cream-light);
+  color: var(--color-navy);
+  transition:
+    background-color 0.2s,
+    color 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.cabin-fare[data-on] {
+  box-shadow: 0.22rem 0.22rem 0 var(--color-magenta);
+}
+.cabin-fare[data-more] {
+  border-color: var(--color-magenta);
+  background: var(--color-navy);
+  color: var(--color-cream-light);
+  box-shadow: 0.3rem 0.3rem 0 var(--color-magenta);
+}
+.cabin-fare:disabled {
+  border-color: color-mix(in srgb, var(--color-navy) 30%, transparent);
+  background: color-mix(in srgb, var(--color-cream) 70%, transparent);
+  color: color-mix(in srgb, var(--color-navy) 50%, transparent);
+}
+.cabin-fare:focus-visible {
+  outline: 2px solid var(--color-magenta);
+  outline-offset: 3px;
+}
+/* The details, folded away until the tag opens */
+.cabin-fare-more {
+  display: grid;
+  grid-template-rows: 0fr;
+  overflow: hidden;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.5;
+  transition: grid-template-rows 0.25s cubic-bezier(0.3, 1.2, 0.5, 1);
+}
+.cabin-fare-more > * {
+  min-height: 0;
+}
+.cabin-fare[data-more] .cabin-fare-more {
+  grid-template-rows: 1fr;
+}
+.cabin-fare-chosen {
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  color: var(--color-magenta);
+}
+/* The open tag says what to do instead (its bar), so it drops the mark */
+.cabin-fare[data-more] .cabin-fare-chosen {
+  display: none;
+}
+.cabin-fare-head {
+  display: block;
+  padding: 0.4rem 0.75rem 0.45rem;
+}
+/* Edge to edge inside the tag: the details under a hairline, then the bar */
+.cabin-fare-lines {
+  display: block;
+  margin: 0 0.75rem;
+  padding: 0.4rem 0 0.5rem;
+  border-top: 1px solid color-mix(in srgb, var(--color-cream-light) 40%, transparent);
+}
+.cabin-fare-go {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.35rem 0.75rem 0.4rem;
+  border-top: 1.5px solid var(--color-magenta);
+  background: var(--color-cream-light);
+  color: var(--color-navy);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 800;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+/* Carry on: a cream ticket with notched sides and a magenta shadow */
+.journey-go {
+  position: absolute;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  z-index: 10;
+  filter: drop-shadow(1.5px 0 0 var(--color-navy)) drop-shadow(-1.5px 0 0 var(--color-navy)) drop-shadow(0 1.5px 0 var(--color-navy))
+    drop-shadow(0 -1.5px 0 var(--color-navy)) drop-shadow(0.35rem 0.35rem 0 var(--color-magenta));
+  animation: journey-pop 0.45s 0.9s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+  transition:
+    opacity 0.3s,
+    translate 0.3s;
+}
+.journey-go[data-going] {
+  opacity: 0;
+  translate: 0 1rem;
+}
+.ticket-button {
+  display: flex;
+  align-items: stretch;
+  color: var(--color-navy);
+  background: var(--color-cream-light);
+  /* The notches: a bite out of each end */
+  mask:
+    radial-gradient(circle at 0 50%, transparent 0.55rem, #000 0.58rem) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% 50%, transparent 0.55rem, #000 0.58rem) right / 51% 100% no-repeat;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+.ticket-button:disabled {
+  cursor: default;
+}
+.ticket-button:not(.ticket-split):hover:not(:disabled) {
+  background: var(--color-cream);
+}
+.ticket-button:not(.ticket-split):hover:not(:disabled) .ticket-arrow {
+  translate: 0.25rem 0;
+}
+.ticket-button:focus-visible {
+  outline: none;
+  background: var(--color-cream);
+  text-decoration: underline 2px var(--color-magenta);
+}
+.ticket-button:disabled {
+  opacity: 0.7;
+}
+.ticket-stub {
+  padding: 0.55rem 1.1rem 0.55rem 1.3rem;
+  text-align: left;
+  border-right: 2px dashed color-mix(in srgb, var(--color-navy) 45%, transparent);
+}
+.ticket-main {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 1.5rem 0.55rem 1.1rem;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 800;
+  font-size: 1.25rem;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+.ticket-arrow {
+  color: var(--color-magenta);
+  transition: translate 0.2s;
+}
+/* A ticket of two buttons (the seat step's back and on): each half lights
+   up and nudges its own arrow on its own */
+.ticket-split {
+  cursor: default;
+}
+.ticket-half {
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+.ticket-half:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.ticket-half:hover:not(:disabled),
+.ticket-half:focus-visible {
+  outline: none;
+  background: var(--color-cream);
+}
+.ticket-half:hover:not(:disabled) .ticket-arrow,
+.ticket-half:focus-visible .ticket-arrow {
+  translate: 0.25rem 0;
+}
+.ticket-half:hover:not(:disabled) .ticket-arrow-back,
+.ticket-half:focus-visible .ticket-arrow-back {
+  translate: -0.25rem 0;
+}
+/* The stub here is a button too: the same italic caps as the rest, smaller */
+.ticket-split .ticket-stub {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1.1rem 0.75rem 1.4rem;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 800;
+  font-size: 0.95rem;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+
+.journey-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.75rem;
+  margin-top: 0.25rem;
+  border-top: 1.5px solid rgb(255 250 240 / 0.55);
+  padding-top: 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+.journey-chip {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  text-decoration: underline 1.5px;
+  text-decoration-color: rgb(255 250 240 / 0.45);
+  text-underline-offset: 0.3em;
+}
+.journey-chip:hover,
+.journey-chip[aria-selected="true"],
+.journey-chip[aria-expanded="true"] {
+  text-decoration-color: var(--color-magenta);
+}
+.journey-chip:disabled {
+  opacity: 0.6;
+}
+.journey-chip[aria-selected="false"] {
+  opacity: 0.7;
+}
+.journey-alert {
+  position: absolute;
+  left: 50%;
+  bottom: 1.5rem;
+  z-index: 10;
+  translate: -50% 0;
+  max-width: min(40rem, 90%);
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-cream-light);
+  box-shadow: 0.25rem 0.25rem 0 var(--color-magenta);
+  padding: 0.5rem 0.9rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-magenta-deep);
+}
+
+/* Back and forward, under the deck: only while choosing seats */
+
+/* Inside the cabin */
+.journey-nav {
+  position: absolute;
+  left: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  /* Inked round and offset in magenta, like the cabin step's ticket */
+  filter: drop-shadow(1.5px 0 0 var(--color-navy)) drop-shadow(-1.5px 0 0 var(--color-navy)) drop-shadow(0 1.5px 0 var(--color-navy))
+    drop-shadow(0 -1.5px 0 var(--color-navy)) drop-shadow(0.35rem 0.35rem 0 var(--color-magenta));
+  animation: journey-rise 0.6s 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.journey-panel {
+  position: absolute;
+  right: 1.25rem;
+  top: calc(var(--lift) + 0.5rem);
+  max-height: calc(100% - var(--lift) - 1.5rem);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  overflow-y: auto;
+  /* room for the cards' offset shadows */
+  padding: 0 0.4rem 0.4rem 0;
+  opacity: 0;
+  translate: 2rem 0;
+  transition:
+    opacity 0.5s,
+    translate 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* The panel as a boarding manifest clipped beside the plane: one tall cream
+   sheet (navy rule, hard magenta offset), its zones split by perforations */
+.journey-manifest {
+  bottom: 1rem;
+  max-height: none;
+  gap: 0;
+  padding: 0;
+  background: var(--color-cream-light);
+  border: 1.5px solid var(--color-navy);
+  box-shadow: 0.35rem 0.35rem 0 var(--color-magenta);
+}
+.manifest-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.9rem 1.1rem;
+}
+.manifest-zone + .manifest-zone {
+  border-top: 1.5px dashed color-mix(in srgb, var(--color-navy) 35%, transparent);
+}
+/* The timer sits on the sheet, not in a box of its own */
+.manifest-hold > [role="timer"] {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+/* The seat colours: each word trimmed to its capitals, so it sits in the
+   middle of its square */
+.manifest-key {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: color-mix(in srgb, var(--color-navy) 70%, transparent);
+}
+.manifest-key li {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.manifest-key span {
+  line-height: 1;
+  text-box: trim-both cap alphabetic;
+}
+.manifest-key .seat-key {
+  width: 0.7rem;
+  height: 0.7rem;
+}
+/* The passengers, one band each, running edge to edge of the sheet; the one
+   choosing now filled cream with a magenta bar down its side */
+.manifest-list {
+  display: flex;
+  flex-direction: column;
+  margin-inline: -1.1rem;
+  border-top: 1px solid color-mix(in srgb, var(--color-navy) 20%, transparent);
+}
+.manifest-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1.1rem 0.75rem calc(1.1rem - 3px);
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-navy) 20%, transparent);
+}
+.manifest-row[data-on] {
+  border-left-color: var(--color-magenta);
+  background: var(--color-cream);
+}
+/* The seat, like a boarding pass's seat box */
+.manifest-seat {
+  min-width: 4.6rem;
+  padding: 0.35rem 0.5rem;
+  text-align: center;
+  color: var(--color-cream-light);
+  background: var(--color-navy);
+}
+/* Asking for a passenger's details: a small inked button with Contrail's
+   hard magenta offset, so it reads as something to press */
+.manifest-details {
+  flex-shrink: 0;
+  padding: 0.4rem 0.7rem;
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 800;
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: var(--color-navy);
+  background: var(--color-cream-light);
+  border: 1.5px solid var(--color-navy);
+  box-shadow: 0.2rem 0.2rem 0 var(--color-magenta);
+  cursor: pointer;
+  transition:
+    translate 0.15s,
+    box-shadow 0.15s;
+}
+.manifest-details:hover,
+.manifest-details:focus-visible {
+  outline: none;
+  translate: -1px -1px;
+  box-shadow: 0.3rem 0.3rem 0 var(--color-magenta);
+}
+.manifest-details:active {
+  translate: 0.1rem 0.1rem;
+  box-shadow: 0.1rem 0.1rem 0 var(--color-magenta);
+}
+.manifest-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem 1rem;
+}
+.manifest-facts dt {
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: color-mix(in srgb, var(--color-navy) 60%, transparent);
+}
+.manifest-facts dd {
+  margin-top: 0.1rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--color-navy);
+}
+.journey-ticket-route {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--color-navy);
+}
+/* A short course between the two airports, magenta, like the route chart's */
+.journey-ticket-route i {
+  flex: 1;
+  height: 0;
+  border-top: 2px dashed var(--color-magenta);
+}
+.journey-panel-in {
+  opacity: 1;
+  translate: 0 0;
+  transition-delay: 0.9s;
+}
+.journey-hint {
+  position: absolute;
+  left: 1.25rem;
+  top: calc(var(--lift) + 1.75rem);
+  z-index: 10;
+  max-width: 22rem;
+  pointer-events: none;
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 700;
+  font-style: italic;
+  color: var(--color-cream-light);
+  text-shadow: 1.5px 1.5px 0 var(--color-navy);
+}
+.journey-row {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  visibility: hidden;
+  pointer-events: none;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 800;
+  font-style: italic;
+  color: var(--color-cream-light);
+  text-shadow: 1px 1px 0 var(--color-navy);
+}
+.seat-key {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 1.5px solid var(--color-navy);
+}
+
+/* The passenger card and the policies, over the deck */
+.journey-modal {
+  animation: journey-fade 0.25s both;
+}
+.journey-pop {
+  animation: journey-pop 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+}
+
+/* The terminal: a departure hall with a glass wall onto the apron and the
+   sky, the kiosk standing in front of the glass on the right, and what the
+   hall is for written over the glass on the left */
+.terminal-wall {
+  position: relative;
+  z-index: 15;
+  overflow: clip;
+  min-height: var(--stage-h);
+}
+/* Loading while the plane comes down: there, but unseen, and out of the
+   page's flow so the page does not grow under the sky */
+.terminal-wall[data-loading] {
+  position: absolute;
+  inset: 0 0 auto;
+  visibility: hidden;
+}
+/* It runs up under the navbar (the stage does), so the navbar is over the
+   hall's own sky; its scene frames the room below the padding (KioskLink.top) */
+.terminal-hall {
+  --hall-h: max(36rem, calc(var(--stage-h) - var(--lift)));
+  position: relative;
+  box-sizing: border-box;
+  height: calc(var(--hall-h) + var(--lift));
+  padding-top: var(--lift);
+}
+/* The sky's part of the window, for the plane's scene; the hall's scene
+   keeps it over the sky seen through the glass */
+.hall-sky {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+/* The hall itself, drawn by the kiosk's scene: its floor, the glass wall
+   and the kiosk standing in front of it (kioskRig.ts, KioskLink.whole) */
+.terminal-kiosk {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+}
+/* What the hall is for, set over the glass at the left like the blog's
+   titles: cream, inked navy; out of the way while the camera is on the screen */
+.terminal-title {
+  position: absolute;
+  z-index: 2;
+  left: max(1.25rem, 5vw);
+  top: calc(var(--lift) + clamp(1.5rem, 9%, 6rem));
+  width: min(31rem, 40%);
+  pointer-events: none;
+  color: var(--color-cream-light);
+  text-shadow: 0.14rem 0.14rem 0 var(--color-navy);
+  transition: opacity 0.5s ease, translate 0.5s ease;
+}
+.terminal-title[data-away] {
+  opacity: 0;
+  translate: -1.5rem 0;
+}
+.terminal-kicker {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.terminal-title h2 {
+  margin-top: 0.4rem;
+  font-family: var(--font-display);
+  font-size: clamp(2.2rem, 4.6vw, 4.2rem);
+  font-style: italic;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-shadow: 0.22rem 0.22rem 0 var(--color-navy);
+}
+/* (On a navy strip, so it reads over the airport) */
+.terminal-line {
+  margin-top: 1rem;
+  max-width: 25rem;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.75;
+  text-shadow: none;
+}
+.terminal-line span {
+  background: var(--color-navy);
+  padding: 0.2rem 0.5rem;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+/* Paid: what to do next, under the words (they are buttons, so they take
+   the pointer) */
+.terminal-actions {
+  margin-top: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+  pointer-events: auto;
+  text-shadow: none;
+  animation: journey-rise 0.6s 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.terminal-actions .btn-slant-ghost {
+  color: var(--color-cream-light);
+  text-shadow: 0.1rem 0.1rem 0 var(--color-navy);
+}
+/* Back to the seats, at the bottom left of the hall */
+.terminal-nav {
+  z-index: 3;
+}
+.terminal-nav .ticket-main {
+  font-size: 1rem;
+}
+.terminal-hall[data-flat] .terminal-nav {
+  position: static;
+  grid-column: 1 / -1;
+  animation: none;
+}
+/* Printing the pass: only the passes */
+@media print {
+  body:has(.journey-passes) * {
+    visibility: hidden;
+  }
+  .journey-passes,
+  .journey-passes * {
+    visibility: visible;
+  }
+  .journey-passes {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+}
+/* On a phone: the kiosk in the middle, the words over the glass above it */
+@media (max-width: 47.99rem) {
+  .terminal-title {
+    left: 1.25rem;
+    right: 1.25rem;
+    top: calc(var(--lift) + 1.25rem);
+    width: auto;
+  }
+  .terminal-title h2 {
+    font-size: 2rem;
+  }
+  .terminal-line {
+    margin-top: 0.5rem;
+    font-size: 0.9rem;
+  }
+  /* Paid: the actions on the floor under the pass, the links to the
+     booking being in the passes below the hall */
+  .terminal-title:has(.terminal-actions) {
+    bottom: 1rem;
+    display: flex;
+    flex-direction: column;
+  }
+  .terminal-actions {
+    margin-top: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  .terminal-links {
+    display: none;
+  }
+}
+
+/* No 3D here: the kiosk as a flat panel beside the title (under it on a
+   phone), on the plain sky */
+.terminal-hall[data-flat] {
+  display: grid;
+  align-content: center;
+  gap: 2rem;
+  height: auto;
+  min-height: calc(var(--hall-h) + var(--lift));
+  padding: calc(var(--lift) + 2rem) max(1.25rem, 5vw) 2rem;
+  background: var(--color-sky);
+}
+.terminal-hall[data-flat] .terminal-title {
+  position: static;
+  width: auto;
+}
+.terminal-hall[data-flat] .terminal-line {
+  opacity: 1;
+  scale: 1;
+  translate: 0 0;
+}
+.terminal-flat {
+  width: 100%;
+  max-width: 30rem;
+  padding: 1.25rem;
+}
+@media (min-width: 48rem) {
+  .terminal-hall[data-flat] {
+    grid-template-columns: minmax(0, 34rem) minmax(0, 30rem);
+    justify-content: center;
+    align-items: center;
+    column-gap: 4rem;
+  }
+}
+
+/* The card, tapped on the kiosk's contactless reader. Its box is the
+   reader on screen; the card is held up over it, tipped a little, the way a
+   hand holds a card to a reader */
+.pay-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(4.5rem, 62%);
+  aspect-ratio: 1.586;
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-navy);
+  box-shadow: 0.25rem 0.25rem 0 var(--color-magenta);
+  opacity: 0;
+  translate: -50% -50%;
+}
+.pay-card i {
+  position: absolute;
+  inset-inline: 0;
+  top: 16%;
+  height: 13%;
+  background: var(--color-magenta);
+}
+/* The chip */
+.pay-card::after {
+  content: "";
+  position: absolute;
+  left: 9%;
+  bottom: 16%;
+  width: 18%;
+  height: 22%;
+  border: 1.5px solid var(--color-cream-light);
+}
+/* Coming down onto the reader, held */
+.pay-card-in {
+  animation: pay-card-tap 1.3s cubic-bezier(0.3, 0, 0.2, 1) forwards;
+}
+/* On the reader (back from the payment page, while the bank answers),
+   pulsing faintly like a reader at work */
+.pay-card-on {
+  opacity: 1;
+  translate: -50% -78%;
+  rotate: -6deg;
+  animation: pay-card-wait 1.6s ease-in-out infinite;
+}
+/* Off it again: lifted away to the right */
+.pay-card-out {
+  animation: pay-card-off 0.9s cubic-bezier(0.5, 0, 0.75, 0) forwards;
+}
+@keyframes pay-card-tap {
+  0% {
+    opacity: 0;
+    translate: 60% 140%;
+    rotate: 24deg;
+  }
+  30% {
+    opacity: 1;
+  }
+  70% {
+    translate: -50% -130%;
+    rotate: -8deg;
+  }
+  100% {
+    opacity: 1;
+    translate: -50% -78%;
+    rotate: -6deg;
+  }
+}
+@keyframes pay-card-wait {
+  50% {
+    translate: -50% -86%;
+  }
+}
+@keyframes pay-card-off {
+  0% {
+    opacity: 1;
+    translate: -50% -78%;
+    rotate: -6deg;
+  }
+  100% {
+    opacity: 0;
+    translate: 90% -170%;
+    rotate: 20deg;
+  }
+}
+@keyframes journey-drop {
+  from {
+    opacity: 0;
+    translate: 0 -1.5rem;
+  }
+}
+@keyframes journey-rise {
+  from {
+    opacity: 0;
+    translate: 0 2rem;
+  }
+}
+@keyframes journey-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes journey-pop {
+  from {
+    opacity: 0;
+    scale: 0.92;
+    translate: 0 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-chart-flown,
+  .route-chart-end[data-to],
+  .journey-go,
+  .journey-hud-top,
+  .journey-nav,
+  .journey-modal,
+  .journey-pop,
+  .pay-card-in,
+  .pay-card-out {
+    animation-duration: 1ms;
+  }
+  .pay-card-on {
+    animation: none;
+  }
+  .terminal-title {
+    transition-duration: 1ms;
+  }
+}
+
+/* The passenger's card (its own names: other pages have a .pass-card of their own) */
+.journey-card {
+  position: relative;
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-cream-light);
+  box-shadow: 0.5rem 0.5rem 0 var(--color-navy);
+}
+.journey-card-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1.25rem;
+  background: var(--color-navy);
+  border-bottom: 3px solid var(--color-magenta);
+}
+.journey-card-stub {
+  position: relative;
+  border-top: 2px dashed color-mix(in srgb, var(--color-navy) 40%, transparent);
+  background: var(--color-cream);
+}
+@media (min-width: 48rem) {
+  .journey-card-stub {
+    border-top: 0;
+    border-left: 2px dashed color-mix(in srgb, var(--color-navy) 40%, transparent);
+  }
+}

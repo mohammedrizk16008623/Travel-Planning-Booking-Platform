@@ -21,11 +21,11 @@ export function FlightScheduleForm({ flight, airports }: { flight: FlightDetails
     }}); setMessage("Flight schedule updated."); router.refresh(); }
     catch (error) { setMessage(errorMessage(error)); } finally { setBusy(false); }
   }
-  return <form onSubmit={submit} className={ui.card}>
-    <h2 className={ui.subtitle}>Schedule and route</h2>
-    <div className="grid gap-4 sm:grid-cols-2"><AirportSelect airports={airports} label="Departure airport" name="departureAirport" defaultValue={flight.departureAirport.iata} disabled={!editable} /><AirportSelect airports={airports} label="Arrival airport" name="arrivalAirport" defaultValue={flight.arrivalAirport.iata} disabled={!editable} /></div>
-    <div className="grid gap-4 sm:grid-cols-2"><label className={ui.label}>Departure local time<input disabled={!editable} name="departureLocalDateTime" type="datetime-local" defaultValue={localValue(flight.departureTimeLocal)} className={ui.input} /></label><label className={ui.label}>Arrival local time<input disabled={!editable} name="arrivalLocalDateTime" type="datetime-local" defaultValue={localValue(flight.arrivalTimeLocal)} className={ui.input} /></label></div>
+  return <form onSubmit={submit} className={ui.sheet}>
+    <div><p className={ui.eyebrow}>Schedule</p><h2 className={ui.subtitle}>Route and times</h2></div>
+    <div className="grid gap-5 sm:grid-cols-2"><AirportSelect airports={airports} label="From" name="departureAirport" defaultValue={flight.departureAirport.iata} disabled={!editable} /><AirportSelect airports={airports} label="To" name="arrivalAirport" defaultValue={flight.arrivalAirport.iata} disabled={!editable} /></div>
+    <div className="grid gap-5 sm:grid-cols-2"><label className={ui.label}>Departs, local time<input disabled={!editable} name="departureLocalDateTime" type="datetime-local" defaultValue={localValue(flight.departureTimeLocal)} className={ui.input} /></label><label className={ui.label}>Lands, local time<input disabled={!editable} name="arrivalLocalDateTime" type="datetime-local" defaultValue={localValue(flight.arrivalTimeLocal)} className={ui.input} /></label></div>
     {message && <p role="status" className={message.includes("updated") ? ui.success : ui.error}>{message}</p>}
-    <button disabled={!editable || busy} className="btn-slant"><span>{busy ? "Saving..." : "Update schedule"}</span></button>
+    <div className={ui.actions}><button disabled={!editable || busy} className="btn-slant"><span>{busy ? "Saving…" : "Save route and times"}</span></button></div>
   </form>;
 }

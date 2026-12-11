@@ -100,6 +100,28 @@ export class AirlinesController {
     return this.logos.get(fileName);
   }
 
+  // Before ':id', so "mine" is not read as an airline ID
+  @Get('mine')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({
+    summary:
+      'The assigned airline with its baggage and cancellation policies (Airline moderator, FLT-01, FLT-08, FLT-09)',
+  })
+  @ApiOkResponse({
+    description: 'The airline profile; an unset policy is null',
+  })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  @ApiForbiddenResponse({ description: 'Airline moderator required' })
+  @ApiNotFoundResponse({ description: 'No airline is assigned' })
+  getMine(@Req() request: AuthenticatedRequest) {
+    if (!request.user) {
+      throw new UnauthorizedException('Authentication required');
+    }
+    return this.airlines.getMine(request.user.userId);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get an airline profile by ID (FLT-01)' })
   @ApiOkResponse({ description: 'The airline profile' })
