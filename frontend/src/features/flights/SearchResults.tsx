@@ -34,7 +34,7 @@ function price(amount: number, currency: string) {
  * round trip, a fare on an outbound flight is picked here (kept in the URL),
  * and a fare on a return flight then books both legs as one booking.
  */
-export function SearchResults({ page, search, leg, title }: { page: FlightSearchPage; search: NormalizedFlightSearch; leg: "outbound" | "return"; title: string }) {
+export function SearchResults({ page, search, leg, title, outboundLands }: { page: FlightSearchPage; search: NormalizedFlightSearch; leg: "outbound" | "return"; title: string; outboundLands?: string }) {
   if (!page.items.length) return <section className="dossier-sheet flex flex-col items-center gap-3 p-8 text-center">
     <Image src="/art/flights/luggage-tag.webp" alt="" width={120} height={120} className="h-20 w-auto -rotate-6" />
     <h2 className={ui.subtitle}>No {title.toLowerCase()} on this date</h2>
@@ -51,7 +51,7 @@ export function SearchResults({ page, search, leg, title }: { page: FlightSearch
     {roundTrip && <p className="text-sm font-semibold text-navy/75">{leg === "outbound"
       ? (search.outbound ? "Outbound fare chosen. Pick a return fare below to book both flights together." : "Step 1 of 2: pick a fare for your outbound flight.")
       : (search.outbound ? "Step 2 of 2: pick a return fare to book both flights as one trip." : "Pick an outbound fare above first, then your return fare here.")}</p>}
-    <ul className="space-y-5">{page.items.map((flight) => <li key={flight.id}><Result flight={flight} search={search} leg={leg} /></li>)}</ul>
+    <ul className="space-y-5">{page.items.map((flight) => <li key={flight.id}><Result flight={flight} search={search} leg={leg} tooEarly={Boolean(outboundLands && Date.parse(flight.departureTimeUtc) <= Date.parse(outboundLands))} /></li>)}</ul>
     {page.totalPages > 1 && <nav aria-label={`${title} pages`} className="flex justify-between">
       {current > 1 ? <Link className="btn-slant-ghost text-sm" href={pageHref(current - 1)}>Earlier flights</Link> : <span />}
       {current < page.totalPages && <Link className="btn-slant-ghost text-sm" href={pageHref(current + 1)}>More flights</Link>}
@@ -59,14 +59,15 @@ export function SearchResults({ page, search, leg, title }: { page: FlightSearch
   </section>;
 }
 
-function Result({ flight, search, leg }: { flight: FlightSearchItem; search: NormalizedFlightSearch; leg: "outbound" | "return" }) {
+function Result({ flight, search, leg, tooEarly = false }: { flight: FlightSearchItem; search: NormalizedFlightSearch; leg: "outbound" | "return"; tooEarly?: boolean }) {
   const out = local(flight.departureTimeLocal);
   const back = local(flight.arrivalTimeLocal);
   const shift = dayShift(out, back);
   const minutes = (Date.parse(flight.arrivalTimeUtc) - Date.parse(flight.departureTimeUtc)) / 60000;
   const travellers = { adults: String(search.adults), children: String(search.children), infants: String(search.infants) };
   const roundTrip = Boolean(search.returnDate);
-  const details = (cabinClass: string) => `/flights/${flight.id}?${new URLSearchParams({ cabin: cabinClass, ...travellers })}`;
+  // FLT-12: on a round trip the details page keeps the search and the leg, to come back to the same pick
+  const details = (cabinClass: string) => `/flights/${flight.id}?${new URLSearchParams({ cabin: cabinClass, ...travellers, ...(roundTrip ? { leg, search: publicSearchQuery(search) } : {}) })}`;
   // One way: the flight's page. Round trip: pick the outbound here, then book
   // both legs from the return fare (the booking page takes flight + return)
   const fareHref = (cabinClass: CabinClass) => {
@@ -100,7 +101,7 @@ function Result({ flight, search, leg }: { flight: FlightSearchItem; search: Nor
           <p className="mt-1.5 font-display text-lg font-bold tabular-nums text-navy">{back.time}{shift && <sup className="ml-0.5 text-xs text-magenta-deep" title={`Arrives ${back.day}, local time`}>{shift}</sup>}</p>
         </div>
       </div>
-      <ul className="border-t-[1.5px] border-dashed border-navy/30 pt-3 lg:border-l-[1.5px] lg:border-t-0 lg:pl-5 lg:pt-0">
+      {tooEarly ? <p className="border-t-[1.5px] border-dashed border-navy/30 pt-3 text-sm font-semibold text-navy/70 lg:border-l-[1.5px] lg:border-t-0 lg:pl-5 lg:pt-0">Leaves before your outbound flight lands. Pick a later return.</p> : <ul className="border-t-[1.5px] border-dashed border-navy/30 pt-3 lg:border-l-[1.5px] lg:border-t-0 lg:pl-5 lg:pt-0">
         {flight.cabins.map((cabin) => <li key={cabin.id}>
           <Link
             href={fareHref(cabin.cabinClass)}
@@ -118,7 +119,7 @@ function Result({ flight, search, leg }: { flight: FlightSearchItem; search: Nor
             </span>
           </Link>
         </li>)}
-      </ul>
+      </ul>}
     </div>
   </article>;
 }

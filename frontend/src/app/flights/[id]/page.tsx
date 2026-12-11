@@ -33,7 +33,24 @@ async function Details({ params, searchParams }: { params: Params; searchParams:
   const selectedCabin = Array.isArray(query.cabin) ? query.cabin[0] : query.cabin;
   // FLT-22: the travellers chosen in the search carry over to the booking journey
   const first = (key: string) => { const value = query[key]; return (Array.isArray(value) ? value[0] : value) ?? ""; };
-  const bookHref = (cabinClass: string) => `/flight-bookings/new?${new URLSearchParams({ flight: flight.id, cabin: cabinClass, adults: first("adults") || "1", children: first("children") || "0", infants: first("infants") || "0" })}`;
+  const travellers = { adults: first("adults") || "1", children: first("children") || "0", infants: first("infants") || "0" };
+  // FLT-12: opened from a round-trip search, this page books that leg of the trip, not a one-way flight
+  const search = new URLSearchParams(first("search"));
+  const roundTrip = Boolean(search.get("return"));
+  const leg = first("leg");
+  const backHref = roundTrip ? `/flights?${search}` : "/flights";
+  const bookHref = (cabinClass: string) => {
+    if (!roundTrip) return `/flight-bookings/new?${new URLSearchParams({ flight: flight.id, cabin: cabinClass, ...travellers })}`;
+    const outbound = search.get("outbound");
+    const outboundCabin = search.get("outboundCabin");
+    if (leg === "return" && outbound && outboundCabin) return `/flight-bookings/new?${new URLSearchParams({ flight: outbound, cabin: outboundCabin, return: flight.id, returnCabin: cabinClass, ...travellers })}`;
+    if (leg === "return") return `${backHref}#return-flights`;
+    const picked = new URLSearchParams(search);
+    picked.set("outbound", flight.id);
+    picked.set("outboundCabin", cabinClass);
+    return `/flights?${picked}#return-flights`;
+  };
+  const bookLabel = (cabinClass: string) => !roundTrip ? `Book ${cabinClass}` : leg === "return" ? (search.get("outbound") ? `Book the trip with ${cabinClass}` : "Pick an outbound first") : `Fly out in ${cabinClass}`;
   const money = (amount: number) => new Intl.NumberFormat("en-EG", { style: "currency", currency: flight.currency }).format(amount);
   const when = (value: string) => { const [date, time = ""] = value.split("T"); return { date, time: time.slice(0, 5) }; };
   const out = when(flight.departureTimeLocal);
@@ -41,7 +58,7 @@ async function Details({ params, searchParams }: { params: Params; searchParams:
   const bookable = flight.status === "Scheduled" && flight.airline.isActive;
   return (
     <div className="space-y-10">
-      <Link href="/flights" className="btn-slant-ghost text-sm">Back to flight search</Link>
+      <Link href={backHref} className="btn-slant-ghost text-sm">Back to flight search</Link>
       <header className="dossier-sheet ribbon-pause rise-in">
         <div aria-hidden className="ribbon-baggage border-b-[1.5px] border-navy" />
         <div className="space-y-6 p-5 sm:p-7">
@@ -86,7 +103,7 @@ async function Details({ params, searchParams }: { params: Params; searchParams:
                 <li>{cabin.freeBaggageAllowance} checked {cabin.freeBaggageAllowance === 1 ? "bag" : "bags"} included, up to {cabin.maxWeightPerBagKg} kg each</li>
               </ul>
               {bookable ? (cabin.availableSeats > 0
-                ? <Link href={bookHref(cabin.cabinClass)} className="btn-slant self-start text-sm"><span>Book {cabin.cabinClass}</span></Link>
+                ? <Link href={bookHref(cabin.cabinClass)} className="btn-slant self-start text-sm"><span>{bookLabel(cabin.cabinClass)}</span></Link>
                 : <p className="text-sm font-semibold text-navy/70">Sold out in this cabin.</p>)
                 : <p className="text-sm font-semibold text-magenta-deep">This flight is not bookable.</p>}
             </div>
