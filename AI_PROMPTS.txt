@@ -2882,3 +2882,24 @@ How the output was used:
 - Checked on a temporary local preview page with a made-up booking (since
   deleted); the real payment path was not run.
 ================================================
+
+================================================
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22, PAY-01
+
+Prompt:
+(With a reference picture) Make the kiosk step pull back into an airport
+hall through its glass wall: the plane much smaller in the distance, the
+airport outside, the kiosk close by.
+
+How the output was used:
+- JourneyKiosk/journey.css: the kiosk step is now a terminal hall: a tall
+  glass wall with mullions, the existing airport picture
+  (public/art/home/arrival-airport.webp) outside fading in as the hall pulls
+  back, the kiosk standing on the right and the check-out card on the left.
+- JourneyScene: the plane's sky shrinks more than the glass (DEPTH 1.8) and
+  the plane is carried to a spot low over the terminal's roof.
+- Checked on a temporary local preview page with a made-up booking (deleted).
+================================================

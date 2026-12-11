@@ -116,9 +116,14 @@ const PULL = 1.1;
 // past its window: speeding up to its cruise over `ramp` seconds (cruise in
 // world units a second), then gone from the window by `end`
 const DRIFT = { ramp: 2.4, cruise: 1.25, end: 16 };
-/** How much the sky shrinks as the room pulls back from the window: 1 shrinks
- * it with the window, as if painted on the glass; less leaves it further off */
-const DEPTH = 1;
+/** How much the sky shrinks as the hall pulls back from its glass: 1 shrinks
+ * it with the glass; more leaves the plane small and far off, as seen from
+ * inside a terminal */
+const DEPTH = 1.8;
+/** Where the plane ends up in the glass (shares of its width from the side
+ * it flies away from, and of its height): low over the terminal's roof,
+ * with the whole glass to fly across */
+const SPOT = { x: 0.3, y: 0.72 };
 // The turn between the outbound and the return (seconds)
 const TURN = 1.4;
 
@@ -440,14 +445,14 @@ function makeRig() {
     camera.updateProjectionMatrix();
   };
 
-  // The terminal's window, as the room pulls back from it: the view shrinks
-  // with it (DEPTH), round the point under the window's middle at first,
-  // then round a point ahead of the plane, so it has the glass to fly
-  // across. Where in the stage, and how big, the view is drawn (pixels)
+  // The terminal's glass, as the hall pulls back from it: the view shrinks
+  // with it (DEPTH), round the glass's middle at first, carrying the plane
+  // to its SPOT in the glass, so it has the glass to fly across. Where in
+  // the stage, and how big, the view is drawn (pixels)
   const glass = { x: 0, y: 0, k: 1 };
   /** Where the plane was in the view when the window came up (pixels) */
   let planeFrame: { x: number; y: number } | null = null;
-  const inWindow = (W: number, H: number, dir: number, plane: { x: number; y: number }) => {
+  const inWindow = (dir: number, plane: { x: number; y: number }) => {
     const s = m.current;
     const el = link.current.windowEl;
     if (!el || !stageEl || !el.offsetWidth) return null;
@@ -461,12 +466,12 @@ function makeRig() {
     const e = THREE.MathUtils.smootherstep(done, 0, 1);
     const cx = r.left + r.width / 2 - c.left;
     const cy = r.top + r.height / 2 - c.top;
-    const ax = THREE.MathUtils.lerp(cx, plane.x + dir * W * 0.16, e);
-    const ay = THREE.MathUtils.lerp(cy, plane.y + H * 0.04, e);
     const k = Math.pow(zoom / from, DEPTH);
+    const tx = r.left - c.left + r.width * (dir > 0 ? SPOT.x : 1 - SPOT.x);
+    const ty = r.top - c.top + r.height * SPOT.y;
     glass.k = k;
-    glass.x = cx - ax * k;
-    glass.y = cy - ay * k;
+    glass.x = THREE.MathUtils.lerp(cx - cx * k, tx - plane.x * k, e);
+    glass.y = THREE.MathUtils.lerp(cy - cy * k, ty - plane.y * k, e);
     return glass;
   };
 
@@ -787,7 +792,7 @@ function makeRig() {
         cur.body.localToWorld(v.copy(MIDDLE)).project(camera);
         planeFrame = { x: ((v.x + 1) / 2) * W, y: ((1 - v.y) / 2) * H };
       }
-      pic = inWindow(W, H, dir, planeFrame);
+      pic = inWindow(dir, planeFrame);
     }
     if (inset > 0.5) camera.setViewOffset(W, H, inset / 2, 0, W, H);
     else if (pic) camera.setViewOffset(W * pic.k, H * pic.k, -pic.x, -pic.y, W, H);

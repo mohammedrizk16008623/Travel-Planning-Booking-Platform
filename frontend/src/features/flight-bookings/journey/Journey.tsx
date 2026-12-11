@@ -803,16 +803,14 @@ function Journey3D({
         {/* 3. The terminal: the page pulls back from its window once the roof has closed */}
         {step === "kiosk" && booking && kioskReady && (
           <div className="terminal-wall">
-            <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8">
-              <JourneyKiosk
-                booking={booking}
-                resumePayment={paymentId}
-                zoom={!reloaded}
-                windowRef={(el) => {
-                  link.current.windowEl = el;
-                }}
-              />
-            </div>
+            <JourneyKiosk
+              booking={booking}
+              resumePayment={paymentId}
+              zoom={!reloaded}
+              windowRef={(el) => {
+                link.current.windowEl = el;
+              }}
+            />
           </div>
         )}
       </section>

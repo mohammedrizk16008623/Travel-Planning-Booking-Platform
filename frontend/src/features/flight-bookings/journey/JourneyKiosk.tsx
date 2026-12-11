@@ -85,6 +85,8 @@ function beep() {
   }
 }
 
+const CARD_TITLE = "font-display text-2xl font-extrabold italic leading-tight tracking-tight text-navy sm:text-3xl";
+
 type Phase = "review" | "card" | "stripe" | "waiting" | "printed" | "failed";
 
 type Props = {
@@ -266,19 +268,25 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
   const printed = stage === "take" || stage === "done";
 
   return (
-    <div className="space-y-12">
-      <section ref={room} className="terminal-room" aria-label="Check-out kiosk">
-        {/* The window onto the sky, the plane's scene behind the page showing
-            through it; its shadow is the wall, so it comes first, under the rest */}
-        <div
-          ref={glass}
-          className="terminal-window"
-          aria-hidden
-        >
-          <div className="terminal-mullion" />
+    <div>
+      <section ref={room} className="terminal-hall" aria-label="Check-out kiosk">
+        {/* The terminal's glass wall. Its sky is clear: the plane's scene
+            behind the page shows through it, over the apron and the
+            terminal across it (the picture's own sky is clear too) */}
+        <div className="hall-outside" aria-hidden>
+          <div ref={glass} className="hall-sky" />
+          {/* eslint-disable-next-line @next/next/no-img-element -- a fixed backdrop */}
+          <img src="/art/home/arrival-airport.webp" width={1774} height={887} alt="" decoding="async" />
         </div>
+        <div className="hall-frame" aria-hidden>
+          <i />
+          <i />
+          <i />
+          <i />
+        </div>
+        <div className="hall-floor" aria-hidden />
 
-        {/* The kiosk, standing by the window */}
+        {/* The kiosk, standing close by the glass */}
         <div className="terminal-kiosk">
           <div ref={host} className="absolute inset-0 touch-pan-y select-none">
             <KioskScene link={link} host={host} paused={false} />
@@ -316,13 +324,13 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
           {!live && <p className="absolute inset-x-0 top-1/3 text-center text-sm font-semibold text-navy">Bringing the kiosk over…</p>}
         </div>
 
-        {/* Under the window: what the kiosk is doing, and the card form */}
+        {/* What the kiosk is doing, and the card form */}
         <div className="terminal-desk">
           {phase === "printed" && ticket ? (
             <>
               <div className="space-y-2">
                 <p className={ui.kicker}>Payment OK</p>
-                <h2 className={ui.title}>You&apos;re going. Have a good flight.</h2>
+                <h2 className={CARD_TITLE}>You&apos;re going. Have a good flight.</h2>
                 <p className={ui.muted}>Your pass is printing. Pull it out of the kiosk; the PDF e-ticket is the one to keep.</p>
               </div>
               <div className="space-y-5">
@@ -343,7 +351,7 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
             <>
               <div className="space-y-3">
                 <p className={ui.kicker}>Check-out</p>
-                <h2 className={ui.title}>One tap and you&apos;re boarding.</h2>
+                <h2 className={CARD_TITLE}>One tap and you&apos;re boarding.</h2>
                 {booking.holdExpiresAt && <HoldTimer expiresAt={booking.holdExpiresAt} />}
               </div>
               <div className="space-y-4">
@@ -402,7 +410,7 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
       </section>
 
       {ticket && (
-        <div ref={done} className="relative scroll-mt-28 space-y-10">
+        <div ref={done} className="relative mx-auto w-full max-w-6xl scroll-mt-28 space-y-10 bg-cream px-4 py-12 sm:px-8">
           <h2 className={ui.subtitle}>Every pass</h2>
           {ticket.flights.map((leg, index) => (
             <BoardingPass key={`${leg.flightId}-${index}`} ticket={ticket} leg={leg} index={index} />
