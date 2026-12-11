@@ -10,6 +10,11 @@ import { useState } from "react";
  */
 export function PostImage({ src, alt, className, cover = false, eager = false }: { src: string; alt: string; className: string; cover?: boolean; eager?: boolean }) {
   const [failed, setFailed] = useState(false);
+  // The server's HTML can finish failing before React attaches onError, so a
+  // picture that is already broken when it mounts is caught here
+  const checkLoaded = (image: HTMLImageElement | null) => {
+    if (image?.complete && image.naturalWidth === 0) setFailed(true);
+  };
   if (failed && !cover) return null;
   if (failed)
     return (
@@ -21,6 +26,6 @@ export function PostImage({ src, alt, className, cover = false, eager = false }:
   return (
     // Uploaded images are served by the backend; sizes vary.
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt={alt} className={className} loading={eager ? "eager" : "lazy"} onError={() => setFailed(true)} />
+    <img ref={checkLoaded} src={src} alt={alt} className={className} loading={eager ? "eager" : "lazy"} onError={() => setFailed(true)} />
   );
 }
