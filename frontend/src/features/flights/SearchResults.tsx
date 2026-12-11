@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { FlightSearchItem, FlightSearchPage } from "./types";
 import type { NormalizedFlightSearch } from "./search";
-import { formatDuration, publicSearchQuery } from "./search";
+import { formatDuration, outboundSelectionHref, publicSearchQuery, roundTripBookingHref } from "./search";
 import { flightUi as ui } from "./ui";
 
 const DAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
@@ -36,7 +36,7 @@ export function SearchResults({ page, search, leg, title }: { page: FlightSearch
       <h2 className={ui.subtitle}>{title}</h2>
       <p className="text-sm font-semibold text-navy/65">{page.total} {page.total === 1 ? "flight" : "flights"}{page.totalPages > 1 && ` · page ${current} of ${page.totalPages}`}</p>
     </div>
-    <ul className="space-y-5">{page.items.map((flight) => <li key={flight.id}><Result flight={flight} search={search} /></li>)}</ul>
+    <ul className="space-y-5">{page.items.map((flight) => <li key={flight.id}><Result flight={flight} search={search} leg={leg} /></li>)}</ul>
     {page.totalPages > 1 && <nav aria-label={`${title} pages`} className="flex justify-between">
       {current > 1 ? <Link className="btn-slant-ghost text-sm" href={pageHref(current - 1)}>Earlier flights</Link> : <span />}
       {current < page.totalPages && <Link className="btn-slant-ghost text-sm" href={pageHref(current + 1)}>More flights</Link>}
@@ -44,12 +44,13 @@ export function SearchResults({ page, search, leg, title }: { page: FlightSearch
   </section>;
 }
 
-function Result({ flight, search }: { flight: FlightSearchItem; search: NormalizedFlightSearch }) {
+function Result({ flight, search, leg }: { flight: FlightSearchItem; search: NormalizedFlightSearch; leg: "outbound" | "return" }) {
   const out = local(flight.departureTimeLocal);
   const back = local(flight.arrivalTimeLocal);
   const minutes = (Date.parse(flight.arrivalTimeUtc) - Date.parse(flight.departureTimeUtc)) / 60000;
   const travellers = { adults: String(search.adults), children: String(search.children), infants: String(search.infants) };
-  return <article className="coupon">
+  const selectedFlight = leg === "outbound" && search.outboundFlight === flight.id;
+  return <article className={`coupon ${selectedFlight ? "shadow-[0.45rem_0.45rem_0_var(--color-magenta)]" : ""}`}>
     <div className="coupon-stub flex flex-col justify-between gap-2">
       <div>
         <p className="text-xs font-bold text-navy/60">{flight.airline.name}</p>
@@ -75,15 +76,23 @@ function Result({ flight, search }: { flight: FlightSearchItem; search: Normaliz
       <ul className="border-t-[1.5px] border-dashed border-navy/30 pt-3 lg:border-l-[1.5px] lg:border-t-0 lg:pl-5 lg:pt-0">
         {flight.cabins.map((cabin) => <li key={cabin.id}>
           <Link
-            href={`/flights/${flight.id}?${new URLSearchParams({ cabin: cabin.cabinClass, ...travellers })}`}
+            href={search.returnDate
+              ? leg === "outbound"
+                ? outboundSelectionHref(search, flight.id, cabin.cabinClass)
+                : roundTripBookingHref(search, flight.id, cabin.cabinClass) ?? `/flights?${publicSearchQuery(search)}`
+              : `/flights/${flight.id}?${new URLSearchParams({ cabin: cabin.cabinClass, ...travellers })}`}
             className="group flex items-center justify-between gap-3 border-b border-navy/15 py-2.5 last:border-b-0 focus-visible:outline-2 focus-visible:outline-magenta"
           >
             <span>
-              <span className="block font-display text-sm font-extrabold italic text-navy group-hover:text-magenta-deep">{cabin.cabinClass}</span>
+              <span className="block font-display text-sm font-extrabold italic text-navy group-hover:text-magenta-deep">
+                {cabin.cabinClass}
+                {selectedFlight && search.outboundCabin === cabin.cabinClass && <span className="ml-2 text-magenta-deep">Selected</span>}
+              </span>
               <span className="text-xs text-navy/60">{cabin.availableSeats} {cabin.availableSeats === 1 ? "seat" : "seats"} left</span>
             </span>
             <span className="flex items-center gap-2 font-display text-base font-extrabold tabular-nums text-navy">
               {price(cabin.totalFare ?? cabin.price, flight.currency)}
+              <span className="sr-only"> {search.returnDate ? leg === "outbound" ? "choose outbound" : "choose return and book" : "view flight"}</span>
               <span aria-hidden className="text-navy/40 transition-transform group-hover:translate-x-0.5 group-hover:text-magenta">→</span>
             </span>
           </Link>

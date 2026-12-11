@@ -2981,3 +2981,30 @@ Checked in the browser at 1280, 1024 and 390 px as a guest, a traveller and
 an airline moderator (the airline forms with sample data). Type check,
 lint, the 51 frontend tests and a production build passed.
 ================================================
+
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: Codex
+Related Requirement: FLT-12
+
+Prompt:
+Audit the latest develop branch against the reported Flight frontend gaps,
+then implement and verify the missing round-trip selection workflow without
+mixing unrelated requirement IDs into the branch. Preserve the existing
+Contrail design, booking journey, passenger counts, cabin choices and
+pagination behavior, and update stale automated coverage.
+
+How the output was used:
+Added a two-step round-trip workflow that records the chosen outbound flight
+and cabin in the search URL, preserves that selection while return results
+are paginated, and hands both flight IDs and cabin choices to the existing
+flight-booking journey. Added clear selected and next-step states, retained
+the one-way details flow, and updated the Flight browser scenario for the
+current details-page semantics and the complete round-trip handoff.
+
+Verification:
+Ran the frontend unit suite, lint, production build and the browser suite
+against the real Nest controllers and a disposable MongoDB replica set. The
+new tests verify selection persistence, exact booking query parameters,
+mobile layout and the full outbound-to-return handoff.
+================================================

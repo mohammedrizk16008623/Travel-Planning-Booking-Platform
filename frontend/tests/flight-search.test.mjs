@@ -1,9 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { backendSearchQuery, normalizeFlightSearch, validateFlightSearch } from "../src/features/flights/search.ts";
+import { backendSearchQuery, normalizeFlightSearch, outboundSelectionHref, publicSearchQuery, roundTripBookingHref, validateFlightSearch } from "../src/features/flights/search.ts";
 test("one-way flight parameters normalize to the backend contract", () => { const search = normalizeFlightSearch({ from: "cai", to: "lhr", depart: "2027-03-08", adults: "2" }); const query = new URLSearchParams(backendSearchQuery(search)); assert.equal(query.get("departureAirport"), "CAI"); assert.equal(query.get("arrivalAirport"), "LHR"); assert.equal(query.get("adults"), "2"); });
 test("one-way search rejects the same airport", () => { const search = normalizeFlightSearch({ from: "CAI", to: "CAI", depart: "2027-03-08" }); assert.deepEqual(validateFlightSearch(search), ["Departure and arrival airports must be different."]); });
 test("round trips and passenger types use the backend contract", () => { const search = normalizeFlightSearch({ from: "CAI", to: "LHR", depart: "2027-03-08", return: "2027-03-15", adults: "2", children: "1", infants: "1", cabin: "premium_economy" }); const query = new URLSearchParams(backendSearchQuery(search)); assert.equal(query.get("returnDate"), "2027-03-15"); assert.equal(query.get("children"), "1"); assert.equal(query.get("infants"), "1"); assert.equal(query.get("cabinClass"), "Premium Economy"); });
+test("round-trip selection survives pagination and hands both legs to booking", () => {
+  const outboundId = "0123456789abcdef01234567";
+  const returnId = "89abcdef0123456701234567";
+  const initial = normalizeFlightSearch({ from: "CAI", to: "LHR", depart: "2027-03-08", return: "2027-03-15", adults: "2", children: "1" });
+  const selectedUrl = new URL(outboundSelectionHref(initial, outboundId, "Business"), "https://example.test");
+  const selected = normalizeFlightSearch(Object.fromEntries(selectedUrl.searchParams));
+  assert.equal(selected.outboundFlight, outboundId);
+  assert.equal(selected.outboundCabin, "Business");
+  const paged = new URLSearchParams(publicSearchQuery(selected, { returnPage: 2 }));
+  assert.equal(paged.get("outboundFlight"), outboundId);
+  assert.equal(paged.get("outboundCabin"), "Business");
+  const booking = new URL(roundTripBookingHref(selected, returnId, "Economy"), "https://example.test");
+  assert.equal(booking.pathname, "/flight-bookings/new");
+  assert.deepEqual(Object.fromEntries(booking.searchParams), { flight: outboundId, cabin: "Business", return: returnId, returnCabin: "Economy", adults: "2", children: "1", infants: "0" });
+});
 test("return dates and lap infants are validated", () => { const search = normalizeFlightSearch({ from: "CAI", to: "LHR", depart: "2027-03-08", return: "2027-03-07", adults: "1", infants: "2" }); assert.deepEqual(validateFlightSearch(search), ["Return date cannot be before departure.", "Each infant must travel with an adult."]); });
 test("inclusive price filters and sorting are preserved", () => { const search = normalizeFlightSearch({ from: "CAI", to: "LHR", depart: "2027-03-08", minPrice: "100", maxPrice: "900", sortBy: "duration" }); const query = new URLSearchParams(backendSearchQuery(search)); assert.equal(query.get("minPrice"), "100"); assert.equal(query.get("maxPrice"), "900"); assert.equal(query.get("sortBy"), "duration"); });
 test("minimum price cannot exceed maximum price", () => { const search = normalizeFlightSearch({ from: "CAI", to: "LHR", depart: "2027-03-08", minPrice: "900", maxPrice: "100" }); assert.deepEqual(validateFlightSearch(search), ["Minimum price cannot exceed maximum price."]); });
