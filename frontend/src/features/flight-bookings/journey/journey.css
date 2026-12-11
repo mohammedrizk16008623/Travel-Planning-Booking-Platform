@@ -280,7 +280,11 @@ nav:has(~ #main-content .journey-stage) {
   mask:
     radial-gradient(circle at 0 50%, transparent 0.55rem, #000 0.58rem) left / 51% 100% no-repeat,
     radial-gradient(circle at 100% 50%, transparent 0.55rem, #000 0.58rem) right / 51% 100% no-repeat;
+  cursor: pointer;
   transition: background-color 0.2s;
+}
+.ticket-button:disabled {
+  cursor: default;
 }
 .ticket-button:hover:not(:disabled) {
   background: var(--color-cream);
@@ -316,6 +320,14 @@ nav:has(~ #main-content .journey-stage) {
 .ticket-arrow {
   color: var(--color-magenta);
   transition: translate 0.2s;
+}
+/* The way back: a short ticket, its arrow first, nudging the other way */
+.ticket-button-small .ticket-main {
+  padding: 0.6rem 1.3rem;
+  font-size: 0.95rem;
+}
+.ticket-button:hover:not(:disabled) .ticket-arrow-back {
+  translate: -0.25rem 0;
 }
 
 .journey-meta {
@@ -378,7 +390,10 @@ nav:has(~ #main-content .journey-stage) {
   z-index: 10;
   display: flex;
   align-items: center;
-  gap: 1.5rem;
+  gap: 1.25rem;
+  /* Inked round and offset in magenta, like the cabin step's ticket */
+  filter: drop-shadow(1.5px 0 0 var(--color-navy)) drop-shadow(-1.5px 0 0 var(--color-navy)) drop-shadow(0 1.5px 0 var(--color-navy))
+    drop-shadow(0 -1.5px 0 var(--color-navy)) drop-shadow(0.35rem 0.35rem 0 var(--color-magenta));
   animation: journey-rise 0.6s 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .journey-panel {
@@ -425,18 +440,46 @@ nav:has(~ #main-content .journey-stage) {
   padding: 0;
   background: transparent;
 }
+/* The seat colours: each word trimmed to its capitals, so it sits in the
+   middle of its square */
+.manifest-key {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: color-mix(in srgb, var(--color-navy) 70%, transparent);
+}
+.manifest-key li {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.manifest-key span {
+  line-height: 1;
+  text-box: trim-both cap alphabetic;
+}
+.manifest-key .seat-key {
+  width: 0.7rem;
+  height: 0.7rem;
+}
+/* The passengers, one band each, running edge to edge of the sheet; the one
+   choosing now filled cream with a magenta bar down its side */
 .manifest-list {
   display: flex;
   flex-direction: column;
-  border-top: 1.5px solid var(--color-navy);
+  margin-inline: -1.1rem;
+  border-top: 1px solid color-mix(in srgb, var(--color-navy) 20%, transparent);
 }
 .manifest-row {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.7rem 0.6rem;
+  padding: 0.75rem 1.1rem 0.75rem calc(1.1rem - 3px);
   border-left: 3px solid transparent;
-  border-bottom: 1px solid color-mix(in srgb, var(--color-navy) 15%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-navy) 20%, transparent);
 }
 .manifest-row[data-on] {
   border-left-color: var(--color-magenta);
