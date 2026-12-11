@@ -3150,3 +3150,32 @@ How the output was used:
 Added one not-found page for the whole site: the navbar on the full sky, a large 404 with the compass rose as its zero, a short message, and links to the home page and the flight search. It also covers pages that call notFound(), such as a missing flight. Reviewed and checked in the browser at desktop and phone width.
 
 ================================================
+Date: 2026-12-12
+Student: Yassin
+Tool: Claude
+Related Requirement: GEN-08 (FLT-01, HTL-01, BLG-10, ITN-12)
+
+Prompt:
+Images do not work on the deployed backend (Vercel): uploads are saved to the
+server's disk, which Vercel does not keep. Store them in MongoDB (GridFS)
+instead; the team agreed.
+
+How the output was used:
+Added itineraries/storage/image-file-store.ts: one place that stores and
+returns image bytes, either in the uploads folder (default, unchanged) or in
+MongoDB GridFS (one bucket per kind) when UPLOADS_STORAGE=database, which is
+also the default on Vercel. The four storage services (activity images, post
+images, airline logos, hotel photos) keep their names, rules and public
+methods and only delegate the bytes to it, so controllers, routes, URLs and
+the frontend are unchanged. Added scripts/move-uploads-to-database.cjs to
+copy existing files into the database, and documented UPLOADS_STORAGE in
+.env.example.
+
+Verification:
+New spec with a real in-memory MongoDB covers save/read/copy/delete for each
+kind and the storage choice. Full backend suite: 1360 tests pass; lint and
+build pass. Against a local backend in database mode, copied and newly
+uploaded hotel photos, airline logos, post images and activity images were
+served from MongoDB, a cloned itinerary got its own image copies, and no
+uploads folder was created.
+================================================
