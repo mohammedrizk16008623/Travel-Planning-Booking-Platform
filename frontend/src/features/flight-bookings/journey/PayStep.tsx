@@ -36,7 +36,7 @@ const FORM_WAIT_MS = 12000;
 
 /** Why Stripe's form did not come up, in words the traveller can act on */
 function loadProblem(message?: string) {
-  if (message && /no such payment_?intent|similar object exists/i.test(message))
+  if (message && /no such payment_?intent|similar object exists|does not match any associated paymentintent/i.test(message))
     return "The card form could not open this payment: the site's Stripe publishable key belongs to a different Stripe account (or mode) than the server's secret key. Use the matching pk_test key in frontend/.env.local and restart the dev server.";
   return message ?? "Stripe's card form did not load.";
 }
