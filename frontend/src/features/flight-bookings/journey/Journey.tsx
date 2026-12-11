@@ -749,30 +749,22 @@ function Journey3D({
               )}
             </aside>
 
+            {/* One ticket, torn in two: back on the stub, on along the rest */}
             <div className="journey-nav">
-              <button type="button" className="ticket-button ticket-button-small" disabled={busy} onClick={backFromSeats}>
-                <span className="ticket-main">
+              <div className="ticket-button ticket-split" role="group" aria-label="Seats">
+                <button type="button" className="ticket-stub ticket-half" disabled={busy} onClick={backFromSeats}>
                   <span className="ticket-arrow ticket-arrow-back" aria-hidden>
                     ←
                   </span>
                   {seatLeg > 0 ? "Outbound seats" : "Change cabin"}
-                </span>
-              </button>
-              <button type="button" className="ticket-button" disabled={busy} onClick={() => legDone(seatLeg)}>
-                <span className="ticket-stub">
-                  <span className="block text-[0.6rem] font-bold uppercase tracking-[0.16em] text-navy/70">{legs.length > 1 ? (seatLeg === 0 ? "Outbound" : "Return") : "Your seats"}</span>
-                  <span className="block font-display text-base font-extrabold italic leading-tight">{segment?.cabinClass}</span>
-                  <span className="block text-[0.65rem] font-bold uppercase tracking-[0.12em] text-navy/80">
-                    {seated.length - unseated} of {seated.length} seated
-                  </span>
-                </span>
-                <span className="ticket-main">
+                </button>
+                <button type="button" className="ticket-main ticket-half" disabled={busy} onClick={() => legDone(seatLeg)}>
                   {unseated ? "Let the airline choose" : seatLeg === 0 && legs.length > 1 ? "On to the return" : "Continue"}
                   <span className="ticket-arrow" aria-hidden>
                     →
                   </span>
-                </span>
-              </button>
+                </button>
+              </div>
             </div>
 
             {card !== null && (

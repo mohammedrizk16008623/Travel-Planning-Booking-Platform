@@ -286,10 +286,10 @@ nav:has(~ #main-content .journey-stage) {
 .ticket-button:disabled {
   cursor: default;
 }
-.ticket-button:hover:not(:disabled) {
+.ticket-button:not(.ticket-split):hover:not(:disabled) {
   background: var(--color-cream);
 }
-.ticket-button:hover:not(:disabled) .ticket-arrow {
+.ticket-button:not(.ticket-split):hover:not(:disabled) .ticket-arrow {
   translate: 0.25rem 0;
 }
 .ticket-button:focus-visible {
@@ -321,13 +321,44 @@ nav:has(~ #main-content .journey-stage) {
   color: var(--color-magenta);
   transition: translate 0.2s;
 }
-/* The way back: a short ticket, its arrow first, nudging the other way */
-.ticket-button-small .ticket-main {
-  padding: 0.6rem 1.3rem;
-  font-size: 0.95rem;
+/* A ticket of two buttons (the seat step's back and on): each half lights
+   up and nudges its own arrow on its own */
+.ticket-split {
+  cursor: default;
 }
-.ticket-button:hover:not(:disabled) .ticket-arrow-back {
+.ticket-half {
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+.ticket-half:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.ticket-half:hover:not(:disabled),
+.ticket-half:focus-visible {
+  outline: none;
+  background: var(--color-cream);
+}
+.ticket-half:hover:not(:disabled) .ticket-arrow,
+.ticket-half:focus-visible .ticket-arrow {
+  translate: 0.25rem 0;
+}
+.ticket-half:hover:not(:disabled) .ticket-arrow-back,
+.ticket-half:focus-visible .ticket-arrow-back {
   translate: -0.25rem 0;
+}
+/* The stub here is a button too: the same italic caps as the rest, smaller */
+.ticket-split .ticket-stub {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1.1rem 0.75rem 1.4rem;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 800;
+  font-size: 0.95rem;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
 }
 
 .journey-meta {
