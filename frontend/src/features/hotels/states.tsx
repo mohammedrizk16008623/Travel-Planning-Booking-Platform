@@ -1,9 +1,10 @@
 import Link from "next/link";
 
 import { ui } from "./ui";
+import { PageLoading } from "@/components/site/PageLoading";
 
 export function Loading({ label = "Loading…" }: { label?: string }) {
-  return <p role="status" className={`${ui.label} py-10`}>{label}</p>;
+  return <PageLoading label={label} />;
 }
 
 /** Star class as text, read out as "4-star hotel" */
@@ -16,12 +17,14 @@ export function Stars({ count }: { count: number }) {
 }
 
 /** Previous / next links (GEN-05) that keep the page's other search parameters */
-export function Pagination({ path, params, page, totalPages, pageParam = "page" }: {
+export function Pagination({ path, params, page, totalPages, pageParam = "page", scroll }: {
   path: string;
   params: Record<string, string | undefined>;
   page: number;
   totalPages: number;
   pageParam?: string;
+  /** false keeps the page where it is (paging a list inside a page) */
+  scroll?: boolean;
 }) {
   if (totalPages <= 1) return null;
   const href = (to: number) => {
@@ -33,9 +36,9 @@ export function Pagination({ path, params, page, totalPages, pageParam = "page" 
   };
   return (
     <nav aria-label="Pages" className="mt-6 flex items-center justify-center gap-6">
-      {page > 1 ? <Link href={href(page - 1)} className={ui.ghost}>← Previous</Link> : <span />}
+      {page > 1 ? <Link href={href(page - 1)} scroll={scroll} className={ui.ghost}>← Previous</Link> : <span />}
       <span className={ui.label}>Page {page} of {totalPages}</span>
-      {page < totalPages ? <Link href={href(page + 1)} className={ui.ghost}>Next →</Link> : <span />}
+      {page < totalPages ? <Link href={href(page + 1)} scroll={scroll} className={ui.ghost}>Next →</Link> : <span />}
     </nav>
   );
 }

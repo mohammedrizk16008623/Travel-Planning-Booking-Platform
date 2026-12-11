@@ -7,9 +7,10 @@ import type { Airport, FlightDetails } from "@/features/flights/types";
 import { flightUi as ui } from "@/features/flights/ui";
 import { errorMessage } from "@/features/platform/errors";
 import { requireUser, serverApi } from "@/features/platform/server";
+import { PageLoading } from "@/components/site/PageLoading";
 
 type Params = Promise<{ airlineId: string; flightId: string }>;
-export default function ManageFlightPage({ params }: { params: Params }) { return <main className={ui.page}><Suspense fallback={<p role="status" className={ui.muted}>Loading the flight…</p>}><Content params={params} /></Suspense></main>; }
+export default function ManageFlightPage({ params }: { params: Params }) { return <main className={ui.page}><Suspense fallback={<PageLoading label="Loading the flight…" />}><Content params={params} /></Suspense></main>; }
 async function Content({ params }: { params: Params }) {
   const { airlineId, flightId } = await params;
   await requireUser(`/account/airline/${airlineId}/flights/${flightId}`, ["airline_moderator"]);

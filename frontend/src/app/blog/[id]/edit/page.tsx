@@ -12,6 +12,7 @@ import { PostEditor } from "@/features/blog/components/PostEditor";
 import { isObjectId } from "@/features/blog/format";
 import { ui } from "@/features/blog/ui";
 import { requireUser } from "@/features/platform/server";
+import { PageLoading } from "@/components/site/PageLoading";
 
 export const metadata: Metadata = { title: "Edit post" };
 
@@ -23,7 +24,7 @@ export default function EditPostPage({
   return (
     <main className={ui.pageNarrow}>
       <h1 className={`${ui.h1} mb-6`}>Edit post</h1>
-      <Suspense fallback={<div className={`${ui.skeleton} h-96 w-full`} aria-busy="true" />}>
+      <Suspense fallback={<PageLoading label="Loading the post" />}>
         <EditForm params={params} searchParams={searchParams} />
       </Suspense>
     </main>

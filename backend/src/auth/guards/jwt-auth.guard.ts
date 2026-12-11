@@ -4,8 +4,10 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { AuthService } from '../auth.service';
+import { PASSIVE_SESSION } from '../decorators/passive-session.decorator';
 
 export interface AuthenticatedRequest extends Request {
   user?: {
@@ -16,7 +18,10 @@ export interface AuthenticatedRequest extends Request {
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly reflector: Reflector,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
@@ -29,7 +34,14 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Authentication required');
     }
 
-    request.user = await this.authService.verifyAccessToken(token);
+    // ACC-06: background polls check the session without extending it
+    const passive = this.reflector.getAllAndOverride<boolean>(PASSIVE_SESSION, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    request.user = await this.authService.verifyAccessToken(token, {
+      recordActivity: !passive,
+    });
 
     return true;
   }

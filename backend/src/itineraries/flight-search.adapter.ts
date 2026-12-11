@@ -38,6 +38,7 @@ export class FlightSearchAdapter implements ItineraryFlightSearchPort {
         infants: request.passengers.infants,
         ...(request.cabin !== null && { cabinClass: request.cabin }),
         page: request.page,
+        ...(request.returnDate !== null && { returnPage: request.returnPage }),
       });
       await assertValid(query);
       results.push({

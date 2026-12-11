@@ -18,10 +18,12 @@ import { ConfirmDialog } from "./ConfirmDialog";
  */
 export function SavedItem({ item, place }: { item: Favourite; place: string }) {
   const [confirming, setConfirming] = useState(false);
+  const [gone, setGone] = useState(false);
   const remove = useAction();
   const isHotel = item.type === "hotel";
   const title = isHotel ? item.hotel?.name : item.itinerary?.title;
   const href = !item.available ? null : isHotel ? `/hotels/${item.id}/reviews` : `/itineraries/public/${item.id}`;
+  if (gone) return null;
 
   return (
     <article className={`panel flex h-full flex-col gap-3 p-5 ${item.available ? "" : "opacity-60"}`}>
@@ -67,8 +69,14 @@ export function SavedItem({ item, place }: { item: Favourite; place: string }) {
         busy={remove.busy}
         error={remove.error}
         onConfirm={async () => {
+          // Gone from the list at once; back, with the dialog and its error, if the removal fails
+          setConfirming(false);
+          setGone(true);
           const done = await remove.run(() => api(`/favourites/${item.type}/${item.id}`, { method: "DELETE" }));
-          if (done.ok) setConfirming(false);
+          if (!done.ok) {
+            setGone(false);
+            setConfirming(true);
+          }
         }}
         onCancel={() => {
           setConfirming(false);

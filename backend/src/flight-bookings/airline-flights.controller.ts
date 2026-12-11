@@ -60,7 +60,7 @@ export class AirlineFlightsController {
   @ApiOperation({
     summary: 'Cancel a flight of my airline (FLT-06)',
     description:
-      'Marks the flight Cancelled, releases every seat hold on it, cancels every Confirmed booking with a full refund of the flights not yet flown, and notifies every affected traveller in-app. Calling it again finishes any booking a failed call left behind.',
+      'Marks the flight Cancelled, releases every seat hold on it, cancels every Confirmed booking with a 100% refund of the booking, and notifies every affected traveller in-app. Calling it again finishes any booking a failed call left behind.',
   })
   @ApiOkResponse({
     description: 'Summary: bookings cancelled, holds released, total refunded',

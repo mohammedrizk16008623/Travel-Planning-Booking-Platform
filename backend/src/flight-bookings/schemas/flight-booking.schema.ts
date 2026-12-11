@@ -144,6 +144,10 @@ export class Passenger {
   @Prop({ required: true, min: 0, default: 0 })
   extraBags!: number;
 
+  /** FLT-19: total weight in kg of the extra bags (absent when not given). */
+  @Prop({ type: Number, min: 0 })
+  extraBagsWeightKg?: number;
+
   /** Issued on confirmation (FLT-23). */
   @Prop({ type: String })
   ticketNumber?: string;

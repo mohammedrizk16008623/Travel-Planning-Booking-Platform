@@ -75,7 +75,7 @@ async function Search({ searchParams }: { searchParams: SearchParams }) {
   const query = readQuery(await searchParams);
   const today = isoDay(0);
   return (
-    <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
+    <div className="grid gap-6 lg:grid-cols-[24rem_1fr]">
       <SearchForm query={query} today={today} />
       <section aria-labelledby="results-title" aria-live="polite">
         <h2 id="results-title" className="sr-only">Results</h2>
@@ -115,7 +115,7 @@ function SearchForm({ query, today }: { query: Query; today: string }) {
         </label>
         <label className={ui.label}>
           Rooms
-          <input type="number" name="rooms" required min={1} max={20} defaultValue={query.rooms} className={ui.input} />
+          <input type="number" name="rooms" required min={1} max={10} defaultValue={query.rooms} className={ui.input} />
         </label>
       </div>
       <fieldset className="grid grid-cols-2 gap-3 border-t border-navy/20 pt-4">

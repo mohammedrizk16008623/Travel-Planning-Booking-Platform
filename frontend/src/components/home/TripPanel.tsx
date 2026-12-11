@@ -11,7 +11,7 @@
 // map the other way. Both forms are plain GET forms to the search pages, so
 // they work before any script has loaded.
 import { useId, useState, type ReactNode } from "react";
-import { AIRPORTS, airportLabel, findAirport, type Airport } from "@/data/airports";
+import { airportLabel, findAirport, type Airport } from "@/data/airports";
 import { Choice, DateField, PartyField, type PartyRow } from "./fields";
 import { CABIN_VIEW, setTrip, useTrip, type Tab } from "./trip";
 
@@ -53,7 +53,7 @@ const CABINS = [
 export const TRIP_PANEL = "trip-panel";
 export const STAYS_SLOT = "trip-panel-stays";
 
-export default function TripPanel({ docked }: { docked: boolean }) {
+export default function TripPanel({ airports, docked }: { airports: Airport[]; docked: boolean }) {
   const trip = useTrip();
   const tabs = useId();
   const tab = (id: Tab, label: string, icon: ReactNode) => (
@@ -112,7 +112,7 @@ export default function TripPanel({ docked }: { docked: boolean }) {
           </svg>
         </div>
         <div className="ticket-body relative px-4 pb-6 pt-3 sm:px-6 sm:pb-7 sm:pt-4">
-        {trip.tab === "flight" ? <FlightForm /> : <HotelForm />}
+        {trip.tab === "flight" ? <FlightForm airports={airports} /> : <HotelForm airports={airports} />}
         {trip.tab === "flight" && trip.to && (
           // A coupon of its own, so it is not missed: a dashed magenta edge, a
           // pink wash and a filled button; it pops in for each new destination
@@ -143,7 +143,7 @@ export default function TripPanel({ docked }: { docked: boolean }) {
   );
 }
 
-function FlightForm() {
+function FlightForm({ airports }: { airports: Airport[] }) {
   const trip = useTrip();
   // The return can't come before the departure; moving the departure past it clears it
   const [depart, setDepart] = useState("");
@@ -165,6 +165,7 @@ function FlightForm() {
           </svg>
         </button>
         <AirportField
+          airports={airports}
           label="From"
           name="from"
           value={trip.from}
@@ -173,6 +174,7 @@ function FlightForm() {
           onPick={(a) => setTrip({ from: a, to: a && a === trip.to ? null : trip.to, field: a ? "to" : "from" })}
         />
         <AirportField
+          airports={airports}
           label="To"
           name="to"
           className="!pl-6"
@@ -221,7 +223,7 @@ function FlightForm() {
   );
 }
 
-function HotelForm() {
+function HotelForm({ airports }: { airports: Airport[] }) {
   const trip = useTrip();
   // Check-out is at least a night after check-in
   const [checkIn, setCheckIn] = useState("");
@@ -235,7 +237,7 @@ function HotelForm() {
         // Opens the city view over the map (CityView.tsx), not another page
         e.preventDefault();
         const form = new FormData(e.currentTarget);
-        const city = trip.stay ?? findAirport(String(form.get("city") ?? ""));
+        const city = trip.stay ?? findAirport(String(form.get("city") ?? ""), airports);
         if (!city) return;
         setTrip({
           stay: city,
@@ -245,7 +247,7 @@ function HotelForm() {
     >
       <div className="grid grid-cols-2 gap-1.5 sm:gap-2.5">
         <div className={`col-span-2 ${BOX} [&>label]:rounded-[0.6rem]`}>
-          <AirportField label="Destination" name="city" by="city" placeholder="Any city" value={trip.stay} waiting onPick={(a) => setTrip({ stay: a })} />
+          <AirportField airports={airports} label="Destination" name="city" by="city" placeholder="Any city" value={trip.stay} waiting onPick={(a) => setTrip({ stay: a })} />
         </div>
         <Cell label="Check in" icon={<CalendarIcon />}>
           <DateField
@@ -304,6 +306,7 @@ function Submit({ children }: { children: ReactNode }) {
 
 // A place typed or picked: shows "City (CODE)", submits the code (or the city)
 function AirportField({
+  airports,
   label,
   name,
   by = "code",
@@ -314,6 +317,7 @@ function AirportField({
   onFocus,
   onPick,
 }: {
+  airports: Airport[];
   label: string;
   name: string;
   by?: "code" | "city";
@@ -350,11 +354,11 @@ function AirportField({
           const typed = e.target.value;
           setText(typed);
           // A whole label (a suggestion was taken) counts at once
-          const exact = AIRPORTS.find((a) => airportLabel(a).toLowerCase() === typed.trim().toLowerCase());
+          const exact = airports.find((a) => airportLabel(a).toLowerCase() === typed.trim().toLowerCase());
           if (exact) onPick(exact);
         }}
         onBlur={() => {
-          const found = findAirport(text);
+          const found = findAirport(text, airports);
           if (found) {
             setText(airportLabel(found));
             onPick(found);
@@ -366,7 +370,7 @@ function AirportField({
       />
       <input type="hidden" name={name} value={value ? (by === "code" ? value.code : value.city) : ""} />
       <datalist id={list}>
-        {AIRPORTS.map((a) => (
+        {airports.map((a) => (
           <option key={a.code} value={airportLabel(a)}>
             {a.name}, {a.country}
           </option>

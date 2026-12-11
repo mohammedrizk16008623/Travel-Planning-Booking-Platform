@@ -136,3 +136,22 @@ export function generateTicketNumber(): string {
   for (let i = 0; i < 12; i++) digits += String(randomInt(10));
   return digits;
 }
+
+/**
+ * FLT-19: why a passenger's extra bags are too heavy for one of these
+ * flights (each bag at most the airline's kg per bag), or null when fine.
+ */
+export function extraBagsOverweight(
+  extraBags: number,
+  weightKg: number,
+  segments: { flightNumber: string; baggage: { maxKgPerBag: number } }[],
+): string | null {
+  if (extraBags <= 0 || weightKg <= 0) return null;
+  for (const segment of segments) {
+    const limit = round2(extraBags * segment.baggage.maxKgPerBag);
+    if (weightKg > limit) {
+      return `${extraBags} extra bag(s) may weigh at most ${limit} kg in total on flight ${segment.flightNumber} (${segment.baggage.maxKgPerBag} kg each).`;
+    }
+  }
+  return null;
+}

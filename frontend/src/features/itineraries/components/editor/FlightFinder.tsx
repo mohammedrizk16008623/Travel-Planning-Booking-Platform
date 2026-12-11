@@ -39,6 +39,9 @@ export function FlightFinder({
   const [infants, setInfants] = useState("0");
   const [cabin, setCabin] = useState("");
   const [result, setResult] = useState<FlightSearch | null>(null);
+  // The last search, to page through its flights (10 a page; GEN-05)
+  const [sent, setSent] = useState<URLSearchParams | null>(null);
+  const [pages, setPages] = useState({ page: 1, returnPage: 1 });
 
   useEffect(() => {
     api<Airport[]>("/airports")
@@ -58,9 +61,25 @@ export function FlightFinder({
       ...(tripType === "round-trip" && { returnDate }),
       ...(cabin && { cabin }),
     });
-    const done = await search.run(() => api<FlightSearch>(`/itineraries/${itineraryId}/flights?${query}`), { refresh: false });
-    if (done.ok) setResult(done.value);
+    await load(query, 1, 1);
   }
+
+  async function load(query: URLSearchParams, page: number, returnPage: number) {
+    const paged = new URLSearchParams(query);
+    paged.set("page", String(page));
+    if (query.get("tripType") === "round-trip") paged.set("returnPage", String(returnPage));
+    const done = await search.run(() => api<FlightSearch>(`/itineraries/${itineraryId}/flights?${paged}`), { refresh: false });
+    if (!done.ok) return;
+    setResult(done.value);
+    setSent(query);
+    setPages({ page, returnPage });
+  }
+
+  const turn = (leg: "page" | "returnPage") => (to: number) => {
+    if (!sent) return;
+    const next = { ...pages, [leg]: to };
+    void load(sent, next.page, next.returnPage);
+  };
 
   return (
     <section className="panel p-5" aria-labelledby={`${id}-title`}>
@@ -121,12 +140,12 @@ export function FlightFinder({
         </button>
       </form>
       <Alert error={search.error} />
-      {result && <FlightResults result={result} />}
+      {result && <FlightResults result={result} busy={search.busy} onPage={turn("page")} onReturnPage={turn("returnPage")} />}
     </section>
   );
 }
 
-function FlightResults({ result }: { result: FlightSearch }) {
+function FlightResults({ result, busy, onPage, onReturnPage }: { result: FlightSearch; busy: boolean; onPage: (page: number) => void; onReturnPage: (page: number) => void }) {
   const { searchContext, flights } = result;
   return (
     <div className="mt-5 flex flex-col gap-4">
@@ -137,19 +156,21 @@ function FlightResults({ result }: { result: FlightSearch }) {
       {flights.results.map(({ arrivalAirport, search }) =>
         "outbound" in search ? (
           <div key={arrivalAirport} className="flex flex-col gap-3">
-            <Leg title={`Out to ${arrivalAirport}`} page={search.outbound} />
-            <Leg title={`Back from ${arrivalAirport}`} page={search.return} />
+            <Leg title={`Out to ${arrivalAirport}`} page={search.outbound} busy={busy} onPage={onPage} />
+            <Leg title={`Back from ${arrivalAirport}`} page={search.return} busy={busy} onPage={onReturnPage} />
             {search.message && <p className="text-sm text-navy/70">{search.message}.</p>}
           </div>
         ) : (
-          <Leg key={arrivalAirport} title={`To ${arrivalAirport}`} page={search} />
+          <Leg key={arrivalAirport} title={`To ${arrivalAirport}`} page={search} busy={busy} onPage={onPage} />
         ),
       )}
     </div>
   );
 }
 
-function Leg({ title, page }: { title: string; page: FlightPage }) {
+function Leg({ title, page, busy, onPage }: { title: string; page: FlightPage; busy: boolean; onPage: (page: number) => void }) {
+  const at = page.page ?? 1;
+  const of = page.totalPages ?? 1;
   return (
     <div>
       <h3 className={ui.label}>{title}</h3>
@@ -161,6 +182,20 @@ function Leg({ title, page }: { title: string; page: FlightPage }) {
             <FlightRow key={flight.id} flight={flight} />
           ))}
         </ul>
+      )}
+      {/* ITN-26, GEN-05: each leg pages on its own */}
+      {of > 1 && (
+        <div className="mt-2 flex items-center justify-between gap-3 text-xs">
+          <button type="button" className={ui.link} disabled={busy || at <= 1} onClick={() => onPage(at - 1)}>
+            ← Previous
+          </button>
+          <span className="text-navy/60">
+            Page {at} of {of}
+          </span>
+          <button type="button" className={ui.link} disabled={busy || at >= of} onClick={() => onPage(at + 1)}>
+            Next →
+          </button>
+        </div>
       )}
     </div>
   );

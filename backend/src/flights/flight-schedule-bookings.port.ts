@@ -10,4 +10,14 @@ export interface FlightScheduleBookingReader {
     flightId: Types.ObjectId,
     session: ClientSession,
   ): Promise<readonly Types.ObjectId[]>;
+
+  /**
+   * FLT-05, FLT-09, FLT-26: copy the new times onto the flight's open
+   * bookings, so refunds, cancellation cut-offs and completion use them.
+   */
+  rescheduleBookings?(
+    flightId: Types.ObjectId,
+    times: { departureTime: Date; arrivalTime: Date },
+    session: ClientSession,
+  ): Promise<void>;
 }

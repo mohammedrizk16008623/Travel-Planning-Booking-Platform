@@ -233,6 +233,8 @@ export interface FlightResult {
 export interface FlightPage {
   items: FlightResult[];
   total: number;
+  page?: number;
+  totalPages?: number;
   message?: string;
 }
 

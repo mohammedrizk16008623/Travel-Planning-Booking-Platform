@@ -2,11 +2,12 @@ import { Suspense } from "react";
 import { AirlineCreateForm } from "@/features/flights/AirlineForms";
 import { flightUi as ui } from "@/features/flights/ui";
 import { requireUser } from "@/features/platform/server";
+import { PageLoading } from "@/components/site/PageLoading";
 
 export const metadata = { title: "Create airline | contrail" };
 
 export default function NewAirlinePage() {
-  return <main className={ui.page}><Suspense fallback={<p role="status">Loading airline form...</p>}><Content /></Suspense></main>;
+  return <main className={ui.page}><Suspense fallback={<PageLoading label="Loading airline form..." />}><Content /></Suspense></main>;
 }
 
 async function Content() {

@@ -11,6 +11,7 @@ import { errorMessage } from "@/features/platform/errors";
 import { pageFromQuery } from "@/features/platform/pagination";
 import { requireUser, serverApi } from "@/features/platform/server";
 import type { SearchParams } from "@/features/platform/types";
+import { PageLoading } from "@/components/site/PageLoading";
 
 export const metadata = { title: "Notifications" };
 
@@ -18,7 +19,7 @@ export const metadata = { title: "Notifications" };
 export default function NotificationsPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-8 sm:py-12">
-      <Suspense fallback={<p role="status" className={ui.muted}>Loading notifications…</p>}>
+      <Suspense fallback={<PageLoading label="Loading notifications…" />}>
         <Notifications searchParams={searchParams} />
       </Suspense>
     </main>

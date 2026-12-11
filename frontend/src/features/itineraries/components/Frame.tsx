@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 
 import { SectionMenu, SiteShell } from "@/components/site/SiteShell";
 
+// My trips itself is in the navbar ("My trips" signed in, "Trips" for guests: Navbar.tsx)
 const LINKS = [
-  { href: "/itineraries", label: "My trips" },
   { href: "/itineraries/explore", label: "Explore" },
   { href: "/itineraries/saved", label: "Saved" },
 ] as const;

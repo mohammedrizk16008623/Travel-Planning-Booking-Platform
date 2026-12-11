@@ -481,6 +481,22 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
         session,
       );
       expect(ids.map(String)).toEqual([user.toString()]);
+
+      // FLT-05: a new schedule reaches the booking's own copy of the times
+      const before = await bookingModel.findById(bookingId).lean();
+      const later = (date: Date) => new Date(date.getTime() + 86_400_000);
+      const moved = {
+        departureTime: later(before!.segments[0].departureTime),
+        arrivalTime: later(before!.segments[0].arrivalTime),
+      };
+      await schedule.rescheduleBookings(
+        new Types.ObjectId(flightId),
+        moved,
+        session,
+      );
+      const after = await bookingModel.findById(bookingId).lean();
+      expect(after!.segments[0]).toMatchObject(moved);
+      expect(after!.departureTime).toEqual(moved.departureTime);
     } finally {
       await session.endSession();
     }

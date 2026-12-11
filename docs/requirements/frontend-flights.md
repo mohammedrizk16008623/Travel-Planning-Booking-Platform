@@ -3,13 +3,13 @@
 Ahmed Maher Elsafty's work is delivered as stacked requirement branches, beginning at `develop` with FLT-01 and continuing in numeric implementation order.
 
 - FLT-01: administrator airline creation and assigned-moderator airline profile/logo editing.
-- FLT-02: reusable official-airport selection using `GET /api/airports` and its IANA time-zone data.
+- FLT-02: reusable official-airport selection using `GET /api/airports` and its IANA time-zone data, including the homepage flight planner; the local coordinate catalogue only places official results on its globe.
 - FLT-03: airport-local flight scheduling.
 - FLT-04: cabin class, capacity, fare and baggage allowance management.
 - FLT-05: Scheduled-flight route, local-time, fare and capacity editing.
 - FLT-08: airline extra-baggage policy editing.
 - FLT-11: public one-way flight search, results, availability and pagination.
-- FLT-12: round trips, adult/child/infant counts and cabin filtering.
+- FLT-12: round trips, adult/child/infant counts and cabin filtering. The traveller selects an outbound fare first, can paginate the return results without losing it, then selects the return fare; both flight IDs and cabins are handed to the shared booking journey.
 - FLT-15: inclusive price filtering and sorting.
 - FLT-17: public flight details, local times, cabins, baggage and cancellation tiers.
 - FLT-28 (optional): outbound and return passenger seat selection.

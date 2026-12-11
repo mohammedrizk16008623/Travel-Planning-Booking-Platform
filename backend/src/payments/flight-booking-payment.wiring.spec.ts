@@ -180,6 +180,24 @@ describe('PAY-01 flight booking payments (wiring)', () => {
       payments.validateBookingForPayment(BookingType.FLIGHT, held.id, user),
     ).rejects.toThrow('Booking policies must be accepted');
 
+    // FLT-19: policies accepted on their own (PAY-02) do not open checkout
+    // without the passengers, or the booking could never be finished
+    const flightBookings = moduleRef.get<Model<unknown>>(
+      getModelToken(FlightBooking.name),
+      { strict: false },
+    );
+    await flightBookings.updateOne(
+      { _id: held.id },
+      { $set: { policiesAcceptedAt: new Date() } },
+    );
+    await expect(
+      provider.getPayableBooking('flight', held.id, user, true),
+    ).rejects.toThrow("Add every passenger's details before paying");
+    await flightBookings.updateOne(
+      { _id: held.id },
+      { $set: { policiesAcceptedAt: null } },
+    );
+
     const details = {
       bookingId: held.id,
       passengers: [

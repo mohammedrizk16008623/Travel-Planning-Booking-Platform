@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Mono, Manrope, Poppins } from "next/font/google";
 import "./globals.css";
+import { FieldValidity } from "@/features/platform/FieldValidity";
 
 // Display: a heavy geometric sans, set in italic for the wordmark and headings
 // (the concept's poster type). Body: a clean, open grotesque for reading
@@ -23,7 +24,11 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${display.variable} ${body.variable} ${mono.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {children}
+        {/* GEN-02: each form field shows its own error under it */}
+        <FieldValidity />
+      </body>
     </html>
   );
 }

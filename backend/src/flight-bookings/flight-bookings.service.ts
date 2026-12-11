@@ -38,6 +38,7 @@ import {
   generateTicketNumber,
   localDate,
   parseDateOnly,
+  extraBagsOverweight,
   passengerTypeForAge,
   round2,
   toObjectId,
@@ -672,6 +673,48 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
    * releases the seats at once instead of waiting for the hold to expire.
    * Returns false if the booking was not awaiting payment.
    */
+  /**
+   * FLT-22: the traveller goes back to pick other cabins before paying, so
+   * the hold they leave gives its seats back at once instead of blocking
+   * them (and the new hold) until it runs out. Once payment has started
+   * the hold is the payment's, and it is kept.
+   */
+  async releaseMyHold(
+    userId: string,
+    bookingId: string,
+  ): Promise<{ released: boolean }> {
+    const booking = await this.findOwned(userId, bookingId);
+    if (booking.status !== FlightBookingStatus.PENDING_PAYMENT) {
+      return { released: false };
+    }
+    if (booking.paymentStartedAt) {
+      throw new ConflictException(
+        'Payment has started for this booking, so its seats stay held.',
+      );
+    }
+    const released = await this.bookingModel
+      .findOneAndUpdate(
+        {
+          _id: booking._id,
+          userId: booking.userId,
+          status: FlightBookingStatus.PENDING_PAYMENT,
+          paymentStartedAt: null,
+        },
+        {
+          $set: {
+            status: FlightBookingStatus.EXPIRED,
+            holdExpiresAt: new Date(),
+          },
+        },
+      )
+      .select('segments.flightId segments.cabinClass')
+      .lean()
+      .exec();
+    if (!released) return { released: false };
+    await this.refreshSeatCounters(cabinKeys(released));
+    return { released: true };
+  }
+
   async releaseHold(bookingId: string): Promise<boolean> {
     const released = await this.bookingModel
       .findOneAndUpdate(
@@ -1015,6 +1058,21 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
           );
         }
       }
+      // FLT-19: the extra bags' weight, within the airline's kg per bag.
+      const weight = p.extraBagsWeightKg ?? 0;
+      if (weight > 0 && p.extraBags === 0) {
+        throw new BadRequestException(
+          `${label}: add an extra bag before giving its weight.`,
+        );
+      }
+      const overweight = extraBagsOverweight(
+        p.extraBags,
+        weight,
+        booking.segments,
+      );
+      if (overweight) {
+        throw new BadRequestException(`${label}: ${overweight}`);
+      }
 
       return {
         type: p.type,
@@ -1026,6 +1084,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
           ? { passportNumber: p.passportNumber, passportExpiry }
           : {}),
         extraBags: p.extraBags,
+        ...(weight > 0 ? { extraBagsWeightKg: weight } : {}),
       };
     });
   }

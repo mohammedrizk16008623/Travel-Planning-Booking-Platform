@@ -16,6 +16,8 @@ export interface ItineraryFlightSearchRequest {
   passengers: { adults: number; children: number; infants: number };
   cabin: CabinClass | null;
   page: number;
+  /** Page of the return flights on a round trip. */
+  returnPage: number;
 }
 
 /**

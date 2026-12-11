@@ -17,9 +17,12 @@ export function FavouriteButton({ type, id, saved: initial, compact = false }: {
   const { busy, error, run } = useAction();
   const what = type === "hotel" ? "hotel" : "trip";
 
+  // Flips at once; flips back with the error if the backend refuses
   async function toggle() {
-    const done = await run(() => api(`/favourites/${type}/${id}`, { method: saved ? "DELETE" : "PUT" }), { refresh: false });
-    if (done.ok) setSaved(!saved);
+    const was = saved;
+    setSaved(!was);
+    const done = await run(() => api(`/favourites/${type}/${id}`, { method: was ? "DELETE" : "PUT" }), { refresh: false });
+    if (!done.ok) setSaved(was);
   }
 
   return (

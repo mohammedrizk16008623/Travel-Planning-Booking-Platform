@@ -70,7 +70,7 @@ async function NewBooking({ searchParams }: { searchParams: SearchParams }) {
       return (
         <div className={ui.page}>
           <Empty title="This hold has run out">
-            <p className={ui.muted}>Seats are kept for 10 minutes. Nothing was charged; start again from the flight to hold new seats.</p>
+            <p className={ui.muted}>Seats are kept for 10 minutes. The booking was not made, and a payment that went through after the hold ran out is refunded in full automatically. Start again from the flight to hold new seats.</p>
             <Link href={`/flight-bookings/${booking.id}`} className={ui.secondary}>View the booking</Link>
           </Empty>
         </div>

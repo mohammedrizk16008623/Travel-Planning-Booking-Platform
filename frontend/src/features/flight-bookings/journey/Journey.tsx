@@ -35,6 +35,7 @@ import { JourneyKiosk } from "./JourneyKiosk";
 import { RouteChart } from "./RouteChart";
 import { SceneGuard } from "./SceneGuard";
 import { draftProblems, emptyDraft, PassengerCard, PoliciesCard, type Draft } from "./PassengerCard";
+import { passengerBody } from "../passengerRules";
 import type { JourneyLink, Leg, Scene, SeatMap, SeatShow } from "./types";
 
 const JourneyScene = dynamic(() => import("./JourneyScene"), { ssr: false });
@@ -355,15 +356,7 @@ function Journey3D({
         body: {
           bookingId: booking.id,
           acceptPolicies: true,
-          passengers: drafts.map((d) => ({
-            type: d.type,
-            firstName: d.firstName.trim(),
-            lastName: d.lastName.trim(),
-            dateOfBirth: d.dateOfBirth,
-            nationality: d.nationality,
-            ...(d.passportNumber ? { passportNumber: d.passportNumber, passportExpiry: d.passportExpiry } : {}),
-            extraBags: d.type === "infant" ? 0 : d.extraBags,
-          })),
+          passengers: drafts.map(passengerBody),
         },
       });
       // The details are in; now the seats (the backend clears them when details change)
@@ -416,8 +409,8 @@ function Journey3D({
     else void hold(cabins);
   }
 
-  /** Back from the seats: the outbound's seats, or the cabins (a new hold; the old one runs out) */
-  function backFromSeats() {
+  /** Back from the seats: the outbound's seats, or the cabins (the old hold gives its seats back first) */
+  async function backFromSeats() {
     if (busy) return;
     setError(null);
     setCard(null);
@@ -425,6 +418,18 @@ function Journey3D({
     if (seatLeg > 0) {
       void openLeg(seatLeg - 1);
       return;
+    }
+    // FLT-22: the hold left behind would keep these seats from the new one
+    if (booking) {
+      setBusy(true);
+      try {
+        await api(`/flight-bookings/${booking.id}/release-hold`, { method: "POST" });
+      } catch (cause) {
+        setError(errorMessage(cause));
+        return;
+      } finally {
+        setBusy(false);
+      }
     }
     const url = new URL(window.location.href);
     url.search = `?${new URLSearchParams({
