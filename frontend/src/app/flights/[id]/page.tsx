@@ -26,6 +26,9 @@ async function Details({ params, searchParams }: { params: Params; searchParams:
     return <p role="alert" className={ui.error}>{errorMessage(error)}</p>;
   }
   const selectedCabin = Array.isArray(query.cabin) ? query.cabin[0] : query.cabin;
+  // FLT-22: the travellers chosen in the search carry over to the booking journey
+  const first = (key: string) => { const value = query[key]; return (Array.isArray(value) ? value[0] : value) ?? ""; };
+  const bookHref = (cabinClass: string) => `/flight-bookings/new?${new URLSearchParams({ flight: flight.id, cabin: cabinClass, adults: first("adults") || "1", children: first("children") || "0", infants: first("infants") || "0" })}`;
   const money = (amount: number) => new Intl.NumberFormat("en-EG", { style: "currency", currency: flight.currency }).format(amount);
   return (
     <div className="space-y-8">
@@ -44,7 +47,7 @@ async function Details({ params, searchParams }: { params: Params; searchParams:
           <div className="flex justify-between gap-4"><h3 className={ui.subtitle}>{cabin.cabinClass}</h3><p className="font-display text-xl font-extrabold italic text-navy">{money(cabin.price)}</p></div>
           <p className={ui.muted}>{cabin.availableSeats} of {cabin.totalSeats} seats remaining</p>
           <p className="text-sm text-navy">Includes {cabin.freeBaggageAllowance} bag(s), up to {cabin.maxWeightPerBagKg} kg each.</p>
-          {flight.status === "Scheduled" && flight.airline.isActive ? <p className="border-t border-navy/20 pt-3 text-sm font-semibold text-navy">Cabin selected. Continue through your team’s flight-booking checkout when available.</p> : <p className={ui.error}>This flight is not bookable.</p>}
+          {flight.status === "Scheduled" && flight.airline.isActive ? (cabin.availableSeats > 0 ? <div className="border-t border-navy/20 pt-4"><Link href={bookHref(cabin.cabinClass)} className="btn-slant"><span>Book {cabin.cabinClass}</span></Link></div> : <p className="border-t border-navy/20 pt-3 text-sm font-semibold text-navy">Sold out in this cabin.</p>) : <p className={ui.error}>This flight is not bookable.</p>}
         </article>
       ))}</div></section>
       <section className={ui.card}><h2 className={ui.subtitle}>Cancellation policy</h2>{flight.cancellationPolicy?.tiers.length ? <ul className="divide-y divide-navy/15">{flight.cancellationPolicy.tiers.map((tier) => <li key={tier.daysBeforeDeparture} className="flex justify-between gap-4 py-3 text-sm"><span>{tier.daysBeforeDeparture}+ days before departure</span><strong>{tier.refundPercentage}% refund</strong></li>)}</ul> : <p className={ui.muted}>No refundable cancellation tier is configured; the applicable refund is 0%.</p>}</section>

@@ -3469,3 +3469,25 @@ Verification:
 Frontend lint passed. All 51 frontend tests passed. The production build
 passed, including TypeScript checks, and registered /admin/analytics.
 ================================================
+
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22, FLT-01, FLT-28
+
+Prompt:
+Merge develop into the 3D booking branch without dropping anyone's work and
+link the flight details page to the booking journey.
+
+How the output was used:
+- Merged develop. Two pages clashed: the airline overview now links to the
+  new airline profile page (FLT-01), and the booking details page shows the
+  optional seat selector (FLT-28) under the passengers.
+- The flight details page (/flights/[id]) now has a "Book <cabin>" button
+  per cabin that opens /flight-bookings/new with the flight, the cabin and
+  the travellers from the search; sold-out cabins say so instead.
+
+Verification:
+Checked the links on a real flight in the browser. Type check, lint, the 51
+frontend tests and a production build passed.
+================================================
