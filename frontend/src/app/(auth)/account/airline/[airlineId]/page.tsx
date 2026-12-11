@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { AirlineProfileForm } from "@/features/flights/AirlineForms";
+import { BaggagePolicyForm } from "@/features/flights/BaggagePolicyForm";
 import type { AirlineProfile } from "@/features/flights/types";
 import { flightUi as ui } from "@/features/flights/ui";
 import { ApiError, errorMessage } from "@/features/platform/errors";
@@ -18,6 +19,6 @@ async function Content({ params }: { params: Params }) {
   return <div className="space-y-8">
     <header className="flex flex-wrap items-end justify-between gap-5"><div><p className={ui.eyebrow}>Airline moderator</p><h1 className={ui.title}>{airline.name}</h1><p className={ui.muted}>{airline.code} - {airline.isActive ? "Active" : "Inactive"}</p></div><Link className="btn-slant" href={`/account/airline/${airline.id}/flights/new`}><span>Schedule a flight</span></Link></header>
     {!airline.isActive && <p className={ui.error}>This airline is inactive. Its flights cannot be booked until an administrator activates it.</p>}
-    <div className="max-w-2xl"><AirlineProfileForm airline={airline} /></div>
+    <div className="grid gap-6 lg:grid-cols-2"><AirlineProfileForm airline={airline} /><BaggagePolicyForm airlineId={airline.id} /></div>
   </div>;
 }

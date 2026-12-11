@@ -2665,6 +2665,23 @@ Verification:
 Date: 2026-12-11
 Student: Ahmed Maher Elsafty
 Tool: OpenAI Codex
+Related Requirement: FLT-08
+
+Prompt:
+Add the FLT-08 frontend as its own stacked change. Let the assigned airline
+moderator replace the airline extra-baggage policy with a positive per-bag price
+and non-negative passenger limit, using the existing PUT endpoint and consistent
+loading, success and validation feedback.
+
+How the output was used:
+- Added the baggage-policy form to the airline moderator workspace.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
 Related Requirement: FLT-05, GEN-06
 
 Prompt:
