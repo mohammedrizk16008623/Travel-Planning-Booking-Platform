@@ -2951,3 +2951,39 @@ How the output was used:
 - Checked on a temporary local preview page with a made-up booking at
   1920x945, 1280x720 and 390x844 (deleted).
 ================================================
+
+================================================
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22, PAY-01
+
+Prompt:
+From your preview: the window shows abruptly, like the window border; the
+kiosk doesn't look realistic on the airport floor, it's out of dimension; the
+plane doesn't stay centred on the zoom; clouds and wind trails are too big;
+the airport background takes up too much space. Don't zoom out so much, make
+the kiosk look straight, keep it 3D and make it so I can actually use the
+kiosk: the 2D UI is secondary, put all the useful stuff on the 3D kiosk.
+(Then:) Pulling close to the screen moves the kiosk off the floor; move the
+camera closer instead and turn the kiosk properly. Put the kiosk nearer the
+window; only the window frame needs to be in view, not the airport.
+
+How the output was used:
+- The hall now zooms out of a single pane of the glass, with the plane kept
+  in its middle; the plane's scene pulls its camera back for real, so the
+  clouds and trails shrink with it and fill the glass.
+- The view is the glass wall only (ceiling and most of the floor cropped).
+  The kiosk stands just in front of it, square to the room and in
+  proportion with the panes; then the camera walks straight up to its
+  screen, and the glass behind comes closer by the smaller amount a real
+  step forward gives, a little out of focus.
+- The kiosk's screen carries the booking, the seats' hold countdown and the
+  booking reference once paid; PAY BY CARD on it is the real button. The 2D
+  card is small and only repeats the timer and the hint.
+- Shared checkout files: kioskRig.ts gets optional stand / near / onWalk
+  fields for the room view, passArt.ts an optional hold line; the hotel
+  checkout does not set them and is unchanged.
+- Checked on a temporary local preview page with a made-up booking at
+  1920x945, 1280x720 and 390x844 (deleted).
+================================================

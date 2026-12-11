@@ -85,7 +85,29 @@ function beep() {
   }
 }
 
-const CARD_TITLE = "font-display text-2xl font-extrabold italic leading-tight tracking-tight text-navy sm:text-3xl";
+const CARD_TITLE = "font-display text-xl font-extrabold italic leading-tight tracking-tight text-navy";
+
+/** Where in the glass's pane the plane is left, down from its top (the
+ * hall pulls back round it, and JourneyScene puts the plane there) */
+const SPOT_Y = 0.3;
+/** Where the machine stands, as shares of its box (on a wide screen, the
+ * whole hall): just in front of the glass, on the floor, in proportion to
+ * the panes behind it (journey.css), seen nearly straight on from a
+ * standing traveller's eye height */
+const STAND = {
+  wide: { base: 0.93, tall: 0.58, x: 0.68, vp: { x: 0.6, y: 0.5 } },
+  narrow: { base: 0.97, tall: 0.6, x: 0.5, vp: { x: 0.45, y: 0.4 } },
+};
+/** How far behind the machine the glass is, as a share of how far back the
+ * camera stands: walking up, the glass comes closer by less than it does */
+const BEHIND = 0.26;
+
+/** m:ss to a time, or null */
+function left(until: string | null, now: number) {
+  if (!until) return null;
+  const ms = Math.max(0, new Date(until).getTime() - now);
+  return `${Math.floor(ms / 60_000)}:${String(Math.floor((ms % 60_000) / 1_000)).padStart(2, "0")}`;
+}
 
 type Phase = "review" | "card" | "stripe" | "waiting" | "printed" | "failed";
 
@@ -102,6 +124,7 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
   const host = useRef<HTMLDivElement>(null);
   const room = useRef<HTMLElement>(null);
   const glass = useRef<HTMLDivElement | null>(null);
+  const nearer = useRef<HTMLDivElement>(null);
   const payButton = useRef<HTMLButtonElement>(null);
   const done = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<Phase>(resumePayment ? "waiting" : "review");
@@ -127,6 +150,9 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
     waiting: !!resumePayment,
     readerEl: null,
     scrolled: () => 0,
+    whole: true,
+    stand: STAND.wide,
+    near: 0,
     onStage: () => {},
     onCloser: () => {},
     onLow: () => {},
@@ -141,15 +167,36 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
     l.onStage = setStage;
     l.onLive = () => setLive(true);
     l.payEl = payButton.current;
-    // The whole machine, standing in the hall: its screen and its slot both in view
-    l.whole = true;
-  }, []);
+    // Standing in the hall, in proportion to it (on a phone, on top of the card)
+    const wide = window.matchMedia("(min-width: 48rem)");
+    const fit = () => (l.stand = wide.matches ? STAND.wide : STAND.narrow);
+    fit();
+    // Walking up to it, the glass behind comes closer too, round its screen
+    let shown = 1;
+    l.onWalk = (closer, at) => {
+      const el = nearer.current;
+      const s = wide.matches ? (1 + BEHIND) / (1 / closer + BEHIND) : 1;
+      if (!el || Math.abs(s - shown) < 1e-4) return;
+      shown = s;
+      el.style.transformOrigin = `${(at.x * 100).toFixed(2)}% ${(at.y * 100).toFixed(2)}%`;
+      el.style.scale = s.toFixed(4);
+    };
+    wide.addEventListener("change", fit);
+    // The seats' hold, counting down on the kiosk's screen
+    const tick = () => (l.form.hold = left(booking.holdExpiresAt ?? null, Date.now()) ?? undefined);
+    tick();
+    const clock = setInterval(tick, 1_000);
+    return () => {
+      wide.removeEventListener("change", fit);
+      clearInterval(clock);
+    };
+  }, [booking.holdExpiresAt]);
 
-  // The room comes in as if the view had been the sky through its window all
-  // along: it starts zoomed in until the window fills the wall's part of the
-  // screen, then, once the kiosk is in (or has taken too long), pulls back
-  // (journey.css) round the window's middle. The plane's scene gets the
-  // window then, and shrinks the sky into it as it goes
+  // The room comes in as if the view had been the sky through one pane of its
+  // glass all along: it starts zoomed in until that pane fills the screen,
+  // then, once the kiosk is in (or has taken too long), pulls back
+  // (journey.css) round the plane's spot in it. The plane's scene gets the
+  // pane then, and goes far off into it as it goes
   const [late, setLate] = useState(false);
   useEffect(() => {
     if (!zoom) return;
@@ -163,6 +210,19 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
     if (room.current?.dataset.zoom === "wait") room.current.dataset.zoom = "pull";
     return () => windowRef(null);
   }, [pull, windowRef]);
+  // Once the hall is in, a few steps up to the kiosk: its screen comes up
+  // big enough to use, the hall behind coming a little closer too
+  useEffect(() => {
+    if (!pull || !live) return;
+    const walk = setTimeout(
+      () => {
+        link.current.near = 1;
+        if (room.current) room.current.dataset.near = "";
+      },
+      zoom ? 3300 : 700,
+    );
+    return () => clearTimeout(walk);
+  }, [pull, live, zoom]);
   useLayoutEffect(() => {
     const el = room.current;
     const win = glass.current;
@@ -174,8 +234,9 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
     const wall = el.closest(".terminal-wall")?.getBoundingClientRect() ?? box;
     const [left, right] = [Math.max(wall.left, 0), Math.min(wall.right, window.innerWidth)];
     const [top, bottom] = [Math.max(wall.top, 0), Math.min(wall.bottom, window.innerHeight)];
-    const [cx, cy] = [w.left + w.width / 2, w.top + w.height / 2];
-    const from = 1.04 * Math.max((cx - left) / (w.width / 2), (right - cx) / (w.width / 2), (cy - top) / (w.height / 2), (bottom - cy) / (w.height / 2), 1);
+    // Round the plane's spot in the pane, the pane filling the screen at first
+    const [cx, cy] = [w.left + w.width / 2, w.top + w.height * SPOT_Y];
+    const from = 1.04 * Math.max((cx - left) / (cx - w.left), (right - cx) / (w.right - cx), (cy - top) / (cy - w.top), (bottom - cy) / (w.bottom - cy), 1);
     el.style.transformOrigin = `${(cx - box.left).toFixed(1)}px ${(cy - box.top).toFixed(1)}px`;
     el.style.setProperty("--zoom-from", from.toFixed(3));
     el.dataset.zoom = "wait";
@@ -273,15 +334,17 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
         {/* The departure hall, its glass wall onto the apron; the sky in the
             glass is clear, and the plane's scene behind the page shows
             through it (both pictures' own skies are cut out) */}
-        <div className="hall-picture" aria-hidden>
-          {/* eslint-disable-next-line @next/next/no-img-element -- fixed backdrops, sized by the hall */}
-          <img className="hall-apron" src="/art/flights/terminal-apron.webp" width={2000} height={667} alt="" decoding="async" />
-          {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
-          <img className="hall-room" src="/art/flights/terminal-hall.webp" width={1672} height={941} alt="" decoding="async" />
-          <div ref={glass} className="hall-sky" />
+        <div ref={nearer} className="hall-near" aria-hidden>
+          <div className="hall-picture">
+            {/* eslint-disable-next-line @next/next/no-img-element -- fixed backdrops, sized by the hall */}
+            <img className="hall-apron" src="/art/flights/terminal-apron.webp" width={2000} height={667} alt="" decoding="async" />
+            {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
+            <img className="hall-room" src="/art/flights/terminal-hall.webp" width={1672} height={941} alt="" decoding="async" />
+            <div ref={glass} className="hall-sky" data-spot={SPOT_Y} />
+          </div>
         </div>
 
-        {/* The kiosk, standing close by the glass */}
+        {/* The kiosk, standing just in front of the glass */}
         <div className="terminal-kiosk">
           <div ref={host} className="absolute inset-0 touch-pan-y select-none">
             <KioskScene link={link} host={host} paused={false} />
@@ -344,13 +407,14 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
             </>
           ) : (
             <>
-              <div className="space-y-3">
+              <div className="space-y-2">
                 <p className={ui.kicker}>Check-out</p>
-                <h2 className={CARD_TITLE}>One tap and you&apos;re boarding.</h2>
+                <h2 className={CARD_TITLE}>{live ? "Everything's on the kiosk's screen." : "One tap and you're boarding."}</h2>
                 {booking.holdExpiresAt && <HoldTimer expiresAt={booking.holdExpiresAt} />}
               </div>
-              <div className="space-y-4">
-                <ul className="divide-y divide-navy/15 border-y-[1.5px] border-navy text-sm text-navy">
+              <div className="space-y-3">
+                {/* (The kiosk's screen shows these; this is what a screen reader reads) */}
+                <ul className={live ? "sr-only" : "divide-y divide-navy/15 border-y-[1.5px] border-navy text-sm text-navy"}>
                   {booking.passengers.map((p, i) => (
                     <li key={i} className="flex items-baseline justify-between gap-3 py-2">
                       <span className="font-semibold">{`${p.firstName} ${p.lastName}`}</span>
@@ -379,7 +443,7 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
                 ) : live ? (
                   <p className="terminal-tap">
                     <i aria-hidden />
-                    {phase === "failed" ? "Tap PAY BY CARD on the kiosk's screen to try another card." : "Tap PAY BY CARD on the kiosk's screen."}
+                    {phase === "failed" ? "Tap PAY BY CARD to try another card." : "Tap PAY BY CARD on its screen."}
                   </p>
                 ) : (
                   // No kiosk on this screen (yet): the same payment, from a plain button

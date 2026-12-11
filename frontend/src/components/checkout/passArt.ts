@@ -331,6 +331,8 @@ export type ScreenForm = {
   total: string;
   /** A real payment (the flight booking journey): the name is already known and money does move */
   live?: boolean;
+  /** How long the seats stay held, as m:ss (the flight booking journey) */
+  hold?: string;
 };
 
 const P_BG = "#A91B69";
@@ -379,9 +381,9 @@ export function drawScreen(canvas: HTMLCanvasElement, state: ScreenState, d: Pas
       c.fillText(text, x, y);
       c.textAlign = "left";
     };
-    c.fillStyle = P_MID;
+    c.fillStyle = form.hold === "0:00" ? P_HI : P_MID;
     c.font = mono(12);
-    side("CHECK OUT", right, 45, "right");
+    side(form.hold ? `SEATS HELD ${form.hold}` : "CHECK OUT", right, 45, "right");
     c.fillStyle = P_DIM;
     c.fillRect(left, 56, right - left, 2);
 
@@ -499,6 +501,7 @@ export function drawScreen(canvas: HTMLCanvasElement, state: ScreenState, d: Pas
   } else {
     centre("HAVE A GOOD FLIGHT", 136, 25);
     centre(`GATE ${d.gate}  BOARDS ${d.boards}`, 172, 18, P_MID);
+    centre(`BOOKING ${d.ref}`, 204, 18, P_MID);
   }
 }
 

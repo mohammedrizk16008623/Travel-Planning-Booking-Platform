@@ -28,10 +28,24 @@ export type KioskLink = {
   readerEl?: HTMLElement | null;
   /** How far the page has been scrolled through the section: 0 at the screen, 1 down at the slot */
   scrolled: () => number;
-  /** Show the whole machine from a little to its left, standing in a room,
-   * instead of following the page between its screen and its slot (the
-   * flight booking's terminal hall) */
+  /** Stand the machine in a room drawn behind the canvas (the flight
+   * booking's terminal hall) instead of following the page between its
+   * screen and its slot: square to the room, seen with the room's own
+   * perspective, first whole, standing on its floor (`stand`), then walked
+   * up to (`near`) until its screen is big enough to use; it looks down at
+   * the slot by itself once the pass prints */
   whole?: boolean;
+  /** Where the machine stands in the window, as shares of the window's
+   * size: its base's height, its own height and its middle across; and the
+   * room picture's vanishing point (`vp`), where the camera looks */
+  stand?: { base: number; tall: number; x: number; vp: { x: number; y: number } };
+  /** 0 standing back from it, 1 walked up to it (eased by the scene) */
+  near?: number;
+  /** Each frame while standing in the room: how many times closer the camera
+   * is than where it stood back, and where the machine's screen is in the
+   * window (shares of its size), the point it walks straight towards; for
+   * moving the room's picture with it */
+  onWalk?: (closer: number, at: { x: number; y: number }) => void;
   onStage: (stage: ScreenState) => void;
   onCloser: (closer: boolean) => void;
   /** The view has come down to the slot, or gone back up to the screen */
@@ -76,13 +90,14 @@ const AT_SCREEN = {
   /** How much of the world the window's height takes in */
   tall: (aspect: number) => Math.max(SCREEN.h / 0.64, SCREEN.w / (0.88 * aspect)),
 };
-// Or the whole machine, from a little to its left and above (KioskLink.whole)
-const WHOLE = {
-  at: new THREE.Vector3(0, 0.88, 0.1),
-  from: new THREE.Vector3(-0.62, 0.2, 1).normalize(),
-  tall: (aspect: number) => Math.max(1.95, 1.45 / aspect),
-};
-const WHOLE_SCREEN = { x: 0, y: 0, w: SCREEN_PX.w, h: SCREEN_PX.h };
+// Or standing in a room (KioskLink.whole), looking straight into the room,
+// then walked up to: straight towards its screen, the whole view growing
+// round it by WALK_IN (the room's picture as well, by the page)
+const KIOSK_TALL = 1.67;
+const WALK_TO = new THREE.Vector3(0, SCREEN.y, 0);
+const WALK_IN = 2.3;
+// How fast it walks up (per second)
+const WALK = 1.4;
 // Then lower and further off: the slot and the pass hanging from it
 const AT_SLOT = {
   at: new THREE.Vector3(0, 0.53, 0.2),
@@ -208,6 +223,8 @@ export function makeKioskRig(model: THREE.Object3D) {
   let pan = 0;
   let camera: THREE.PerspectiveCamera | null = null;
   let size = { width: 1, height: 1 };
+  /** How far it has walked up to the machine (KioskLink.near, eased) */
+  let walked = 0;
   const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const go = (to: KioskLink, stage: ScreenState) => {
@@ -224,15 +241,36 @@ export function makeKioskRig(model: THREE.Object3D) {
   const frameOf = (W: number, H: number) => (W / H >= WIDE ? { x: W * 0.14, y: NAV, w: W * 0.72, h: H - NAV } : { x: 0, y: NAV - 8, w: W, h: H - NAV - 96 });
   const focus = new THREE.Vector3();
   const from = new THREE.Vector3();
+  const stood = new THREE.Vector3();
 
   const placeCamera = () => {
     if (!camera) return;
     const { width: W, height: H } = size;
     const aspect = W / H;
     if (link?.whole) {
-      camera.position.copy(WHOLE.at).addScaledVector(WHOLE.from, WHOLE.tall(aspect) / PER);
-      camera.lookAt(WHOLE.at);
-      camera.setViewOffset(W, H, 0, pan, W, H);
+      // Where the camera stands to see the machine where the room has it:
+      // pixels per metre at the machine, its eye height and how far to its
+      // left from the vanishing point, its distance from the focal length
+      const st = link.stand ?? { base: 0.92, tall: 0.55, x: 0.5, vp: { x: 0.3, y: 0.5 } };
+      const perMetre = (st.tall * H) / KIOSK_TALL;
+      const far = stood.set(-((st.x - st.vp.x) * W) / perMetre, ((st.base - st.vp.y) * H) / perMetre, H / PER / perMetre);
+      // Walked up: closer along the line to its screen
+      const e = THREE.MathUtils.smootherstep(walked, 0, 1);
+      camera.position.copy(WALK_TO).addScaledVector(far.sub(WALK_TO), 1 / WALK_IN ** e);
+      link.onWalk?.(WALK_IN ** e, { x: st.x, y: st.base - (st.tall * SCREEN.y) / KIOSK_TALL });
+      focus.copy(camera.position).setZ(camera.position.z - 1);
+      let [offX, offY] = [(0.5 - st.vp.x) * W, (0.5 - st.vp.y) * H];
+      // Printing: looking down at the slot instead
+      const d = THREE.MathUtils.smootherstep(down, 0, 1);
+      if (d > 0) {
+        from.copy(AT_SLOT.at).addScaledVector(AT_SLOT.from, AT_SLOT.tall(aspect) / PER);
+        camera.position.lerp(from, d);
+        focus.lerp(AT_SLOT.at, d);
+        [offX, offY] = [offX * (1 - d), offY * (1 - d)];
+      }
+      camera.up.set(0, 1, 0);
+      camera.lookAt(focus);
+      camera.setViewOffset(W, H, offX, offY + pan, W, H);
       camera.updateMatrixWorld();
       return;
     }
@@ -332,8 +370,10 @@ export function makeKioskRig(model: THREE.Object3D) {
         if (sim.phase === "held") go(l, "take");
       } else if (l.stage === "take" && sim.phase === "free") go(l, "done");
 
-      // The page's scroll carries the camera, which eases after it
-      const wanted = l.scrolled();
+      // The page's scroll carries the camera, which eases after it (in a
+      // room, the printing does)
+      const wanted = l.whole ? (l.stage === "printing" || l.stage === "take" || l.stage === "done" ? 1 : 0) : l.scrolled();
+      if (l.whole) walked = still ? (l.near ?? 0) : THREE.MathUtils.damp(walked, l.near ?? 0, WALK, dt);
       down = still ? wanted : THREE.MathUtils.damp(down, wanted, FOLLOW, dt);
       if (Math.abs(down - wanted) < 0.0005) down = wanted;
       if (low !== down > 0.5) {
@@ -342,10 +382,10 @@ export function makeKioskRig(model: THREE.Object3D) {
       }
       placeCamera();
       crt.mesh.updateWorldMatrix(true, false);
-      const atForm = l.stage === "idle" && down < 0.04;
+      // (In a room, once walked up to it)
+      const atForm = l.stage === "idle" && down < 0.04 && (!l.whole || walked > 0.9);
       overPicture(l.nameEl, SCREEN_FIELDS.name, atForm);
-      // (Seen whole, the screen is small: the whole of it pays)
-      overPicture(l.payEl, l.whole ? WHOLE_SCREEN : SCREEN_FIELDS.pay, atForm);
+      overPicture(l.payEl, SCREEN_FIELDS.pay, atForm);
       if (l.readerEl) {
         reader.mesh.updateWorldMatrix(true, false);
         const corner = (x: number, y: number) => {

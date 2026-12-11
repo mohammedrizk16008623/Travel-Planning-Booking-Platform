@@ -687,16 +687,28 @@ nav:has(~ #main-content .journey-stage) {
   }
 }
 
-/* The departure hall (terminal-hall.webp, 1672 x 941): it covers the hall,
-   standing on its floor, the ceiling cropped first on a wide screen. Its
-   glass runs from 12% to 78.3% of its height */
+/* The hall's glass wall, close to (JourneyKiosk scales it as the camera
+   walks up to the kiosk, and it goes a little out of focus) */
+.hall-near {
+  position: absolute;
+  inset: 0;
+  transition: filter 1.6s ease-in-out;
+}
+.terminal-hall[data-near] .hall-near {
+  filter: blur(1.5px);
+}
+/* The departure hall (terminal-hall.webp, 1672 x 941), only its glass wall:
+   from 30% to 86% of its height in view (its ceiling and most of its floor
+   cropped), so 1.78 times the hall's height, wider still on a wide screen.
+   Its glass runs from 12% to 78.4% of its height, in panes, and the view is
+   centred on 55% of its width */
 .hall-picture {
   position: absolute;
   left: 50%;
   bottom: 0;
-  width: max(100%, calc(var(--hall-h) * 1672 / 941));
+  width: max(150%, calc(var(--hall-h) * 1.785 * 1672 / 941));
   aspect-ratio: 1672 / 941;
-  translate: -50% 0;
+  translate: -55% 14%;
 }
 .hall-room {
   position: absolute;
@@ -704,51 +716,50 @@ nav:has(~ #main-content .journey-stage) {
   width: 100%;
   height: 100%;
 }
-/* The apron outside (terminal-apron.webp, 2000 x 667), its near edge at the
-   glass's foot: 59.3% of the hall picture's height, so its top at 19% */
+/* The apron outside (terminal-apron.webp, 2000 x 667), far off: its horizon
+   two-thirds down the lower panes, the rest of it hidden by the floor */
 .hall-apron {
   position: absolute;
   left: 0;
-  bottom: 21.7%;
+  top: 28.4%;
   width: 100%;
   height: auto;
   max-width: none;
 }
-/* The sky in the glass, over the airport's roofs: where the hall zooms
-   from, and where the plane flies off */
+/* The pane the hall pulls back from, the sky in it over the airport's
+   roofs: the lower row's, in the middle (the picture's pane between its
+   mullions, 662..851 by 397..738 of 1672 x 941) */
 .hall-sky {
   position: absolute;
-  inset-inline: 0;
-  top: 12%;
-  height: 26%;
+  left: 39.6%;
+  width: 11.3%;
+  top: 42.2%;
+  height: 36.2%;
 }
 
-/* The kiosk, close by, the whole machine standing on the floor */
+/* The kiosk: its scene's box is the whole hall, the machine standing on the
+   floor in it, to the right (kioskRig.ts, KioskLink.stand) */
 .terminal-kiosk {
   position: absolute;
   z-index: 1;
-  top: 4%;
-  bottom: 1%;
-  right: max(0.5rem, 3vw);
-  width: min(34rem, 38vw);
+  inset: 0;
 }
-/* The check-out card, on the floor of the hall */
+/* The check-out card, small, at the left of the floor */
 .terminal-desk {
   position: absolute;
   z-index: 1;
-  /* Just left of the kiosk, clear of the seats by the glass */
-  right: calc(max(0.5rem, 3vw) + min(34rem, 38vw) + 1.5vw);
-  bottom: 1.5rem;
+  left: max(1rem, 3vw);
+  bottom: 1.25rem;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  width: min(25rem, 36vw);
-  max-height: calc(100% - 7rem);
+  gap: 0.85rem;
+  width: min(21rem, 34vw);
+  max-height: calc(100% - 4rem);
   overflow-y: auto;
   border: 1.5px solid var(--color-navy);
   background: var(--color-cream-light);
-  box-shadow: 0.45rem 0.45rem 0 var(--color-magenta);
-  padding: 1.25rem 1.35rem;
+  box-shadow: 0.4rem 0.4rem 0 var(--color-magenta);
+  padding: 1rem 1.1rem;
 }
 /* On a phone: the kiosk on top, the card under it, both standing in the
    hall, its picture filling the whole height */
@@ -766,12 +777,13 @@ nav:has(~ #main-content .journey-stage) {
     width: auto;
     min-width: 100%;
     height: 100%;
+    translate: -50% 0;
   }
   .terminal-kiosk {
     position: relative;
     inset: auto;
     width: 100%;
-    height: 26rem;
+    height: 30rem;
   }
   .terminal-desk {
     position: relative;
@@ -905,6 +917,9 @@ nav:has(~ #main-content .journey-stage) {
   .terminal-tap i,
   .pay-card-in {
     animation-duration: 1ms;
+  }
+  .hall-near {
+    transition-duration: 1ms;
   }
 }
 

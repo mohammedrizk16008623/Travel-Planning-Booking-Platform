@@ -22,7 +22,7 @@ import Airliner from "@/components/scene/Airliner";
 import { CABIN_SPANS, loadCabin, type TopView } from "@/components/scene/cabinCut";
 import { CABIN_ZONES, CX, type CabinId } from "@/components/scene/cabinShape";
 import { EXHAUST, makeFlight, type FlightOptions, type Vec3 } from "@/components/scene/flight";
-import { fitFrame } from "@/components/scene/framing";
+import { FRAME_FOV, fitFrame } from "@/components/scene/framing";
 import Ribbon from "@/components/scene/Ribbon";
 import Sky from "@/components/scene/Sky";
 import SkyClouds from "@/components/scene/SkyClouds";
@@ -123,7 +123,11 @@ const AWAY = 0.085;
 /** Where the plane is carried to in the glass (shares of its width from
  * the side it flies away from, and of its height): low over the terminal's
  * roof, with the whole glass to fly across */
-const SPOT = { x: 0.24, y: 0.78 };
+const SPOT = { x: 0.5, y: 0.5 };
+// How far the camera itself pulls back as the hall does: the clouds, the
+// wind and the plane all go smaller together, as the sky seen far off
+// through the glass, the clouds coming up into it
+const AWAY_ZOOM = 0.42;
 // The turn between the outbound and the return (seconds)
 const TURN = 1.4;
 
@@ -317,6 +321,8 @@ function makeRig() {
     .catch(() => {});
   // The clouds part as the camera goes down to the seats
   const cloudsApart = { current: 0 };
+  // ...and come up into the terminal's glass as the hall pulls back from it
+  const cloudLift = { current: 0 };
   const m: { current: Move } = { current: {
     shown: "cabin",
     phase: "arrive",
@@ -455,7 +461,8 @@ function makeRig() {
    * away when it came up without the pull, after a reload) */
   const pulled = () => {
     const s = m.current;
-    const el = link.current.windowEl;
+    // (The hall's own zoom: the picture in it comes a little closer later)
+    const el = link.current.windowEl?.closest<HTMLElement>(".terminal-hall");
     if (!el || !el.offsetWidth) return 0;
     const zoom = Math.max(el.getBoundingClientRect().width / el.offsetWidth, 1);
     if (!s.zoomFrom) s.zoomFrom = zoom;
@@ -470,7 +477,7 @@ function makeRig() {
     const r = el.getBoundingClientRect();
     const c = stageEl.getBoundingClientRect();
     const x = r.left - c.left + r.width * (dir > 0 ? SPOT.x : 1 - SPOT.x);
-    const y = r.top - c.top + r.height * SPOT.y;
+    const y = r.top - c.top + r.height * Number(el.dataset.spot ?? SPOT.y);
     const z = v.copy(at).project(camera).z;
     return spot.set((x / W) * 2 - 1, 1 - (y / H) * 2, z).unproject(camera);
   };
@@ -599,20 +606,23 @@ function makeRig() {
     o.scale.setScalar(fit);
     o.position.set(dir * off, 0, 0);
     o.quaternion.identity();
+    // How far the hall has pulled back from its glass, on the kiosk step
+    const back = s.shown === "away" ? pulled() : 0;
     // How big the plane is now, against its size in flight
     let small = 1;
     if (s.leaving >= 0 && !away.out) {
       // Waiting for the glass to come up; then, as the hall pulls back, off
       // into the distance to its SPOT, flying on along its nose
       if (l.windowEl) s.leaving += dt;
-      const e = pulled();
-      small = THREE.MathUtils.lerp(1, AWAY, e);
+      const e = back;
+      // (Against the camera's own pull back, AWAY in the end)
+      small = THREE.MathUtils.lerp(1, AWAY / AWAY_ZOOM, e);
       o.scale.setScalar(fit * small);
       o.updateMatrixWorld(true);
       cur.body.localToWorld(mid.copy(MIDDLE));
       away.from ??= mid.clone();
       const speed = DRIFT.cruise * Math.min(s.leaving / DRIFT.ramp, 1);
-      away.onward += speed * dt * Math.max(small, AWAY * 4);
+      away.onward += speed * dt * Math.max(small, (AWAY * 4) / AWAY_ZOOM);
       // (spotAt uses v, so the heading comes after it)
       const target = spotAt(away.from, dir, W, H);
       v.set(-1, 0, 0).applyQuaternion(cur.rest.quaternion).setZ(0).normalize();
@@ -651,6 +661,7 @@ function makeRig() {
 
     // Shots: the hero's frame, or looking down over the seats from the side
     // of the plane the camera was on
+    camera.zoom = THREE.MathUtils.lerp(1, AWAY_ZOOM, back);
     fitFrame(camera, aspect);
     horizonLift.value = 0;
     const frameFov = camera.fov;
@@ -804,6 +815,16 @@ function makeRig() {
     if (inset > 0.5) camera.setViewOffset(W, H, inset / 2, 0, W, H);
     else camera.clearViewOffset();
     camera.updateMatrixWorld();
+    // The clouds' band brought up to the middle of the glass's pane (in
+    // frame heights, as SkyClouds places them)
+    cloudLift.current = 0;
+    const pane = back > 0 ? l.windowEl : null;
+    if (pane && stageEl) {
+      const r = pane.getBoundingClientRect();
+      const ndc = 1 - ((r.top + r.height / 2 - stageEl.getBoundingClientRect().top) / H) * 2;
+      const tall = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / (2 * Math.tan(THREE.MathUtils.degToRad(FRAME_FOV / 2)) * camera.zoom);
+      cloudLift.current = back * ndc * tall;
+    }
     if (d) {
       // Pixels per metre along the rows, for dragging them
       v.set(d.root.position.x + s.pan, d.root.position.y, 0);
@@ -890,6 +911,7 @@ function makeRig() {
     top,
     plane,
     cloudsApart,
+    cloudLift,
     attach(to: RefObject<JourneyLink>) {
       link = to;
       top.current.chosen = to.current.chosen;
@@ -926,7 +948,7 @@ function World({ link, host }: { link: RefObject<JourneyLink>; host: RefObject<H
   return (
     <>
       <primitive object={rig.plane.sky}>
-        <SkyClouds progress={zero} layers={CLOUDS} part={rig.cloudsApart} />
+        <SkyClouds progress={zero} layers={CLOUDS} part={rig.cloudsApart} lift={rig.cloudLift} />
         <SkyWind patches={WIND} turn={rig.plane.skyTurn} />
       </primitive>
       <primitive object={rig.plane.streaks.outer}>
