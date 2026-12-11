@@ -3117,3 +3117,28 @@ How the output was used:
   phone, with the forced WebGL2 fallback (`?webgl`) and `?flat`. The real
   Stripe payment was not run here.
 ================================================
+
+================================================
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22, PAY-01
+
+Prompt:
+Don't make the clouds open; make them slide like a thin layer of clouds,
+closer ones moving a lot and far ones a little (true parallax), the clouds
+spreading out smoothly and then zooming out into the window so it feels
+more progressive. Also make the plane shake a bit when it is level, to show
+motion, and maybe shift a little forward.
+
+How the output was used:
+- The sky's three cloud layers now rise by their own depth as the camera
+  sinks (near ones a lot, far ones a little); the low clouds no longer blow
+  apart.
+- The near cloud layer no longer splits. It holds over the window until the
+  hall's view starts coming out of its glass, then lifts away and spreads
+  out as that view pulls back (or on its own after 8 seconds if the hall
+  never comes).
+- Once level, the plane bumps along a little more and eases forward.
+- Checked frame by frame in the local preview at 1920x945 and on a phone.
+================================================

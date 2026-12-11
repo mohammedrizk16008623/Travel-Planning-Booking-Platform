@@ -117,35 +117,48 @@ type FoldPlan = { chosen: number; open: number; shrink: number; rank: number[] }
 const PULL = 1.1;
 // Coming down through the clouds to land, as the roof closes (seconds from
 // then), the way the home page's camera sinks into its cloud deck: the plane
-// levels off (turned `view` to show a little of its belly, gear still up);
-// the camera sinks with it, so the sky's cloud horizon comes up
-// (`horizon`, frame heights, and the sea swelling by `sea`), every cloud
-// rises up the frame (`clouds`) and the low ones, under the frame's `low`
-// line, blow apart to the sides; the near deck comes up from under the frame
-// (`deck`, over `rise`) until it fills the window, and the plane glides on
-// down into it, its nose dipped by `glide` (radians, the trails lined up
-// behind it), `run` world units along its path over `fall`. The glass comes up at `end`, behind the
-// deck, and with it the sky as seen from under the clouds (no cloud
-// horizon); then the deck splits from the middle over `open` seconds, rising
-// on (`deckOn`), and the hall is there
+// levels off (turned `view` to show a little of its belly, gear still up),
+// bumping along a little more (`bump`, times the cruise's shake) and easing
+// `forward` (world units); the camera sinks with it, so the sky's cloud
+// horizon comes up a little (`horizon`, frame heights, and the sea swelling
+// by `sea`) and every cloud rises up the frame, each by as much as its depth
+// makes it (`clouds` for the nearest of the sky's layers, PARALLAX). A thin
+// near layer comes up from under the frame (`deck`, over `rise`) until it
+// fills the window, and the plane glides on down into it, its nose dipped
+// by `glide` (radians, the trails lined up behind it), `run` world units
+// along its path over `fall`. The glass comes up at `end`, behind the
+// layer, and with it the sky as seen from under the clouds (no cloud
+// horizon, no low clouds) and the layer holds over the window until the
+// hall's view starts coming out of its glass; then the layer goes on up out
+// of the window (`deckOn` more) as that view comes out over its first
+// `clear` share, spreading out (`spread`) as it passes (or, with no hall
+// after `wait` seconds, over `open` seconds on its own)
 const DESCEND = {
   level: [0.15, 1.4],
   sink: [0.2, 3.2],
-  part: [0.4, 2.4],
   fall: [1.2, 3.1],
   rise: [0.9, 3],
   end: 3.2,
-  open: 1.9,
+  open: 2.2,
+  wait: 8,
+  clear: [0, 0.5],
   view: 0.14,
-  horizon: 0.45,
-  sea: 0.35,
+  bump: 1.8,
+  forward: 0.5,
+  horizon: 0.22,
+  sea: 0.22,
   clouds: 0.9,
   deck: 1.32,
-  deckOn: 0.45,
+  deckOn: 1.6,
+  spread: 0.35,
   glide: -0.13,
   run: 3.4,
   low: -0.05,
 } as const;
+// How far each of the sky's cloud layers (far, middle, near: heroClouds.ts)
+// moves for the camera sinking, as a share of the near one's: one over its
+// distance from the camera (at z 12, the layers at -40, -15 and -4)
+const PARALLAX = [16 / 52, 16 / 27, 1];
 
 // The near cloud deck the plane comes down into, under the frame until then
 // (as the home page's, HeroShot.tsx): staggered rows of the big cloud
@@ -378,11 +391,13 @@ function makeRig() {
   // ...and come up into the terminal's glass as the hall pulls back from it,
   // the low ones having parted for the plane coming in to land
   const cloudLift = { current: 0 };
+  // Each of the sky's cloud layers lifted on its own, by its depth
+  const layerLift = CLOUDS.map(() => ({ current: 0 }));
   const lowApart = { current: 0 };
   const partLow = { below: DESCEND.low, part: lowApart };
   // The near deck the plane comes down into: how far it has come up, and
   // split apart, and only there while coming down to land
-  const mist = { layers: cloudDeck(), lift: { current: 0 }, part: { current: 0 }, group: new THREE.Group() };
+  const mist = { layers: cloudDeck(), lift: { current: 0 }, group: new THREE.Group() };
   mist.group.visible = false;
   // How much of the sky's cloud horizon shows: none once under the clouds
   const band = { current: 1 };
@@ -634,22 +649,23 @@ function makeRig() {
     if (level > 0) cur.body.quaternion.slerp(levelQ, level);
     // (Its wheels stay up up here: they come down for the landing outside the hall)
     plane.gear.current = 0;
-    lowApart.current = landing >= 0 ? win(landing, DESCEND.part) : s.still ? 0 : THREE.MathUtils.damp(lowApart.current, 0, 2, dt);
     // (After a reload the hall is up already: nothing left to see land)
     if (landing >= 0 && s.phase === "pull" && l.windowEl) {
       gone = true;
-      since = DESCEND.open;
+      since = DESCEND.wait + DESCEND.open;
     }
     if (landing < 0) since = -1;
-    else if (since >= 0) since = s.still ? DESCEND.open : since + dt;
+    else if (since >= 0) since = s.still ? DESCEND.wait + DESCEND.open : since + dt;
     // The camera sinking with the plane (until the glass is up, behind the
-    // deck), and the deck splitting over the hall after
+    // layer), and the layer going on up out of the window after, spreading
     const sunk = landing < 0 || since >= 0 ? 0 : win(landing, DESCEND.sink);
-    const opened = since < 0 ? 0 : win(since, [0, DESCEND.open]);
+    const opened = since < 0 ? 0 : Math.max(win(pulled(), DESCEND.clear), win(since, [DESCEND.wait, DESCEND.wait + DESCEND.open]));
     mist.group.visible = landing >= 0 && opened < 1;
     mist.lift.current = landing < 0 ? 0 : DESCEND.deck * (since >= 0 ? 1 : win(landing, DESCEND.rise)) + DESCEND.deckOn * opened;
+    mist.group.scale.set(1 + DESCEND.spread * opened, 1 + DESCEND.spread * opened, 1);
     band.current = since >= 0 ? 0 : landing >= 0 || s.still ? 1 : THREE.MathUtils.damp(band.current, 1, 2, dt);
-    mist.part.current = opened;
+    // Under the clouds the low ones are gone (swapped behind the layer)
+    lowApart.current = since >= 0 ? 1 : landing >= 0 || s.still ? 0 : THREE.MathUtils.damp(lowApart.current, 0, 2, dt);
     head.trails = s.still ? head.plane : THREE.MathUtils.damp(head.trails, head.plane, 4.5, dt);
     head.wind = s.still ? head.plane : THREE.MathUtils.damp(head.wind, head.plane, 1.8, dt);
     skyTurn.current = head.wind;
@@ -684,9 +700,12 @@ function makeRig() {
       o.position.y += went * Math.sin(DESCEND.glide);
       o.quaternion.setFromAxisAngle(zAxis, dip);
     }
+    if (landing >= 0) o.position.x += dir * DESCEND.forward * level;
     if (!s.still) {
-      o.position.x += SHAKE * 0.4 * (Math.sin(t * 1.1 + 1.3) * 0.7 + Math.sin(t * 5.3) * 0.3);
-      o.position.y += SHAKE * (Math.sin(t * 1.7) * 0.55 + Math.sin(t * 4.1 + 0.7) * 0.3 + Math.sin(t * 9.7 + 2) * 0.15);
+      // Bumping along a little more once level, coming down
+      const bumpy = 1 + (DESCEND.bump - 1) * level;
+      o.position.x += bumpy * SHAKE * 0.4 * (Math.sin(t * 1.1 + 1.3) * 0.7 + Math.sin(t * 5.3) * 0.3);
+      o.position.y += bumpy * SHAKE * (Math.sin(t * 1.7) * 0.55 + Math.sin(t * 4.1 + 0.7) * 0.3 + Math.sin(t * 9.7 + 2) * 0.15);
       axis.set(Math.sin(t * 0.9), 0.3 * Math.sin(t * 1.3 + 2), 1).normalize();
       o.quaternion.premultiply(knock.setFromAxisAngle(axis, SHAKE_TURN * (Math.sin(t * 2.3 + 0.4) * 0.6 + Math.sin(t * 6.1) * 0.4)));
     }
@@ -876,7 +895,7 @@ function makeRig() {
       const tall = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / (2 * Math.tan(THREE.MathUtils.degToRad(FRAME_FOV / 2)) * camera.zoom);
       cloudLift.current = back * ndc * tall;
     }
-    cloudLift.current += DESCEND.clouds * sunk;
+    layerLift.forEach((r, i) => (r.current = cloudLift.current + DESCEND.clouds * PARALLAX[i] * sunk));
     if (d) {
       // Pixels per metre along the rows, for dragging them
       v.set(d.root.position.x + s.pan, d.root.position.y, 0);
@@ -963,7 +982,7 @@ function makeRig() {
     top,
     plane,
     cloudsApart,
-    cloudLift,
+    layerLift,
     partLow,
     mist,
     band,
@@ -1004,9 +1023,11 @@ function World({ link, host }: { link: RefObject<JourneyLink>; host: RefObject<H
     <>
       <Sky progress={zero} band={rig.band} />
       <primitive object={rig.plane.sky}>
-        <SkyClouds progress={zero} layers={CLOUDS} part={rig.cloudsApart} lift={rig.cloudLift} partLow={rig.partLow} />
+        {CLOUDS.map((layer, i) => (
+          <SkyClouds key={i} progress={zero} layers={[layer]} part={rig.cloudsApart} lift={rig.layerLift[i]} partLow={rig.partLow} />
+        ))}
         <primitive object={rig.mist.group}>
-          <SkyClouds progress={zero} layers={rig.mist.layers} part={rig.mist.part} lift={rig.mist.lift} />
+          <SkyClouds progress={zero} layers={rig.mist.layers} lift={rig.mist.lift} />
         </primitive>
         <SkyWind patches={WIND} turn={rig.plane.skyTurn} />
       </primitive>
