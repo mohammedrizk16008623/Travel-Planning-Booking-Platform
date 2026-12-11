@@ -49,3 +49,9 @@ export interface TypedPassengers { adults: number; children: number; infants: nu
 export type FlightSearchResponse = (FlightSearchPage & { passengers?: TypedPassengers; tripType?: undefined }) | {
   tripType: "round-trip"; passengers: TypedPassengers; outbound: FlightSearchPage; return: FlightSearchPage; message?: string;
 };
+export interface SeatMap {
+  bookingId: string; leg: "outbound" | "return"; flightNumber: string; cabinClass: string; departureTime: string;
+  canSelect: boolean; reason: string | null; seatLetters: string; seatsFree: number;
+  rows: { row: number; seats: { seat: string; status: "free" | "taken" | "mine"; passengerIndex: number | null }[] }[];
+  passengers: { passengerIndex: number; name: string; type: "Adult" | "Child" | "Infant"; seat: string | null }[];
+}
