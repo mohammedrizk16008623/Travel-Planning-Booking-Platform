@@ -177,6 +177,7 @@ describe('GET /api/itineraries/:id/flights (ITN-26)', () => {
         passengers: { adults: 1, children: 0, infants: 0 },
         cabin: null,
         page: 1,
+        returnPage: 1,
       });
       expect(res.body).toEqual({
         searchContext: {
@@ -206,7 +207,7 @@ describe('GET /api/itineraries/:id/flights (ITN-26)', () => {
     it('uses overrides when given, passing passengers and cabin through', async () => {
       await get(
         'origin=CDG&departureDate=2027-02-28&returnDate=2027-03-10' +
-          '&adults=2&children=1&infants=1&cabin=Business&page=2',
+          '&adults=2&children=1&infants=1&cabin=Business&page=2&returnPage=3',
       ).expect(200);
 
       expect(flightSearch.search).toHaveBeenCalledWith({
@@ -217,6 +218,7 @@ describe('GET /api/itineraries/:id/flights (ITN-26)', () => {
         passengers: { adults: 2, children: 1, infants: 1 },
         cabin: 'Business',
         page: 2,
+        returnPage: 3,
       });
     });
 
