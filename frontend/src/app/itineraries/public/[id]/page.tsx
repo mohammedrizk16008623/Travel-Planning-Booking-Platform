@@ -11,6 +11,7 @@ import { BUDGET_CATEGORIES, TRANSPORT_MODES, type Day, type PublicItinerary } fr
 import { ui } from "@/features/itineraries/ui";
 import { errorMessage } from "@/features/platform/errors";
 import { loginUrl } from "@/features/platform/navigation";
+import { ReportButton } from "@/features/blog/components/ReportButton";
 import { serverApi } from "@/features/platform/server";
 
 export const metadata = { title: "Public trip" };
@@ -91,6 +92,8 @@ async function PublicItineraryView({ params }: { params: Params }) {
             </Link>
           )}
           {saved !== null && <FavouriteButton type="itinerary" id={itinerary.id} saved={saved} />}
+          {/* GEN-09: anyone signed in, but the author, can report the trip */}
+          {user && !mine && <ReportButton contentType="itinerary" contentId={itinerary.id} />}
         </div>
       </section>
 

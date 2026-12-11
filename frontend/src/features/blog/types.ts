@@ -134,4 +134,5 @@ export interface PostInput {
   status: PostStatus;
 }
 
-export type ReportContentType = "post" | "comment";
+/** GEN-09: what can be reported (POST /api/reports); reviews and itineraries reuse the blog's dialog */
+export type ReportContentType = "post" | "comment" | "review" | "itinerary";
