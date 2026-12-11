@@ -61,17 +61,15 @@ nav:has(~ #main-content .journey-stage) {
   transition: opacity 0.3s;
 }
 /* Seats: it carries on up off the screen (the fly-in's animation let go, so
-   its own transitions run) and stops drawing once it is out */
+   its own transitions run), whole until it is out, and stops drawing there */
 .journey-hud-top[data-gone] {
   animation: none;
-  transform: translateY(-160%);
-  opacity: 0;
+  transform: translateY(-60vh);
   visibility: hidden;
   transition:
     scale 0.6s cubic-bezier(0.5, 0, 0.2, 1),
-    transform 0.7s cubic-bezier(0.5, 0, 0.75, 0),
-    opacity 0.45s 0.25s,
-    visibility 0s 0.7s;
+    transform 0.75s cubic-bezier(0.4, 0, 0.8, 0.5),
+    visibility 0s 0.75s;
 }
 .route-chart-small {
   font-size: 0.7rem;
