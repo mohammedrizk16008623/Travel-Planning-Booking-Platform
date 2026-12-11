@@ -230,11 +230,15 @@ export class AuthService {
    */
   async verifyAccessToken(
     token: string,
+    options: { recordActivity?: boolean } = {},
   ): Promise<{ userId: string; sessionId: string }> {
     const { userId, sessionId } = await this.readToken(token, 'access');
     const user = await this.loadSessionUser(userId, sessionId);
 
-    await this.recordActivity(user, sessionId);
+    // ACC-06: a background poll (PassiveSession) does not count as activity
+    if (options.recordActivity !== false) {
+      await this.recordActivity(user, sessionId);
+    }
 
     return { userId, sessionId };
   }

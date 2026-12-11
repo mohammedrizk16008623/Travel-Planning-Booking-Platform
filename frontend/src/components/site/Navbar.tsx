@@ -14,17 +14,16 @@ import { NotificationBell } from "@/features/notifications/NotificationBell";
 
 import { ownLinks, useNavUser, type NavLink } from "./navSession";
 
-// For guests. Signed in, the bar trades Trips and the demo Checkout for the
-// person's own places (navSession.ts), so no page needs a second row of them
+// For guests. Signed in, the bar trades Trips for the person's own places
+// (navSession.ts), so no page needs a second row of them
 const LINKS: NavLink[] = [
   { href: "/#plan", label: "Plan" },
   { href: "/itineraries", label: "Trips" },
   { href: "/hotels", label: "Hotels" },
   { href: "/flights", label: "Flights" },
   { href: "/blog", label: "Stories" },
-  { href: "/checkout", label: "Checkout" },
 ];
-const SIGNED_IN = LINKS.filter((l) => l.href !== "/itineraries" && l.href !== "/checkout");
+const SIGNED_IN = LINKS.filter((l) => l.href !== "/itineraries");
 
 export default function Navbar({ darkAfter = 0.24 }: { darkAfter?: number }) {
   const [scrolled, setScrolled] = useState(false);

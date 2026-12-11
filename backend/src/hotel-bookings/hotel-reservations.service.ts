@@ -269,8 +269,12 @@ export class HotelReservationsService {
    * the full total.
    */
   private async computeRefund(booking: HotelBookingDocument) {
-    const hotel = await this.hotelModel.findById(booking.hotelId).lean();
-    const tiers = hotel?.policy?.cancellationTiers ?? [];
+    // HTL-21: the tiers the guest accepted, else (older bookings) today's
+    const tiers =
+      booking.acceptedCancellationTiers ??
+      (await this.hotelModel.findById(booking.hotelId).lean())?.policy
+        ?.cancellationTiers ??
+      [];
 
     const daysBeforeCheckIn = Math.floor(
       (booking.checkInDate.getTime() - startOfTodayUTC().getTime()) / DAY_MS,

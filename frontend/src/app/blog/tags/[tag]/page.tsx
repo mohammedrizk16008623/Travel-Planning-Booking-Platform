@@ -8,6 +8,7 @@ import { LoadError } from "@/features/blog/components/LoginRequired";
 import { Pagination } from "@/features/blog/components/Pagination";
 import { PostCard } from "@/features/blog/components/PostCard";
 import { ui } from "@/features/blog/ui";
+import { PageLoading } from "@/components/site/PageLoading";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -15,7 +16,7 @@ type SearchParams = Record<string, string | string[] | undefined>;
 export default function TagPage({ params, searchParams }: PageProps<"/blog/tags/[tag]">) {
   return (
     <main className={ui.page}>
-      <Suspense fallback={<div className={`${ui.skeleton} h-64 w-full`} aria-busy="true" />}>
+      <Suspense fallback={<PageLoading label="Loading posts" />}>
         <TagPosts params={params} searchParams={searchParams} />
       </Suspense>
     </main>

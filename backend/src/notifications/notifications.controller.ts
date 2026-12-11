@@ -21,6 +21,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
+import { PassiveSession } from '../auth/decorators/passive-session.decorator';
 import type { AuthenticatedRequest } from '../auth/guards/jwt-auth.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ParseObjectIdPipe } from '../itineraries/common/parse-object-id.pipe';
@@ -59,6 +60,8 @@ export class NotificationsController {
   }
 
   @Get('unread-count')
+  // ACC-06: the navbar bell polls this; polling is not activity
+  @PassiveSession()
   @ApiOperation({ summary: 'How many of my notifications are unread' })
   @ApiOkResponse({ description: '{ unreadCount }' })
   unreadCount(@Req() request: AuthenticatedRequest) {

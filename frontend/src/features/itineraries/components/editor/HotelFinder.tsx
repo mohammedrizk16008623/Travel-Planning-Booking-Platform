@@ -130,22 +130,20 @@ function HotelRow({
 }) {
   const load = useAction();
   const [rooms, setRooms] = useState<Room[] | null>(null);
+  // GEN-05: the rooms come 10 at a time; the picks stay while paging
+  const [roomPage, setRoomPage] = useState(1);
+  const [roomPages, setRoomPages] = useState(1);
   const [picked, setPicked] = useState<string[]>([]);
 
-  async function openRooms() {
-    const query = (page: number) => `/hotels/${hotel._id}?${new URLSearchParams({ checkIn, checkOut, page: String(page) })}`;
+  async function openRooms(page = 1) {
     const done = await load.run(
-      async () => {
-        const first = await api<HotelRooms>(query(1));
-        let all = first.availableRooms ?? [];
-        for (let page = 2; page <= (first.availableRoomsPagination?.totalPages ?? 1); page++) {
-          all = all.concat((await api<HotelRooms>(query(page))).availableRooms ?? []);
-        }
-        return all;
-      },
+      () => api<HotelRooms>(`/hotels/${hotel._id}?${new URLSearchParams({ checkIn, checkOut, page: String(page) })}`),
       { refresh: false },
     );
-    if (done.ok) setRooms(done.value);
+    if (!done.ok) return;
+    setRooms(done.value.availableRooms ?? []);
+    setRoomPage(done.value.availableRoomsPagination?.page ?? page);
+    setRoomPages(done.value.availableRoomsPagination?.totalPages ?? 1);
   }
 
   const toggle = (roomId: string) => setPicked((p) => (p.includes(roomId) ? p.filter((r) => r !== roomId) : [...p, roomId]));
@@ -174,7 +172,7 @@ function HotelRow({
         </p>
       </div>
       {rooms === null ? (
-        <button type="button" className={`${ui.link} mt-2`} onClick={openRooms} disabled={load.busy}>
+        <button type="button" className={`${ui.link} mt-2`} onClick={() => openRooms()} disabled={load.busy}>
           {load.busy ? "Loading rooms…" : "Choose rooms"}
         </button>
       ) : (
@@ -196,6 +194,19 @@ function HotelRow({
               </li>
             ))}
           </ul>
+          {roomPages > 1 && (
+            <div className="mt-2 flex items-center justify-between gap-3 text-xs">
+              <button type="button" className={ui.link} disabled={load.busy || roomPage <= 1} onClick={() => openRooms(roomPage - 1)}>
+                ← Previous rooms
+              </button>
+              <span className="text-navy/60">
+                Page {roomPage} of {roomPages}
+              </span>
+              <button type="button" className={ui.link} disabled={load.busy || roomPage >= roomPages} onClick={() => openRooms(roomPage + 1)}>
+                More rooms →
+              </button>
+            </div>
+          )}
           {picked.length > 0 ? (
             <Link href={bookHref} className={`${ui.button} mt-3`}>
               Book {plural(picked.length, "room")}

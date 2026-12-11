@@ -89,6 +89,15 @@ export class HotelBooking {
   @Prop({ type: Date, default: null })
   acceptedPolicyUpdatedAt!: Date | null;
 
+  // HTL-21: the refund tiers of the accepted policy, so a later policy change
+  // never alters this booking's refund. Absent on older bookings, which fall
+  // back to the hotel's current tiers.
+  @Prop({ type: [Object], default: undefined })
+  acceptedCancellationTiers?: {
+    daysBeforeCheckIn: number;
+    refundPercentage: number;
+  }[];
+
   // Set atomically when Stripe payment confirms this booking.
   @Prop({ type: String, index: true })
   stripePaymentIntentId?: string;

@@ -290,6 +290,9 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
           currency: PLATFORM_CURRENCY,
           policiesAcceptedAt: acceptedPolicyUpdatedAt ? new Date() : null,
           acceptedPolicyUpdatedAt,
+          ...(acceptedPolicyUpdatedAt
+            ? { acceptedCancellationTiers: tiersOf(hotel.policy) }
+            : {}),
         },
       ],
       { session },
@@ -450,4 +453,22 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
       holdMinutes: HOLD_MINUTES,
     };
   }
+}
+
+/** HTL-21: a plain copy of a hotel policy's refund tiers, kept on the booking. */
+function tiersOf(
+  policy:
+    | {
+        cancellationTiers?: {
+          daysBeforeCheckIn: number;
+          refundPercentage: number;
+        }[];
+      }
+    | null
+    | undefined,
+) {
+  return (policy?.cancellationTiers ?? []).map((t) => ({
+    daysBeforeCheckIn: t.daysBeforeCheckIn,
+    refundPercentage: t.refundPercentage,
+  }));
 }

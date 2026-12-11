@@ -6,6 +6,7 @@ import { durationBetween, localClock, localDay, tierWindow } from "../format";
 import type { BookedSegment, CancellationTier, PageMeta } from "../types";
 import { statusTone, ui } from "../ui";
 import "./poster2d.css";
+import { PageLoading } from "@/components/site/PageLoading";
 
 export { ConfirmDialog } from "@/features/itineraries/components/ConfirmDialog";
 
@@ -162,12 +163,5 @@ export function ErrorNote({ message, back }: { message: string; back?: { href: s
 }
 
 export function Loading({ label }: { label: string }) {
-  return (
-    <div role="status" className="space-y-4" aria-label={label}>
-      <div className="h-10 w-2/3 animate-pulse bg-navy/10" />
-      <div className="h-40 animate-pulse border-[1.5px] border-navy/15 bg-cream-light" />
-      <div className="h-24 animate-pulse border-[1.5px] border-navy/15 bg-cream-light" />
-      <span className="sr-only">{label}</span>
-    </div>
-  );
+  return <PageLoading label={label} />;
 }

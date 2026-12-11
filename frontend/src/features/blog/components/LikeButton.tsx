@@ -29,11 +29,16 @@ export function LikeButton({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Shows the new state at once; the backend's answer then sets the real
+  // count, or the old state comes back with the error
   async function toggle() {
+    const was = liked;
     setBusy(true);
     setError(null);
+    setLiked(!was);
+    setCount((c) => Math.max(0, c + (was ? -1 : 1)));
     try {
-      const result = liked
+      const result = was
         ? await blogApi.unlike(postId)
         : await blogApi.like(postId);
       setLiked(result.liked);
@@ -41,10 +46,16 @@ export function LikeButton({
       void refreshBlogPages({ postId });
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
-        setLiked(true); // already liked (e.g. in another tab)
-      } else if (err instanceof ApiError && err.isNotFound && liked) {
-        setLiked(false); // already removed
+        // BLG-06: already liked in another tab. That like is in the count,
+        // so the count shown (one more than this page knew) is right
+        setLiked(true);
+        void refreshBlogPages({ postId });
+      } else if (err instanceof ApiError && err.isNotFound && was) {
+        setLiked(false); // already removed in another tab: one fewer, as shown
+        void refreshBlogPages({ postId });
       } else {
+        setLiked(was);
+        setCount((c) => Math.max(0, c + (was ? 1 : -1)));
         setError(errorMessage(err));
       }
     } finally {

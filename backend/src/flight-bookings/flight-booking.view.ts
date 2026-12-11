@@ -81,6 +81,7 @@ function passengerView(passenger: Passenger) {
       ? passenger.passportExpiry.toISOString().slice(0, 10)
       : null,
     extraBags: passenger.extraBags,
+    extraBagsWeightKg: passenger.extraBagsWeightKg ?? null,
     ticketNumber: passenger.ticketNumber ?? null,
   };
 }
@@ -226,6 +227,7 @@ export function eTicketView(booking: StoredBooking) {
       type: p.type,
       ticketNumber: p.ticketNumber,
       extraBags: p.extraBags,
+      extraBagsWeightKg: p.extraBagsWeightKg ?? null,
     })),
     flights: booking.segments.map((segment) => ({
       ...segmentView(segment),

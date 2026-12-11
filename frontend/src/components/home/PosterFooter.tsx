@@ -12,7 +12,8 @@ const COLUMNS = [
       { href: "/#plan", label: "World map" },
       { href: "/#trips", label: "Featured routes" },
       { href: "/#unfolded", label: "Itineraries" },
-      { href: "/checkout", label: "Checkout kiosk" },
+      { href: "/flights", label: "Find a flight" },
+      { href: "/hotels", label: "Find a hotel" },
     ],
   },
   {

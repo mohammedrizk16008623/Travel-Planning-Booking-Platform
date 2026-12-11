@@ -3,54 +3,19 @@
 // FLT-19 and FLT-21 inside the 3D journey: the card that pops up over the
 // seat deck once a seat is picked ("who's flying with us?"), with the seat on
 // its stub, and the airline's policies to accept before the details are sent.
-// The checks match PassengerForm.tsx; the backend checks everything again.
+// The checks are in ../passengerRules.ts, shared with PassengerForm.tsx;
+// the backend checks everything again.
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { countryOptions } from "../download";
 import { money, PASSENGER_LABEL, plural } from "../format";
-import type { FlightBookingDetail, PassengerType } from "../types";
+import type { FlightBookingDetail } from "../types";
 import { ui } from "../ui";
 import { TierTable } from "../components/parts";
+import { Field } from "../components/Field";
+import { maxKgPerBag, passengerErrors, type Draft } from "../passengerRules";
 
-export interface Draft {
-  type: PassengerType;
-  firstName: string;
-  lastName: string;
-  dateOfBirth: string;
-  nationality: string;
-  passportNumber: string;
-  passportExpiry: string;
-  extraBags: number;
-}
-
-const NAME = /^[\p{L}][\p{L}\p{M} .'-]*$/u;
-
-export function emptyDraft(type: PassengerType, saved?: FlightBookingDetail["passengers"][number]): Draft {
-  return {
-    type,
-    firstName: saved?.firstName ?? "",
-    lastName: saved?.lastName ?? "",
-    dateOfBirth: saved?.dateOfBirth ?? "",
-    nationality: saved?.nationality ?? "EG",
-    passportNumber: saved?.passportNumber ?? "",
-    passportExpiry: saved?.passportExpiry ?? "",
-    extraBags: saved?.extraBags ?? 0,
-  };
-}
-
-/** What is still missing from one passenger, in words */
-export function draftProblems(d: Draft, booking: FlightBookingDetail): string[] {
-  const international = booking.segments.some((s) => s.origin.countryCode !== s.destination.countryCode);
-  const lastArrival = booking.segments[booking.segments.length - 1].arrivalLocal.date;
-  const list: string[] = [];
-  if (!NAME.test(d.firstName.trim()) || !NAME.test(d.lastName.trim())) list.push("first and last name, in letters");
-  if (!d.dateOfBirth) list.push("date of birth");
-  if (international && !d.passportNumber) list.push("passport number (the trip crosses a border)");
-  if (d.passportNumber && !/^[A-Z0-9]{5,20}$/.test(d.passportNumber)) list.push("a passport number of 5 to 20 letters or digits");
-  if (d.passportNumber && !d.passportExpiry) list.push("passport expiry date");
-  if (d.passportExpiry && d.passportExpiry <= lastArrival) list.push("a passport valid after the trip ends");
-  return list;
-}
+export { draftProblems, emptyDraft, type Draft } from "../passengerRules";
 
 /** A modal over the 3D stage: keeps focus inside, closes on Escape */
 function Modal({ label, onClose, children, wide = false }: { label: string; onClose?: () => void; children: ReactNode; wide?: boolean }) {
@@ -89,15 +54,6 @@ function Modal({ label, onClose, children, wide = false }: { label: string; onCl
   );
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="block">
-      <span className={ui.label}>{label}</span>
-      {children}
-    </label>
-  );
-}
-
 /** One passenger's details, on a boarding-pass card with the seat on its stub */
 export function PassengerCard({
   booking,
@@ -120,8 +76,12 @@ export function PassengerCard({
   const countries = useMemo(() => countryOptions(), []);
   const [d, setD] = useState(draft);
   const [touched, setTouched] = useState(false);
-  const problems = draftProblems(d, booking);
+  const errors = passengerErrors(d, booking);
+  const problems = Object.values(errors);
+  // GEN-02: each field's error shows under it once the user tries to save
+  const err = (field: keyof typeof errors) => (touched ? errors[field] : undefined);
   const maxBags = Math.min(...booking.policies.map((p) => p.baggage.maxExtraBags), 10);
+  const kgPerBag = maxKgPerBag(booking);
   const bagPrice = booking.policies.reduce((sum, p) => sum + p.baggage.extraBagPrice, 0);
   const lastArrival = booking.segments[booking.segments.length - 1].arrivalLocal.date;
   const international = booking.segments.some((s) => s.origin.countryCode !== s.destination.countryCode);
@@ -133,7 +93,8 @@ export function PassengerCard({
     e.preventDefault();
     setTouched(true);
     if (problems.length) return;
-    onSave({ ...d, firstName: d.firstName.trim(), lastName: d.lastName.trim(), extraBags: d.type === "infant" ? 0 : d.extraBags });
+    const bags = d.type === "infant" ? 0 : d.extraBags;
+    onSave({ ...d, firstName: d.firstName.trim(), lastName: d.lastName.trim(), extraBags: bags, extraBagsWeightKg: bags ? d.extraBagsWeightKg.trim() : "" });
   };
 
   return (
@@ -153,13 +114,13 @@ export function PassengerCard({
 
         <div className="relative grid md:grid-cols-[minmax(0,1fr)_12rem]">
           <div className="grid gap-4 p-5 sm:grid-cols-2">
-            <Field label="First name">
+            <Field label="First name" error={err("firstName")}>
               <input className={ui.input} autoComplete={index === 0 ? "given-name" : "off"} maxLength={50} value={d.firstName} onChange={(e) => update({ firstName: e.target.value })} />
             </Field>
-            <Field label="Last name">
+            <Field label="Last name" error={err("lastName")}>
               <input className={ui.input} autoComplete={index === 0 ? "family-name" : "off"} maxLength={50} value={d.lastName} onChange={(e) => update({ lastName: e.target.value })} />
             </Field>
-            <Field label="Date of birth">
+            <Field label="Date of birth" error={err("dateOfBirth")}>
               <input type="date" className={ui.input} value={d.dateOfBirth} max={new Date().toISOString().slice(0, 10)} onChange={(e) => update({ dateOfBirth: e.target.value })} />
             </Field>
             <Field label="Nationality">
@@ -171,7 +132,7 @@ export function PassengerCard({
                 ))}
               </select>
             </Field>
-            <Field label={international ? "Passport number" : "Passport number (optional)"}>
+            <Field label={international ? "Passport number" : "Passport number (optional)"} error={err("passportNumber")}>
               <input
                 className={`${ui.input} uppercase tracking-[0.12em]`}
                 maxLength={20}
@@ -179,7 +140,7 @@ export function PassengerCard({
                 onChange={(e) => update({ passportNumber: e.target.value.toUpperCase().replace(/\s/g, ""), ...(e.target.value ? {} : { passportExpiry: "" }) })}
               />
             </Field>
-            <Field label="Passport expiry">
+            <Field label="Passport expiry" error={err("passportExpiry")}>
               <input type="date" className={ui.input} value={d.passportExpiry} min={lastArrival} disabled={!d.passportNumber} onChange={(e) => update({ passportExpiry: e.target.value })} />
             </Field>
             {d.type !== "infant" && maxBags > 0 && (
@@ -201,11 +162,16 @@ export function PassengerCard({
                     {money(bagPrice, booking.price.currency)} each for the whole trip, up to {plural(maxBags, "bag")}
                   </span>
                 </div>
+                {d.extraBags > 0 && (
+                  <Field label={`Total weight of the extra bags (kg, at most ${d.extraBags * kgPerBag})`} error={err("extraBagsWeightKg")} className="mt-3 block max-w-xs">
+                    <input className={ui.input} inputMode="decimal" value={d.extraBagsWeightKg} onChange={(e) => update({ extraBagsWeightKg: e.target.value.replace(",", ".") })} />
+                  </Field>
+                )}
               </div>
             )}
             {touched && problems.length > 0 && (
               <p role="alert" className={`${ui.error} sm:col-span-2`}>
-                Still needed: {problems.join(", ")}.
+                {problems.length === 1 ? "One field needs a fix." : `${problems.length} fields need a fix.`} See the notes under them.
               </p>
             )}
           </div>

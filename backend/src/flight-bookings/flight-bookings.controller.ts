@@ -247,6 +247,23 @@ export class FlightBookingsController {
     return this.myBookings.getMine(userId, id);
   }
 
+  @Post(':id/release-hold')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Give back the seats of my unpaid hold (FLT-22)',
+    description:
+      'Ends a Pending Payment hold before payment starts, for a traveller who goes back to choose other cabins. A booking no longer on hold answers released: false.',
+  })
+  @ApiOkResponse({ description: '{ released: boolean }' })
+  @ApiNotFoundResponse({ description: 'No such booking of mine' })
+  @ApiConflictResponse({ description: 'Payment has already started' })
+  releaseHold(
+    @CurrentUserId() userId: string,
+    @Param('id', ParseObjectIdPipe) id: string,
+  ) {
+    return this.bookings.releaseMyHold(userId, id);
+  }
+
   @Post(':id/cancel')
   @HttpCode(200)
   @ApiOperation({

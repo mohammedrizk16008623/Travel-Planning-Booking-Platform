@@ -30,6 +30,8 @@ export function validateFlightSearch(search: NormalizedFlightSearch): string[] {
   if (!/^[A-Z]{3}$/.test(search.departureAirport)) errors.push("Choose a departure airport."); if (!/^[A-Z]{3}$/.test(search.arrivalAirport)) errors.push("Choose an arrival airport.");
   if (search.departureAirport && search.departureAirport === search.arrivalAirport) errors.push("Departure and arrival airports must be different."); if (!/^\d{4}-\d{2}-\d{2}$/.test(search.departureDate)) errors.push("Choose a departure date.");
   if (search.returnDate && search.returnDate < search.departureDate) errors.push("Return date cannot be before departure."); if (search.infants > search.adults) errors.push("Each infant must travel with an adult.");
+  // FLT-22: a booking takes at most 9 travellers, infants included (MAX_PASSENGERS in the backend)
+  if (search.adults + search.children + search.infants > 9) errors.push("At most 9 travellers per booking, infants included.");
   const min = search.minPrice === "" ? undefined : Number(search.minPrice); const max = search.maxPrice === "" ? undefined : Number(search.maxPrice);
   if (min !== undefined && (!Number.isFinite(min) || min < 0)) errors.push("Minimum price must be zero or more."); if (max !== undefined && (!Number.isFinite(max) || max < 0)) errors.push("Maximum price must be zero or more."); if (min !== undefined && max !== undefined && min > max) errors.push("Minimum price cannot exceed maximum price."); return errors;
 }

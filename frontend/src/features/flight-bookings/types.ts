@@ -90,6 +90,8 @@ export interface BookedPassenger {
   passportNumber: string | null;
   passportExpiry: string | null;
   extraBags: number;
+  /** FLT-19: the extra bags' total kg, null without extra bags */
+  extraBagsWeightKg: number | null;
   ticketNumber: string | null;
 }
 
@@ -177,7 +179,7 @@ export interface FlightTicket {
   bookingReference: string;
   status: FlightBookingStatus;
   issuedAt: string;
-  passengers: { name: string; type: PassengerType; ticketNumber: string; extraBags: number }[];
+  passengers: { name: string; type: PassengerType; ticketNumber: string; extraBags: number; extraBagsWeightKg: number | null }[];
   flights: (BookedSegment & { baggageAllowance: { includedBags: number; maxKgPerBag: number } })[];
   totalPaid: number;
   currency: string;
@@ -270,7 +272,7 @@ export interface AirlineFlightBookings {
     cabinClass: CabinClass | null;
     passengerCounts: PassengerCounts;
     seats: number;
-    passengers: { type: PassengerType; firstName: string; lastName: string; ticketNumber: string | null; extraBags: number }[];
+    passengers: { type: PassengerType; firstName: string; lastName: string; ticketNumber: string | null; extraBags: number; extraBagsWeightKg: number | null }[];
     amountForThisFlight: number;
     currency: string;
     holdExpiresAt: string | null;

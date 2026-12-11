@@ -10,6 +10,7 @@ import {
   IsInt,
   IsISO31661Alpha2,
   IsMongoId,
+  IsNumber,
   IsOptional,
   IsString,
   Matches,
@@ -91,6 +92,18 @@ export class PassengerDetailsDto {
   @Min(0)
   @Max(10)
   extraBags: number = 0;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    example: 18.5,
+    description:
+      "FLT-19: total weight in kg of this passenger's extra bags, at most extraBags times the airline's kg per bag on every flight",
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 1, allowNaN: false, allowInfinity: false })
+  @Min(0)
+  @Max(500)
+  extraBagsWeightKg?: number;
 }
 
 /**

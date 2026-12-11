@@ -85,4 +85,56 @@ export class FlightScheduleBookingsReader implements FlightScheduleBookingReader
     const unique = new Map(rows.map((r) => [r.userId.toString(), r.userId]));
     return [...unique.values()];
   }
+
+  /**
+   * FLT-05, FLT-09, FLT-26: the open bookings of a rescheduled flight take
+   * its new times, on the leg and on the booking's first departure and last
+   * arrival, so the refund tier, the cancellation cut-off and the Completed
+   * sweep follow the real schedule.
+   */
+  async rescheduleBookings(
+    flightId: Types.ObjectId,
+    times: { departureTime: Date; arrivalTime: Date },
+    session: ClientSession,
+  ): Promise<void> {
+    const bookings = await this.bookingModel
+      .find({
+        flightIds: flightId,
+        status: {
+          $in: [
+            FlightBookingStatus.PENDING_PAYMENT,
+            FlightBookingStatus.CONFIRMED,
+          ],
+        },
+      })
+      .select('segments')
+      .session(session)
+      .lean()
+      .exec();
+    if (bookings.length === 0) return;
+    await this.bookingModel.bulkWrite(
+      bookings.map((booking) => {
+        const segments = booking.segments.map((segment) =>
+          segment.flightId.equals(flightId)
+            ? { ...segment, ...times }
+            : segment,
+        );
+        return {
+          updateOne: {
+            filter: { _id: booking._id },
+            update: {
+              $set: {
+                'segments.$[leg].departureTime': times.departureTime,
+                'segments.$[leg].arrivalTime': times.arrivalTime,
+                departureTime: segments[0].departureTime,
+                arrivalTime: segments[segments.length - 1].arrivalTime,
+              },
+            },
+            arrayFilters: [{ 'leg.flightId': flightId }],
+          },
+        };
+      }),
+      { session },
+    );
+  }
 }

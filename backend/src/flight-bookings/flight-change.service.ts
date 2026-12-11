@@ -26,6 +26,7 @@ import {
 import {
   ageOn,
   localDate,
+  extraBagsOverweight,
   passengerTypeForAge,
   round2,
   toObjectId,
@@ -497,6 +498,14 @@ export class FlightChangeService {
           throw new BadRequestException(
             `${label} has ${p.extraBags} extra bag(s), but flight ${segment.flightNumber} (${segment.cabinClass}) allows at most ${segment.baggage.maxExtraBags}.`,
           );
+        }
+        const overweight = extraBagsOverweight(
+          p.extraBags,
+          p.extraBagsWeightKg ?? 0,
+          [segment],
+        );
+        if (overweight) {
+          throw new BadRequestException(`${label}: ${overweight}`);
         }
       }
       if (

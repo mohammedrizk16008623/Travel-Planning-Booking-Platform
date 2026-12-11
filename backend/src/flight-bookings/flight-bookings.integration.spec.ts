@@ -253,6 +253,34 @@ describe('Flight bookings over HTTP', () => {
   });
 
   // ==========================================================================
+  describe('POST /api/flight-bookings/:id/release-hold (FLT-22)', () => {
+    it('gives the seats of my unpaid hold back at once', async () => {
+      const { id } = await heldBooking();
+      const response = await http()
+        .post(`/api/flight-bookings/${id}/release-hold`)
+        .set('Cookie', await as(MONA));
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ released: true });
+      expect(store.rows()[0].status).toBe(FlightBookingStatus.EXPIRED);
+
+      // A second call changes nothing.
+      const again = await http()
+        .post(`/api/flight-bookings/${id}/release-hold`)
+        .set('Cookie', await as(MONA));
+      expect(again.body).toEqual({ released: false });
+    });
+
+    it('keeps a hold whose payment has started', async () => {
+      const { id } = await heldBooking();
+      store.rows()[0].paymentStartedAt = new Date();
+      const response = await http()
+        .post(`/api/flight-bookings/${id}/release-hold`)
+        .set('Cookie', await as(MONA));
+      expect(response.status).toBe(409);
+      expect(store.rows()[0].status).toBe(FlightBookingStatus.PENDING_PAYMENT);
+    });
+  });
+
   describe('POST /api/flight-bookings/hold (FLT-22)', () => {
     it('holds seats for 10 minutes as one Pending Payment booking', async () => {
       const f = catalog.add(flight());
@@ -515,6 +543,18 @@ describe('Flight bookings over HTTP', () => {
       ).resolves.toMatchObject({ amount: 16650, currency: 'EGP' });
     });
 
+    it('records the extra bags weight within the kg per bag (FLT-19)', async () => {
+      const { id } = await heldBooking();
+      const response = await submit(id, [
+        adult('Mona', { extraBags: 2, extraBagsWeightKg: 46 }),
+      ]);
+      expect(response.status).toBe(201);
+      expect((response.body as Detail).passengers[0]).toMatchObject({
+        extraBags: 2,
+        extraBagsWeightKg: 46,
+      });
+    });
+
     it('can be sent again to correct the details while the hold is active', async () => {
       const { id } = await heldBooking();
       expect((await submit(id, [adult('Mona', { extraBags: 2 })])).status).toBe(
@@ -567,6 +607,14 @@ describe('Flight bookings over HTTP', () => {
         [adult('Mona', { passportExpiry: undefined })],
       ],
       ['too many extra bags', [adult('Mona', { extraBags: 3 })]],
+      [
+        'extra bags heavier than the kg per bag',
+        [adult('Mona', { extraBags: 1, extraBagsWeightKg: 23.5 })],
+      ],
+      [
+        'a bag weight without an extra bag',
+        [adult('Mona', { extraBags: 0, extraBagsWeightKg: 5 })],
+      ],
       ['a bad nationality', [adult('Mona', { nationality: 'XX' })]],
       ['digits in a name', [adult('M0na')]],
       ['unknown fields', [adult('Mona', { seat: '12A' })]],

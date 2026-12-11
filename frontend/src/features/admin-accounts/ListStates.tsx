@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ApiError, errorMessage } from "@/features/platform/errors";
 import type { Pagination } from "./types";
 import { ui } from "./ui";
+import { PageLoading } from "@/components/site/PageLoading";
 
 export function LoadError({ error, href }: { error: unknown; href: string }) {
   const expired = error instanceof ApiError && error.status === 401;
@@ -71,5 +72,5 @@ export function EmptyList({ message, href }: { message: string; href: string }) 
 }
 
 export function LoadingList() {
-  return <p className={ui.card} role="status">Loading administration tools…</p>;
+  return <PageLoading label="Loading administration tools" />;
 }

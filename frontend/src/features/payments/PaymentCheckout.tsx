@@ -24,6 +24,8 @@ import {
   formatPaymentAmount,
   paymentConfirmed,
   paymentNeedsAttention,
+  paymentRefundedInstead,
+  refundStatusText,
 } from "./types";
 
 const publishableKey =
@@ -168,6 +170,7 @@ export function PaymentCheckout({
   const trackedPaymentId = payment?.paymentId;
   const trackedStatus = payment?.status;
   const trackedConfirmation = payment?.bookingConfirmationStatus;
+  const trackedRefund = payment?.refundStatus;
 
   useEffect(() => {
     if (!submitted || !trackedPaymentId) return;
@@ -175,6 +178,12 @@ export function PaymentCheckout({
     if (
       (trackedStatus === "succeeded" &&
         trackedConfirmation === "confirmed") ||
+      // Refunded instead of confirmed: nothing more to wait for, unless the
+      // refund itself is still under way
+      (trackedStatus === "succeeded" &&
+        (trackedRefund === "succeeded" ||
+          trackedRefund === "failed" ||
+          trackedRefund === "reconciliation_required")) ||
       trackedStatus === "failed" ||
       trackedStatus === "canceled" ||
       trackedStatus === "reconciliation_required" ||
@@ -195,6 +204,7 @@ export function PaymentCheckout({
     trackedPaymentId,
     trackedStatus,
     trackedConfirmation,
+    trackedRefund,
     refreshPayment,
   ]);
 
@@ -428,7 +438,13 @@ export function PaymentCheckout({
             Payment status
           </h2>
 
-          {payment.status === "succeeded" ? (
+          {paymentRefundedInstead(payment) ? (
+            <p role="alert" className={ui.error}>
+              Your booking could not be confirmed (its hold ran out before
+              the payment arrived), so it was not booked.{" "}
+              {refundStatusText(payment.refundStatus)}
+            </p>
+          ) : payment.status === "succeeded" ? (
             <p role="status" className={ui.success}>
               Payment received. Waiting for the server
               to confirm your booking.

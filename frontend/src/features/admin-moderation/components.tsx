@@ -3,9 +3,10 @@ import { ApiError, errorMessage } from "@/features/platform/errors";
 import { queryString } from "./format";
 import type { PaginationInfo } from "./types";
 import { ui } from "./ui";
+import { PageLoading } from "@/components/site/PageLoading";
 
 export function Loading({ label = "Loading…" }: { label?: string }) {
-  return <p role="status" className={ui.card}>{label}</p>;
+  return <PageLoading label={label} />;
 }
 
 export function LoadProblem({ error, returnTo }: { error: unknown; returnTo: string }) {

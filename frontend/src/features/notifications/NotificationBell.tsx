@@ -10,12 +10,18 @@ import { refreshSession } from "@/features/platform/client";
 const EVERY_MS = 60_000;
 /** After a refresh fails (a guest), wait this long before trying it again. */
 const REFRESH_PAUSE_MS = 5 * 60_000;
+/** ACC-06: the bell only renews a session the user used this recently. */
+const ACTIVE_MS = 25 * 60_000;
 let refreshFailedAt = 0;
+let lastInputAt = Date.now();
 
 /**
  * GEN-01: the unread count in the navbar (GET /api/notifications/unread-count).
  * Guests see nothing: a 401 tries the refresh cookie once, then waits five
  * minutes before trying it again, and never sends anyone to the login page.
+ * ACC-06: the poll is not activity (the backend marks unread-count passive),
+ * and the bell renews the session only after a click or key press in the
+ * last 25 minutes, so an idle open tab still signs out after 30 minutes.
  * Counts again every minute, when the tab comes back into view, and when
  * the notifications page says it changed something. (No usePathname: it
  * would block prerendering of every page under cacheComponents.)
@@ -25,12 +31,18 @@ export function NotificationBell({ ink, hover }: { ink: string; hover: string })
 
   useEffect(() => {
     let alive = true;
+    const input = () => {
+      lastInputAt = Date.now();
+    };
+    window.addEventListener("pointerdown", input, { passive: true });
+    window.addEventListener("keydown", input);
     const load = async () => {
       if (document.visibilityState === "hidden") return;
       try {
         const get = () => fetch("/api/notifications/unread-count", { credentials: "same-origin", cache: "no-store" });
         let response = await get();
-        if (response.status === 401 && Date.now() - refreshFailedAt > REFRESH_PAUSE_MS) {
+        const recentlyUsed = Date.now() - lastInputAt < ACTIVE_MS;
+        if (response.status === 401 && recentlyUsed && Date.now() - refreshFailedAt > REFRESH_PAUSE_MS) {
           if (await refreshSession().catch(() => false)) response = await get();
           else refreshFailedAt = Date.now();
         }
@@ -49,6 +61,8 @@ export function NotificationBell({ ink, hover }: { ink: string; hover: string })
     return () => {
       alive = false;
       clearInterval(id);
+      window.removeEventListener("pointerdown", input);
+      window.removeEventListener("keydown", input);
       document.removeEventListener("visibilitychange", load);
       window.removeEventListener("notifications:changed", load);
     };

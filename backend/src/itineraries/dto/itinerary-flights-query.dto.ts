@@ -85,4 +85,16 @@ export class ItineraryFlightsQueryDto {
   @IsInt()
   @Min(1)
   page: number = 1;
+
+  @ApiPropertyOptional({
+    example: 1,
+    default: 1,
+    minimum: 1,
+    description: 'Page of the return flights on a round trip (FLT-12)',
+  })
+  @OptionalButNotNull()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  returnPage: number = 1;
 }

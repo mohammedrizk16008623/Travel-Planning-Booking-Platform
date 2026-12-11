@@ -727,6 +727,31 @@ nav:has(~ #main-content .journey-stage) {
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
+/* FLT-21: the whole trip, opened under the words before paying (it takes
+   the pointer, unlike the words) */
+.terminal-check {
+  margin-top: 1rem;
+  max-width: 25rem;
+  pointer-events: auto;
+  text-shadow: none;
+}
+.terminal-check summary {
+  display: inline-block;
+  cursor: pointer;
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-cream-light);
+  padding: 0.35rem 0.75rem;
+  color: var(--color-navy);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  box-shadow: 0.2rem 0.2rem 0 var(--color-magenta);
+}
+.terminal-check summary:focus-visible {
+  outline: 2px solid var(--color-magenta);
+  outline-offset: 3px;
+}
 /* Paid: what to do next, under the words (they are buttons, so they take
    the pointer) */
 .terminal-actions {

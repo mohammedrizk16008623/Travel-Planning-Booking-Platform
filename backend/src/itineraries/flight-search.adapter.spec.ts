@@ -23,6 +23,7 @@ describe('FlightSearchAdapter (ITN-26 -> FLT-11/FLT-12)', () => {
     passengers: { adults: 2, children: 1, infants: 1 },
     cabin: 'Business',
     page: 2,
+    returnPage: 3,
     ...overrides,
   });
 
@@ -50,6 +51,7 @@ describe('FlightSearchAdapter (ITN-26 -> FLT-11/FLT-12)', () => {
       infants: 1,
       cabinClass: 'Business',
       page: 2,
+      returnPage: 3,
     });
   });
 

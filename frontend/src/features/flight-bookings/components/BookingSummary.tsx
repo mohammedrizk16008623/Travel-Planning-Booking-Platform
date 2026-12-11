@@ -58,6 +58,7 @@ export function Passengers({ booking }: { booking: FlightBookingDetail }) {
               <div>
                 <p className="font-display text-2xl font-extrabold italic leading-none text-navy">{p.type === "infant" ? "LAP" : `+${p.extraBags}`}</p>
                 <p className="mt-1 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-navy/60">{p.type === "infant" ? "on a lap" : p.extraBags === 1 ? "extra bag" : "extra bags"}</p>
+                {p.extraBagsWeightKg ? <p className="text-[0.65rem] font-semibold text-navy/70">{p.extraBagsWeightKg} kg</p> : null}
               </div>
             </div>
           </li>
@@ -80,7 +81,8 @@ export function Receipt({ booking, children }: { booking: FlightBookingDetail; c
       <div className="relative z-10 mx-auto h-4 w-[calc(100%+1rem)] -translate-x-2 border-[1.5px] border-navy bg-navy shadow-[0.3rem_0.3rem_0_var(--color-magenta)]" aria-hidden>
         <span className="absolute inset-x-6 top-1/2 h-1 -translate-y-1/2 bg-ink/60" />
       </div>
-      <div className="overflow-hidden px-2">
+      {/* Above the slot's magenta shadow, so the paper comes out between the slot and its shadow */}
+      <div className="relative z-20 overflow-hidden px-2">
         <div className="receipt print-out">
           <p className="text-center font-display text-xl font-extrabold italic tracking-[-0.03em]">contrail</p>
           <h2 id="receipt-title" className="text-center text-[0.65rem] font-bold uppercase tracking-[0.2em] text-navy/60">

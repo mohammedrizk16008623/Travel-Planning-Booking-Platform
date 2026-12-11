@@ -1,8 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
 import Navbar from "@/components/site/Navbar";
 import SkyBackdrop from "@/components/site/SkyBackdrop";
-import { ui } from "./ui";
 import "./frame.css";
+import { PageLoading } from "@/components/site/PageLoading";
 
 /**
  * GEN-14, GEN-15, GEN-17: the shell of the account and sign-in pages. As in
@@ -40,9 +40,5 @@ export function PlatformFrame({ children }: { children: ReactNode }) {
  * Preserve the export for all current consumers.
  */
 export function Loading() {
-  return (
-    <p className={ui.muted} role="status">
-      Loading your workspace…
-    </p>
-  );
+  return <PageLoading label="Loading your workspace" />;
 }

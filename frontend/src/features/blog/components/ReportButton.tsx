@@ -8,7 +8,8 @@ import { LIMITS, type ReportContentType } from "../types";
 import { ui } from "../ui";
 
 /**
- * GEN-09: report a post or comment with a reason, at most once per item.
+ * GEN-09: report a post, comment, hotel review or public itinerary with a
+ * reason, at most once per item.
  * Shown only to logged-in users who are not the author.
  */
 export function ReportButton({
@@ -72,7 +73,7 @@ export function ReportButton({
     );
   }
 
-  const label = contentType === "post" ? "post" : "comment";
+  const label = contentType === "review" ? "review" : contentType === "itinerary" ? "trip" : contentType;
 
   return (
     <>

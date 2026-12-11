@@ -460,6 +460,37 @@ describe('Hotel bookings and reviews (MongoDB)', () => {
       },
     );
 
+    it('refunds by the tiers the guest accepted, not a later policy (HTL-21)', async () => {
+      const id = await stay(10, 12, 'Confirmed');
+      await col('hotelbookings').updateOne(
+        { _id: new Types.ObjectId(id) },
+        {
+          $set: {
+            acceptedCancellationTiers: [
+              { daysBeforeCheckIn: 7, refundPercentage: 100 },
+            ],
+          },
+        },
+      );
+      // The hotel later drops to no refund at all.
+      await col('hotels').updateOne(
+        { _id: hotelId },
+        { $set: { 'policy.cancellationTiers': [] } },
+      );
+      await expect(
+        reservations.cancel(userId.toString(), id),
+      ).resolves.toMatchObject({ refund: { percentage: 100, amount: 200 } });
+    });
+
+    it('keeps the accepted tiers on a new booking (HTL-21)', async () => {
+      await bookings.createHold(userId.toString(), holdInput(10, 12));
+      const stored = await col('hotelbookings').findOne({ userId });
+      expect(stored?.acceptedCancellationTiers).toEqual([
+        { daysBeforeCheckIn: 7, refundPercentage: 100 },
+        { daysBeforeCheckIn: 2, refundPercentage: 50 },
+      ]);
+    });
+
     it("cannot cancel on or after the check-in date, twice, or someone else's", async () => {
       const today = await stay(0, 2, 'Confirmed');
       await expect(

@@ -116,6 +116,7 @@ export class ItineraryFlightsService {
       passengers,
       cabin,
       page: query.page,
+      returnPage: query.returnPage,
     };
     const flights = await this.flightSearch.search(request);
 

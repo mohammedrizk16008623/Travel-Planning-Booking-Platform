@@ -60,6 +60,32 @@ export function paymentConfirmed(
   );
 }
 
+/**
+ * PAY-01, PAY-03: the charge went through but the booking could not be
+ * confirmed (the hold ran out meanwhile), so the payment is being refunded
+ * instead. Nothing more will happen to the booking: stop waiting for it.
+ */
+export function paymentRefundedInstead(payment: PaymentDetails): boolean {
+  return (
+    payment.status === "succeeded" &&
+    payment.bookingConfirmationStatus !== "confirmed" &&
+    payment.refundStatus !== "not_required"
+  );
+}
+
+/** The refund of such a payment, in words */
+export function refundStatusText(refundStatus: string): string {
+  switch (refundStatus) {
+    case "succeeded":
+      return "The full amount was refunded to your card.";
+    case "failed":
+    case "reconciliation_required":
+      return "The refund did not go through yet. Contact support with this payment's id; the money is not lost.";
+    default:
+      return "A full refund to your card is under way.";
+  }
+}
+
 export function paymentNeedsAttention(
   status: PaymentStatus,
 ): boolean {

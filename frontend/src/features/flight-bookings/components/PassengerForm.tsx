@@ -8,23 +8,12 @@ import { errorMessage } from "@/features/platform/errors";
 
 import { countryOptions } from "../download";
 import { money, PASSENGER_LABEL, passengerTypes, plural } from "../format";
-import type { FlightBookingDetail, PassengerType } from "../types";
+import type { FlightBookingDetail } from "../types";
 import { ui } from "../ui";
 import "./motion.css";
 import { TierTable } from "./parts";
-
-interface Draft {
-  type: PassengerType;
-  firstName: string;
-  lastName: string;
-  dateOfBirth: string;
-  nationality: string;
-  passportNumber: string;
-  passportExpiry: string;
-  extraBags: number;
-}
-
-const NAME = /^[\p{L}][\p{L}\p{M} .'-]*$/u;
+import { Field } from "./Field";
+import { emptyDraft, maxKgPerBag, passengerBody, passengerErrors, type Draft } from "../passengerRules";
 
 /**
  * FLT-19: each passenger's name, date of birth and passport, with optional
@@ -37,19 +26,7 @@ export function PassengerForm({ booking }: { booking: FlightBookingDetail }) {
   const countries = useMemo(() => countryOptions(), []);
   const types = passengerTypes(booking.passengerCounts);
   const [drafts, setDrafts] = useState<Draft[]>(() =>
-    types.map((type, i) => {
-      const saved = booking.passengers[i];
-      return {
-        type,
-        firstName: saved?.firstName ?? "",
-        lastName: saved?.lastName ?? "",
-        dateOfBirth: saved?.dateOfBirth ?? "",
-        nationality: saved?.nationality ?? "EG",
-        passportNumber: saved?.passportNumber ?? "",
-        passportExpiry: saved?.passportExpiry ?? "",
-        extraBags: saved?.extraBags ?? 0,
-      };
-    }),
+    types.map((type, i) => emptyDraft(type, booking.passengers[i])),
   );
   const [accepted, setAccepted] = useState(booking.policiesAcceptedAt !== null);
   const [busy, setBusy] = useState(false);
@@ -62,16 +39,11 @@ export function PassengerForm({ booking }: { booking: FlightBookingDetail }) {
   const bags = drafts.reduce((sum, d) => sum + d.extraBags, 0);
   const lastArrival = booking.segments[booking.segments.length - 1].arrivalLocal.date;
 
-  const problems = drafts.map((d) => {
-    const list: string[] = [];
-    if (!NAME.test(d.firstName.trim()) || !NAME.test(d.lastName.trim())) list.push("first and last name, in letters");
-    if (!d.dateOfBirth) list.push("date of birth");
-    if (international && !d.passportNumber) list.push("passport number (the trip crosses a border)");
-    if (d.passportNumber && !/^[A-Z0-9]{5,20}$/.test(d.passportNumber)) list.push("a passport number of 5 to 20 letters or digits");
-    if (d.passportNumber && !d.passportExpiry) list.push("passport expiry date");
-    if (d.passportExpiry && d.passportExpiry <= lastArrival) list.push("a passport valid after the trip ends");
-    return list;
-  });
+  // GEN-02: each field's error, shown under the field once the user tries to send
+  const fieldErrors = drafts.map((d) => passengerErrors(d, booking));
+  const problems = fieldErrors.map((e) => Object.values(e));
+  const err = (i: number, field: keyof (typeof fieldErrors)[number]) => (touched ? fieldErrors[i][field] : undefined);
+  const kgPerBag = maxKgPerBag(booking);
   const ready = accepted && problems.every((p) => p.length === 0);
 
   function update(index: number, patch: Partial<Draft>) {
@@ -90,15 +62,7 @@ export function PassengerForm({ booking }: { booking: FlightBookingDetail }) {
         body: {
           bookingId: booking.id,
           acceptPolicies: true,
-          passengers: drafts.map((d) => ({
-            type: d.type,
-            firstName: d.firstName.trim(),
-            lastName: d.lastName.trim(),
-            dateOfBirth: d.dateOfBirth,
-            nationality: d.nationality,
-            ...(d.passportNumber ? { passportNumber: d.passportNumber, passportExpiry: d.passportExpiry } : {}),
-            extraBags: d.type === "infant" ? 0 : d.extraBags,
-          })),
+          passengers: drafts.map(passengerBody),
         },
       });
       router.push(`/flight-bookings/${booking.id}/review`);
@@ -166,13 +130,13 @@ export function PassengerForm({ booking }: { booking: FlightBookingDetail }) {
 
             <div className="relative grid md:grid-cols-[minmax(0,1fr)_13rem]">
               <div className="grid gap-4 p-5 sm:grid-cols-2">
-                <Field label="First name">
+                <Field label="First name" error={err(i, "firstName")}>
                   <input className={ui.input} autoComplete={i === 0 ? "given-name" : "off"} maxLength={50} value={d.firstName} onChange={(e) => update(i, { firstName: e.target.value })} />
                 </Field>
-                <Field label="Last name">
+                <Field label="Last name" error={err(i, "lastName")}>
                   <input className={ui.input} autoComplete={i === 0 ? "family-name" : "off"} maxLength={50} value={d.lastName} onChange={(e) => update(i, { lastName: e.target.value })} />
                 </Field>
-                <Field label="Date of birth">
+                <Field label="Date of birth" error={err(i, "dateOfBirth")}>
                   <input type="date" className={ui.input} value={d.dateOfBirth} max={new Date().toISOString().slice(0, 10)} onChange={(e) => update(i, { dateOfBirth: e.target.value })} />
                 </Field>
                 <Field label="Nationality">
@@ -184,7 +148,7 @@ export function PassengerForm({ booking }: { booking: FlightBookingDetail }) {
                     ))}
                   </select>
                 </Field>
-                <Field label={international ? "Passport number" : "Passport number (optional)"}>
+                <Field label={international ? "Passport number" : "Passport number (optional)"} error={err(i, "passportNumber")}>
                   <input
                     className={`${ui.input} uppercase tracking-[0.12em]`}
                     maxLength={20}
@@ -192,10 +156,10 @@ export function PassengerForm({ booking }: { booking: FlightBookingDetail }) {
                     onChange={(e) => update(i, { passportNumber: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })}
                   />
                 </Field>
-                <Field label="Passport expiry">
+                <Field label="Passport expiry" error={err(i, "passportExpiry")}>
                   <input type="date" className={ui.input} value={d.passportExpiry} min={lastArrival} disabled={!d.passportNumber} onChange={(e) => update(i, { passportExpiry: e.target.value })} />
                 </Field>
-                {touched && problems[i].length > 0 && <p className="text-sm font-semibold text-magenta-deep sm:col-span-2">Still needed: {problems[i].join(", ")}.</p>}
+
               </div>
 
               <div className="pass-card-stub">
@@ -243,6 +207,11 @@ export function PassengerForm({ booking }: { booking: FlightBookingDetail }) {
                     <p className="mt-2 text-xs text-navy/60">
                       Up to {maxBags}, {money(bagPrice, booking.price.currency)} each for the whole trip
                     </p>
+                    {d.extraBags > 0 && (
+                      <Field label={`Total kg (max ${d.extraBags * kgPerBag})`} error={err(i, "extraBagsWeightKg")} className="mt-3 block">
+                        <input className={ui.input} inputMode="decimal" value={d.extraBagsWeightKg} onChange={(e) => update(i, { extraBagsWeightKg: e.target.value.replace(",", ".") })} />
+                      </Field>
+                    )}
                   </>
                 )}
               </div>
@@ -323,14 +292,5 @@ function Suitcase() {
       <circle cx="8" cy="38" r="1.8" fill="var(--color-navy)" />
       <circle cx="24" cy="38" r="1.8" fill="var(--color-navy)" />
     </svg>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className={ui.label}>{label}</span>
-      {children}
-    </label>
   );
 }
