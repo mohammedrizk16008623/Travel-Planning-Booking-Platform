@@ -2741,3 +2741,30 @@ How the output was used:
 - Checked in the browser against a local backend with the demo data
   (hover, hold, the fold both ways, wheel panning, the return leg).
 ================================================
+
+================================================
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22, FLT-28
+
+Prompt:
+Fix the fare tag's layout and make "Chosen" readable on the dark tag; the
+ticket button covers an open fare tag, move it right; remove the
+destination's ring when the chart's plane lands on it; in the seat view
+the floor shows different colours and tiny chairs are left in front; the
+seats shift between the cabin and the seat view; push the plane up and
+make it a little bigger.
+
+How the output was used:
+- Fare tag: header, details and the continue bar laid out edge to edge;
+  "Chosen" in cream with a magenta underline on the open tag; an open tag
+  draws over the ticket button, which moved to the bottom-right corner.
+- Route chart: the destination's ring shrinks away as the plane arrives.
+- cabinCut.ts (shared home scene): the floor slides with the fold, and the
+  fold takes an optional per-class `size` so the shrunk classes' seats pop
+  away; the home page passes no fold and is unchanged.
+- seatDeck.ts starts on the cabin model's own rows and seat positions and
+  settles about its middle as the class opens, so nothing jumps.
+- The plane sits higher and about 8% bigger.
+================================================

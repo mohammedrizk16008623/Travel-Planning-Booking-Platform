@@ -107,6 +107,18 @@ nav:has(~ #main-content .journey-stage) {
   stroke: var(--color-cream-light);
   stroke-width: 1.2;
 }
+/* The destination's ring goes as the plane lands on it */
+.route-chart-end[data-to] {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: route-chart-land 0.25s 2.05s ease-in forwards;
+}
+@keyframes route-chart-land {
+  to {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
 .route-chart .route-chart-plane path {
   fill: var(--color-cream-light);
   stroke: var(--color-navy);
@@ -131,6 +143,10 @@ nav:has(~ #main-content .journey-stage) {
 }
 
 /* The class names on the plane: a fare tag that opens up on hover or focus */
+/* An open fare tag sits over the ticket button */
+.journey .cabin-tag:has(.cabin-fare[data-more]) {
+  z-index: 11;
+}
 .journey .cabin-tag[data-side="above"] .cabin-fare {
   translate: -50% -100%;
 }
@@ -145,7 +161,7 @@ nav:has(~ #main-content .journey-stage) {
   pointer-events: auto;
   white-space: nowrap;
   text-align: left;
-  padding: 0.35rem 0.7rem;
+  padding: 0;
   border: 1.5px solid var(--color-navy);
   background: var(--color-cream-light);
   color: var(--color-navy);
@@ -189,15 +205,37 @@ nav:has(~ #main-content .journey-stage) {
 .cabin-fare[data-more] .cabin-fare-more {
   grid-template-rows: 1fr;
 }
-.cabin-fare-rule {
+.cabin-fare-chosen {
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--color-magenta);
+  transition: color 0.2s;
+}
+/* On the open (navy) tag magenta reads too dark: cream, underlined in magenta */
+.cabin-fare[data-more] .cabin-fare-chosen {
+  color: var(--color-cream-light);
+  text-decoration: underline 1.5px var(--color-magenta);
+  text-underline-offset: 0.25em;
+}
+.cabin-fare-head {
   display: block;
-  margin: 0.4rem 0 0.3rem;
+  padding: 0.4rem 0.75rem 0.45rem;
+}
+/* Edge to edge inside the tag: the details under a hairline, then the bar */
+.cabin-fare-lines {
+  display: block;
+  margin: 0 0.75rem;
+  padding: 0.4rem 0 0.5rem;
   border-top: 1px solid color-mix(in srgb, var(--color-cream-light) 40%, transparent);
 }
 .cabin-fare-go {
-  display: block;
-  margin: 0.45rem -0.7rem -0.35rem;
-  padding: 0.3rem 0.7rem;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.35rem 0.75rem 0.4rem;
   border-top: 1.5px solid var(--color-magenta);
   background: var(--color-cream-light);
   color: var(--color-navy);
@@ -212,7 +250,7 @@ nav:has(~ #main-content .journey-stage) {
 /* Carry on: a cream ticket with notched sides and a magenta shadow */
 .journey-go {
   position: absolute;
-  right: max(1.25rem, calc((100% - 72rem) / 2 + 2rem));
+  right: 1.5rem;
   bottom: 1.5rem;
   z-index: 10;
   filter: drop-shadow(1.5px 0 0 var(--color-navy)) drop-shadow(-1.5px 0 0 var(--color-navy)) drop-shadow(0 1.5px 0 var(--color-navy))
@@ -514,6 +552,7 @@ nav:has(~ #main-content .journey-stage) {
 
 @media (prefers-reduced-motion: reduce) {
   .route-chart-flown,
+  .route-chart-end[data-to],
   .journey-go,
   .journey-hud-top,
   .journey-nav,

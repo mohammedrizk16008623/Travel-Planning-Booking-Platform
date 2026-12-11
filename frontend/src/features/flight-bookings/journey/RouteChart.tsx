@@ -41,8 +41,8 @@ export function RouteChart({
         >
           <path d={path} className="route-chart-course" pathLength={1} />
           <path d={path} className="route-chart-flown" pathLength={1} />
-          <circle cx="8" cy="52" r="4.5" className="route-chart-end" />
-          <circle cx="292" cy="52" r="4.5" className="route-chart-end" />
+          <circle cx="8" cy="52" r="4.5" className="route-chart-end" data-to={back ? "" : undefined} />
+          <circle cx="292" cy="52" r="4.5" className="route-chart-end" data-to={back ? undefined : ""} />
           <g className="route-chart-plane">
             <path transform="translate(-12 -12)" d={PLANE} />
             <animateMotion

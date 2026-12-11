@@ -16,6 +16,7 @@ import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometr
 import { attribute, color, dot, float, mix, normalLocal, positionLocal, smoothstep, vec3 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
+import { CABIN_SPANS } from "@/components/scene/cabinCut";
 import { CABIN_ZONES, CX, type CabinId } from "@/components/scene/cabinShape";
 
 import type { SeatMap, SeatShow } from "./types";
@@ -30,8 +31,10 @@ const AISLE = 0.42;
 const END = 0.9;
 /** Rows are never squeezed closer than this share of their pitch */
 const TIGHTEST = 0.82;
-/** How far past the open length a row starts to pop up, and over how much */
-const POP = { lead: 0.35, over: 0.7 };
+/** How far past the open length a row starts to pop up, and over how much:
+ * tight enough that, before the class opens, only the rows the model has
+ * there are up */
+const POP = { lead: 0.1, over: 0.6 };
 
 /** The model's seat for each class, its row pitch, whether it comes in a
  * left and a right hand (side table on one side), and how far neighbours
@@ -41,6 +44,13 @@ const CLASS: Record<string, { node: string; pitch: number; handed: boolean; over
   Business: { node: "business_0", pitch: 1.25, handed: true, overlap: 0 },
   "Premium Economy": { node: "premium_00", pitch: 1.0, handed: false, overlap: 0.04 },
   Economy: { node: "economy_00", pitch: 0.8, handed: false, overlap: 0.04 },
+};
+/** The names the cabin model gives its seats of each class (economy_00...) */
+const BUILT: Record<string, string> = {
+  First: "first_",
+  Business: "business_",
+  "Premium Economy": "premium_",
+  Economy: "economy_",
 };
 const ZONE_OF: Record<string, CabinId> = {
   First: "first",
@@ -103,6 +113,28 @@ function protoOf(cabin: GLTF, name: string): Proto | null {
   return parts.length ? { parts, box } : null;
 }
 
+/** Where the cabin model has a class's own seats: its rows (model x, nose
+ * first) and the seats across each side, window first (+z, then -z) */
+function builtSeats(cabin: GLTF, prefix: string) {
+  const rows = new Set<number>();
+  const plus = new Set<number>();
+  const minus = new Set<number>();
+  cabin.scene.updateMatrixWorld(true);
+  const p = new THREE.Vector3();
+  cabin.scene.traverse((o) => {
+    if (!o.name.startsWith(prefix) || o.parent?.name.startsWith(prefix)) return;
+    o.getWorldPosition(p);
+    const mm = (v: number) => Math.round(v * 1000) / 1000;
+    rows.add(mm(p.x));
+    (p.z > 0 ? plus : minus).add(mm(p.z));
+  });
+  return {
+    rows: [...rows].sort((a, b) => a - b),
+    plus: [...plus].sort((a, b) => b - a),
+    minus: [...minus].sort((a, b) => a - b),
+  };
+}
+
 const lit = () => smoothstep(-0.12, -0.02, dot(normalLocal, vec3(LIGHT.x, LIGHT.y, LIGHT.z)));
 
 /** Overshoots a little before it settles, like a spring */
@@ -148,7 +180,12 @@ export function makeDeck(map: SeatMap, cabin: GLTF, room: number) {
     const aisleHand = sign > 0 ? "R" : "L";
     return spec.node + (k % 2 === 0 ? windowHand : aisleHand);
   };
-  // One scale for the class, so a full row fits the plane's own width
+  // Where the model has this class's seats: when the flight's rows have as
+  // many seats either side, they take the model's places across (and its
+  // size), so nothing jumps as the deck takes over from the model
+  const built = builtSeats(cabin, BUILT[map.cabinClass] ?? BUILT.Economy);
+  const asBuilt = built.plus.length === sides[0].letters.length && built.minus.length === sides[1].letters.length;
+  // Otherwise one scale for the class, so a full row fits the plane's own width
   let widest = 0;
   for (const side of sides) {
     let w = 0;
@@ -158,7 +195,7 @@ export function makeDeck(map: SeatMap, cabin: GLTF, room: number) {
     });
     widest = Math.max(widest, w);
   }
-  const s = widest > 0 ? Math.min(1, (2 * EDGE - AISLE) / (2 * widest)) : 1;
+  const s = asBuilt || widest <= 0 ? 1 : Math.min(1, (2 * EDGE - AISLE) / (2 * widest));
   const sy = Math.sqrt(s);
   const zOf = new Map<string, { z: number; proto: string }>();
   for (const side of sides) {
@@ -167,15 +204,27 @@ export function makeDeck(map: SeatMap, cabin: GLTF, room: number) {
       const name = handOf(side.sign, k);
       const p = protoFor(name);
       if (!p) return;
-      const z = side.sign > 0 ? edge - p.box.max.z * s : -edge - p.box.min.z * s;
+      const z = asBuilt ? (side.sign > 0 ? built.plus : built.minus)[k] : side.sign > 0 ? edge - p.box.max.z * s : -edge - p.box.min.z * s;
       zOf.set(letter, { z, proto: name });
       edge -= (p.box.max.z - p.box.min.z - spec.overlap) * s;
     });
   }
 
   // Rows at their pitch about the middle, row 1 towards the nose. Each pops
-  // up once the class has opened out far enough to hold it
-  const rowX = (r: number) => -length / 2 + END + r * pitch;
+  // up once the class has opened out far enough to hold it. Before it opens
+  // they are slid (`shift`) onto the model's own rows where it has them, the
+  // middle one on the model's middle one, and settle back about the middle
+  // as the class opens out
+  const span = CABIN_SPANS.find((x) => x.id === zone.id)!;
+  const base = -length / 2 + END;
+  let shift = 0;
+  if (built.rows.length) {
+    const mid = built.rows[Math.floor(built.rows.length / 2)] - (span.from + span.to) / 2;
+    const r = THREE.MathUtils.clamp(Math.round((mid - base) / pitch), 0, gaps);
+    shift = mid - (base + r * pitch);
+  }
+  const state = { open: -1, centre: 0, settle: -1, bounds: true };
+  const rowX = (r: number) => base + shift * (1 - state.settle) + r * pitch;
   const rowOn = new Float32Array(map.rows.length);
 
   type Seat = { label: string; row: number; z: number; group: number; slot: number };
@@ -265,7 +314,6 @@ export function makeDeck(map: SeatMap, cabin: GLTF, room: number) {
   const p = new THREE.Vector3();
   const k = new THREE.Vector3();
   const c = new THREE.Color();
-  const state = { open: -1, centre: 0, bounds: true };
 
   const place = (i: number) => {
     const seat = seats[i];
@@ -314,7 +362,13 @@ export function makeDeck(map: SeatMap, cabin: GLTF, room: number) {
     middle: 0,
     across: SKIN,
     /** Each row's number, where it is along x, and how far it has popped up (0-1) */
-    rows: map.rows.map((row, r) => ({ row: row.row, x: rowX(r), on: () => rowOn[r] })),
+    rows: map.rows.map((row, r) => ({
+      row: row.row,
+      get x() {
+        return rowX(r);
+      },
+      on: () => rowOn[r],
+    })),
     /** Where a seat is, in the deck's own space */
     at: (seat: string) => {
       const i = index.get(seat);
@@ -323,11 +377,13 @@ export function makeDeck(map: SeatMap, cabin: GLTF, room: number) {
     /** How long a stretch of the plane the class has opened out to (metres),
      * and which of its rows (deck x) are in the middle of it: the rows inside
      * it are up. When the rows are longer than the stretch they scroll
-     * through it */
-    set(open: number, centre = 0) {
-      if (open === state.open && centre === state.centre) return;
+     * through it. `settle`, 0 to 1 as the class opens: at 0 the rows stand
+     * on the model's own */
+    set(open: number, centre = 0, settle = 1) {
+      if (open === state.open && centre === state.centre && settle === state.settle) return;
       state.open = open;
       state.centre = centre;
+      state.settle = settle;
       for (let r = 0; r < rowOn.length; r++) {
         const t = THREE.MathUtils.clamp((open / 2 - Math.abs(rowX(r) - centre) + POP.lead) / POP.over, 0, 1);
         rowOn[r] = t <= 0 ? 0 : t >= 1 ? 1 : backOut(t);
@@ -381,6 +437,6 @@ export function makeDeck(map: SeatMap, cabin: GLTF, room: number) {
       disposables.forEach((d) => d.dispose());
     },
   };
-  deck.set(zone.to - zone.from);
+  deck.set(span.to - span.from, 0, 0);
   return deck;
 }

@@ -41,14 +41,16 @@ const EYE = new THREE.Vector3(0, 0, 12);
 const PLANE_Z = 1.5;
 // The trail sweeps up from low on the left into the tail, staying in front
 // of the nearest cloud layer (z -4) so no cloud cuts across it
+// (raised by LIFT, so the plane sits up in the room under the route header)
+const LIFT = 0.8;
 const PATH: Vec3[] = [
-  [-36, -7, PLANE_Z - 3.5],
-  [-22, -4.4, PLANE_Z - 2],
-  [-12.5, -2.3, PLANE_Z - 0.6],
-  [-6.2, -1.6, PLANE_Z],
-  [-2.6, -1.5, PLANE_Z],
+  [-36, -7 + LIFT, PLANE_Z - 3.5],
+  [-22, -4.4 + LIFT, PLANE_Z - 2],
+  [-12.5, -2.3 + LIFT, PLANE_Z - 0.6],
+  [-6.2, -1.6 + LIFT, PLANE_Z],
+  [-2.6, -1.5 + LIFT, PLANE_Z],
 ];
-const POSE: FlightOptions = { scale: 0.185, yaw: -0.1, bank: 0, view: -0.72 };
+const POSE: FlightOptions = { scale: 0.2, yaw: -0.1, bank: 0, view: -0.72 };
 // Model metres: the middle of the plane, and the fin's tip
 const MIDDLE = new THREE.Vector3(2.4, 0, 0);
 // Where the trail leaves the plane: just inside the tail cone's tip (which
@@ -91,13 +93,17 @@ const OUT_OF = { fold: 0, camera: [0.35, 1.6], wide: [1.2, 1.6], end: 1.65 } as 
 // The fold: each other class takes `each` seconds to shrink, starting
 // `stagger` later the further it is from the chosen one, overshooting a
 // little and hopping up as it goes (`hop`, a share of its height). None
-// shrinks below `least` of its length
-const FOLD = { time: 1.25, each: 0.8, stagger: 0.13, hop: 0.2, least: 0.3 } as const;
+// shrinks below `least` of its length. Its seats then pop away to nothing,
+// `gone` seconds from `pop` of the way through its shrink, so no toy-sized
+// seats are left beside the chosen class
+const FOLD = { time: 1.25, each: 0.8, stagger: 0.13, hop: 0.2, least: 0.3, pop: 0.7, gone: 0.25 } as const;
 const SPAN_START = CABIN_SPANS[0].from;
 const SPAN_ALL = CABIN_SPANS[CABIN_SPANS.length - 1].to - SPAN_START;
 const spanLength = (i: number) => CABIN_SPANS[i].to - CABIN_SPANS[i].from;
 /** Overshoots a little before it settles */
 const backOut = (t: number) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2;
+/** Swells a little before it goes */
+const backIn = (t: number) => 2.70158 * t ** 3 - 1.70158 * t ** 2;
 /** How the cabin folds round one class: the chosen span, how long it opens
  * out to, how far the others shrink, and how far each is from it */
 type FoldPlan = { chosen: number; open: number; shrink: number; rank: number[] };
@@ -247,14 +253,21 @@ function makeRig() {
 
   const deck: { current: Deck | null } = { current: null };
   let foldPlan: FoldPlan | null = null;
-  const folded = { at: new Float32Array(CABIN_SPANS.length), scale: new Float32Array(CABIN_SPANS.length), tall: new Float32Array(CABIN_SPANS.length) };
+  const folded = {
+    at: new Float32Array(CABIN_SPANS.length),
+    scale: new Float32Array(CABIN_SPANS.length),
+    tall: new Float32Array(CABIN_SPANS.length),
+    size: new Float32Array(CABIN_SPANS.length),
+  };
   /** Lays the cabin out `f` (0-1) of the way through the fold; returns how
    * long the chosen class is now and where its middle is */
   const layFold = (p: FoldPlan, f: number) => {
     let others = 0;
     const lengths = CABIN_SPANS.map((_, i) => {
       if (i === p.chosen) return 0;
-      const fi = THREE.MathUtils.clamp((f * FOLD.time - FOLD.stagger * p.rank[i]) / FOLD.each, 0, 1);
+      const since = f * FOLD.time - FOLD.stagger * p.rank[i];
+      const fi = THREE.MathUtils.clamp(since / FOLD.each, 0, 1);
+      folded.size[i] = 1 - backIn(THREE.MathUtils.clamp((since - FOLD.pop * FOLD.each) / FOLD.gone, 0, 1));
       const k = Math.max(1 + (p.shrink - 1) * backOut(fi), 0.15);
       folded.scale[i] = k;
       folded.tall[i] = k * (1 + FOLD.hop * Math.min(1, (1 - p.shrink) * 3) * Math.sin(Math.PI * fi));
@@ -264,6 +277,7 @@ function makeRig() {
     lengths[p.chosen] = SPAN_ALL - others;
     folded.scale[p.chosen] = lengths[p.chosen] / spanLength(p.chosen);
     folded.tall[p.chosen] = 1;
+    folded.size[p.chosen] = 1;
     let x = SPAN_START;
     lengths.forEach((length, i) => {
       folded.at[i] = x + length / 2;
@@ -673,7 +687,7 @@ function makeRig() {
       const over = Math.max(0, (d.length - now.open) / 2);
       scroll = THREE.MathUtils.clamp(s.pan, -over, over);
       d.root.position.x = now.at - scroll;
-      d.set(now.open, scroll);
+      d.set(now.open, scroll, THREE.MathUtils.smootherstep(fold, 0, 0.7));
     }
 
     // The camera: from the hero's shot down over the seats, the clouds

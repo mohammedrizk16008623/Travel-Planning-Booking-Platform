@@ -46,8 +46,10 @@ export type TopView = {
   wide?: number;
   /** The cabin's spans (CABIN_SPANS) folded along the plane: each one's new
    * middle (model x), its furniture's scale about its own middle on the
-   * floor, and an extra scale upwards. None by default: as built */
-  fold?: { at: ArrayLike<number>; scale: ArrayLike<number>; tall: ArrayLike<number> } | null;
+   * floor, and an extra scale upwards; optionally how much of its furniture
+   * is left (1 all of it, 0 shrunk away to nothing, the floor and walls
+   * staying). None by default: as built */
+  fold?: { at: ArrayLike<number>; scale: ArrayLike<number>; tall: ArrayLike<number>; size?: ArrayLike<number> } | null;
 };
 
 /** The cabin, end to end, in spans that can each be squeezed or stretched
@@ -407,6 +409,7 @@ export function makeCutaway(mode: CutMode) {
   const spanAt = CABIN_SPANS.map((span) => uniform((span.from + span.to) / 2));
   const spanScale = CABIN_SPANS.map(() => uniform(1));
   const spanTall = CABIN_SPANS.map(() => uniform(1));
+  const spanSize = CABIN_SPANS.map(() => uniform(1));
   type V3 = typeof positionLocal;
   type F1 = ReturnType<typeof float>;
   /** A point of the cabin as built, where its span has moved it: furniture
@@ -416,8 +419,9 @@ export function makeCutaway(mode: CutMode) {
     let out: V3 = p;
     CABIN_SPANS.forEach((span, i) => {
       const inside = p.x.greaterThanEqual(span.from).and(p.x.lessThan(span.to));
-      const x = spanAt[i].add(p.x.sub((span.from + span.to) / 2).mul(spanScale[i]));
-      const moved = whole ? vec3(x, p.y.sub(CABIN_FLOOR).mul(spanTall[i]).add(CABIN_FLOOR), p.z.mul(spanScale[i])) : vec3(x, p.y, p.z);
+      const k = whole ? spanScale[i].mul(spanSize[i]) : spanScale[i];
+      const x = spanAt[i].add(p.x.sub((span.from + span.to) / 2).mul(k));
+      const moved = whole ? vec3(x, p.y.sub(CABIN_FLOOR).mul(spanTall[i].mul(spanSize[i])).add(CABIN_FLOOR), p.z.mul(k)) : vec3(x, p.y, p.z);
       out = select(inside, moved, out) as unknown as V3;
     });
     return out;
@@ -426,7 +430,7 @@ export function makeCutaway(mode: CutMode) {
   const foldScale = (p: V3): F1 => {
     let k = float(1) as unknown as F1;
     CABIN_SPANS.forEach((span, i) => {
-      k = select(p.x.greaterThanEqual(span.from).and(p.x.lessThan(span.to)), spanScale[i], k) as unknown as F1;
+      k = select(p.x.greaterThanEqual(span.from).and(p.x.lessThan(span.to)), spanScale[i].mul(spanSize[i]), k) as unknown as F1;
     });
     return k;
   };
@@ -560,7 +564,8 @@ export function makeCutaway(mode: CutMode) {
       const walls = mode === "side" && (kind === "lining" || kind === "shell");
       const paint = toon(name, keep, walls ? WALL_SHADE : SEAT_SHADE);
       if (mode === "top" && kind === "furniture") paint.positionNode = fold(positionLocal, true);
-      if (mode === "top" && kind === "partition") paint.positionNode = fold(positionLocal, false);
+      // The floor, its aisle and the lounge's boards slide with their spans
+      if (mode === "top" && (kind === "partition" || kind === "floor")) paint.positionNode = fold(positionLocal, false);
       // Both faces, so it reads as a floor from below too
       if (mode === "side" && kind === "floor") paint.side = THREE.DoubleSide;
       if (mode === "side" && kind === "floor") paint.colorNode = mix(color(INK), paint.colorNode as ReturnType<typeof color>, smoothstep(FLOOR_EDGE + 0.03, FLOOR_EDGE + 0.05, positionLocal.z));
@@ -726,6 +731,7 @@ export function makeCutaway(mode: CutMode) {
       spanAt[i].value = fold ? fold.at[i] : (span.from + span.to) / 2;
       spanScale[i].value = fold ? fold.scale[i] : 1;
       spanTall[i].value = fold ? fold.tall[i] : 1;
+      spanSize[i].value = fold?.size ? fold.size[i] : 1;
     });
     /** Where a point along the cabin (model x, as built) is now */
     const along = (x: number) => {

@@ -494,22 +494,28 @@ function Journey3D({
                     onBlur={() => setHover(null)}
                     className="cabin-fare"
                   >
-                    <span className="flex items-baseline justify-between gap-4">
-                      <span className="font-display text-sm font-extrabold italic leading-tight">{zone.label}</span>
-                      {on && <span className="text-[0.6rem] font-bold uppercase tracking-[0.14em] text-magenta">Chosen</span>}
+                    <span className="cabin-fare-head">
+                      <span className="flex items-baseline justify-between gap-4">
+                        <span className="font-display text-sm font-extrabold italic leading-tight">{zone.label}</span>
+                        {on && <span className="cabin-fare-chosen">Chosen</span>}
+                      </span>
+                      <span className="block text-[0.68rem] font-bold uppercase tracking-[0.12em] opacity-80">{open ? money(cabin.price, cabin.currency) : "Sold out"}</span>
                     </span>
-                    <span className="block text-[0.68rem] font-bold uppercase tracking-[0.12em] opacity-80">{open ? money(cabin.price, cabin.currency) : "Sold out"}</span>
                     {open && (
                       <span className="cabin-fare-more" aria-hidden>
                         <span>
-                          <span className="cabin-fare-rule" />
-                          <span className="block">
-                            {cabin.freeBaggageAllowance
-                              ? `${cabin.freeBaggageAllowance} × ${cabin.maxWeightPerBagKg} kg checked bag${cabin.freeBaggageAllowance > 1 ? "s" : ""}`
-                              : "Cabin bag only"}
+                          <span className="cabin-fare-lines">
+                            <span className="block">
+                              {cabin.freeBaggageAllowance
+                                ? `${cabin.freeBaggageAllowance} × ${cabin.maxWeightPerBagKg} kg checked bag${cabin.freeBaggageAllowance > 1 ? "s" : ""}`
+                                : "Cabin bag only"}
+                            </span>
+                            <span className="block">{plural(cabin.availableSeats, "seat")} available</span>
                           </span>
-                          <span className="block">{plural(cabin.availableSeats, "seat")} available</span>
-                          <span className="cabin-fare-go">{on ? "Continue" : "Select cabin"} →</span>
+                          <span className="cabin-fare-go">
+                            {on ? "Continue" : "Select cabin"}
+                            <span className="text-magenta">→</span>
+                          </span>
                         </span>
                       </span>
                     )}
