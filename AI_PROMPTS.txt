@@ -2665,6 +2665,25 @@ Verification:
 Date: 2026-12-11
 Student: Ahmed Maher Elsafty
 Tool: OpenAI Codex
+Related Requirement: FLT-05, GEN-06
+
+Prompt:
+Extend the stacked moderator flight page for FLT-05. Allow only Scheduled
+flights to update their route and airport-local departure/arrival date-times,
+and keep the existing cabin capacity and fare controls. Use the airport IANA
+time-zone contract and surface booking-conflict or notification errors returned
+by the backend without changing backend logic.
+
+How the output was used:
+- Added route and local schedule editing to the flight management workspace.
+- Reused the official airport selector and refreshed server state after saves.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
 Related Requirement: FLT-04
 
 Prompt:
