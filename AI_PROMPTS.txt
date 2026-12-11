@@ -3137,3 +3137,16 @@ How the output was used:
 The sign-in boarding pass now uses the site's slanted cream button instead of a magenta-filled one, cream fields with a navy rule, and navy links with a magenta underline. Story cards lift on hover like other cards; a cover picture that fails to load shows an airmail stamp instead of a broken-image box, and a missing gallery picture is left out. A story's body sits on one cream paper panel, and the blog subtitle is navy so it stays readable on the sky. Reviewed and checked with tsc and eslint.
 
 ================================================
+================================================
+Date: 2026-12-12
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: GEN-16
+
+Prompt:
+Custom 404 page, clean design.
+
+How the output was used:
+Added one not-found page for the whole site: the navbar on the full sky, a large 404 with the compass rose as its zero, a short message, and links to the home page and the flight search. It also covers pages that call notFound(), such as a missing flight. Reviewed and checked in the browser at desktop and phone width.
+
+================================================
