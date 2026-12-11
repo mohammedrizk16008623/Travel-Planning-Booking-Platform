@@ -639,8 +639,9 @@ nav:has(~ #main-content .journey-stage) {
   animation: journey-pop 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
 }
 
-/* The terminal: a hall with a glass wall onto the sky, the kiosk standing
-   close by on the right and the check-out card on the floor on the left */
+/* The terminal: a departure hall with a glass wall onto the apron and the
+   sky, the kiosk standing close by on the right and the check-out card
+   beside it */
 .terminal-wall {
   position: relative;
   z-index: 15;
@@ -649,11 +650,9 @@ nav:has(~ #main-content .journey-stage) {
   min-height: calc(var(--stage-h) - var(--lift));
 }
 .terminal-hall {
-  /* Down the hall: where the glass meets the floor (the horizon is at 46%
-     and the terminal's roof at about 34%, set below) */
-  --sill: 60%;
+  --hall-h: max(36rem, calc(var(--stage-h) - var(--lift)));
   position: relative;
-  height: max(36rem, calc(var(--stage-h) - var(--lift)));
+  height: var(--hall-h);
 }
 /* Coming in: zoomed in on the sky until it fills the screen, pulling back
    (JourneyKiosk sets where from; the plane's scene draws its sky into the
@@ -671,10 +670,10 @@ nav:has(~ #main-content .journey-stage) {
 }
 /* The airport outside comes out of the haze as the glass comes into view,
    so at first there is only the sky */
-.terminal-hall[data-zoom="wait"] .hall-outside img {
+.terminal-hall[data-zoom="wait"] .hall-apron {
   opacity: 0;
 }
-.terminal-hall[data-zoom="pull"] .hall-outside img {
+.terminal-hall[data-zoom="pull"] .hall-apron {
   animation: terminal-haze 3s ease-out both;
 }
 @keyframes terminal-haze {
@@ -688,85 +687,40 @@ nav:has(~ #main-content .journey-stage) {
   }
 }
 
-/* Outside the glass: the apron and the terminal across it, the picture's
-   horizon (70.7% down it) on the hall's, its tower between the check-out
-   card and the kiosk */
-.hall-outside {
+/* The departure hall (terminal-hall.webp, 1672 x 941): it covers the hall,
+   standing on its floor, the ceiling cropped first on a wide screen. Its
+   glass runs from 12% to 78.3% of its height */
+.hall-picture {
   position: absolute;
-  inset: 0 0 calc(100% - var(--sill));
-  overflow: clip;
+  left: 50%;
+  bottom: 0;
+  width: max(100%, calc(var(--hall-h) * 1672 / 941));
+  aspect-ratio: 1672 / 941;
+  translate: -50% 0;
 }
-.hall-outside img {
+.hall-room {
   position: absolute;
-  /* The hall's horizon (46%) in the outside's 60% */
-  top: 76.7%;
-  left: -51%;
-  width: 130%;
-  max-width: none;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* The apron outside (terminal-apron.webp, 2000 x 667), its near edge at the
+   glass's foot: 59.3% of the hall picture's height, so its top at 19% */
+.hall-apron {
+  position: absolute;
+  left: 0;
+  bottom: 21.7%;
+  width: 100%;
   height: auto;
-  translate: 0 -70.7%;
+  max-width: none;
 }
-/* The sky above the terminal's roof: where the room zooms from, and what
-   the plane's scene is drawn into */
+/* The sky in the glass, over the airport's roofs: where the hall zooms
+   from, and where the plane flies off */
 .hall-sky {
   position: absolute;
-  inset: 0 0 auto;
-  /* 34% of the hall, in the outside's 60% */
-  height: 56.7%;
-}
-
-/* The glass wall's frame: a beam along the top, the sill, and the
-   mullions leaning a little away from the middle, as in a tall hall */
-.hall-frame {
-  position: absolute;
-  inset: 0 0 calc(100% - var(--sill));
-  pointer-events: none;
-  border-top: 1.1rem solid var(--color-navy-soft);
-}
-.hall-frame::after {
-  content: "";
-  position: absolute;
   inset-inline: 0;
-  bottom: -0.5rem;
-  height: 0.9rem;
-  border-block: 1.5px solid var(--color-navy);
-  background: var(--color-cream-light);
-}
-.hall-frame i {
-  position: absolute;
-  top: -1.1rem;
-  bottom: 0;
-  width: 1rem;
-  border-inline: 1.5px solid var(--color-navy);
-  background: var(--color-navy-soft);
-  transform-origin: 50% 100%;
-}
-.hall-frame i:nth-child(1) {
-  left: 6%;
-  rotate: -4deg;
-}
-.hall-frame i:nth-child(2) {
-  left: 30%;
-  rotate: -1.5deg;
-}
-.hall-frame i:nth-child(3) {
-  left: 56%;
-  rotate: 1.5deg;
-}
-.hall-frame i:nth-child(4) {
-  left: 82%;
-  rotate: 4deg;
-}
-
-/* The hall's floor: pale and polished, the glass wall's light on it */
-.hall-floor {
-  position: absolute;
-  inset: var(--sill) 0 0;
-  background:
-    linear-gradient(color-mix(in srgb, var(--color-navy) 9%, transparent), color-mix(in srgb, var(--color-navy) 9%, transparent)) 0 38% / 100% 1.5px no-repeat,
-    linear-gradient(color-mix(in srgb, var(--color-navy) 7%, transparent), color-mix(in srgb, var(--color-navy) 7%, transparent)) 0 72% / 100% 1.5px no-repeat,
-    linear-gradient(color-mix(in srgb, var(--color-sky) 22%, var(--color-lavender-light)), color-mix(in srgb, var(--color-sky) 22%, var(--color-lavender-light))) 0 0 / 100% 30% no-repeat,
-    var(--color-lavender-light);
+  top: 12%;
+  height: 26%;
 }
 
 /* The kiosk, close by, the whole machine standing on the floor */
@@ -778,22 +732,53 @@ nav:has(~ #main-content .journey-stage) {
   right: max(0.5rem, 3vw);
   width: min(34rem, 38vw);
 }
-/* The check-out card, on the floor's side of the hall */
+/* The check-out card, on the floor of the hall */
 .terminal-desk {
   position: absolute;
   z-index: 1;
-  left: max(1.5rem, 5vw);
+  /* Just left of the kiosk, clear of the seats by the glass */
+  right: calc(max(0.5rem, 3vw) + min(34rem, 38vw) + 1.5vw);
   bottom: 1.5rem;
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  width: min(25rem, 38vw);
+  width: min(25rem, 36vw);
   max-height: calc(100% - 7rem);
   overflow-y: auto;
   border: 1.5px solid var(--color-navy);
   background: var(--color-cream-light);
   box-shadow: 0.45rem 0.45rem 0 var(--color-magenta);
   padding: 1.25rem 1.35rem;
+}
+/* On a phone: the kiosk on top, the card under it, both standing in the
+   hall, its picture filling the whole height */
+@media (max-width: 47.99rem) {
+  .terminal-hall {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    height: auto;
+    min-height: var(--hall-h);
+    padding: 0 1rem 1.5rem;
+  }
+  .hall-picture {
+    top: 0;
+    width: auto;
+    min-width: 100%;
+    height: 100%;
+  }
+  .terminal-kiosk {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: 26rem;
+  }
+  .terminal-desk {
+    position: relative;
+    inset: auto;
+    width: auto;
+    max-height: none;
+  }
 }
 /* Pointing at the kiosk's screen, to the right */
 .terminal-tap {
@@ -916,7 +901,7 @@ nav:has(~ #main-content .journey-stage) {
   .journey-modal,
   .journey-pop,
   .terminal-hall[data-zoom="pull"],
-  .terminal-hall[data-zoom="pull"] .hall-outside img,
+  .terminal-hall[data-zoom="pull"] .hall-apron,
   .terminal-tap i,
   .pay-card-in {
     animation-duration: 1ms;

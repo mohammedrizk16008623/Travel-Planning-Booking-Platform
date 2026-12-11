@@ -123,7 +123,7 @@ const AWAY = 0.085;
 /** Where the plane is carried to in the glass (shares of its width from
  * the side it flies away from, and of its height): low over the terminal's
  * roof, with the whole glass to fly across */
-const SPOT = { x: 0.24, y: 0.7 };
+const SPOT = { x: 0.24, y: 0.78 };
 // The turn between the outbound and the return (seconds)
 const TURN = 1.4;
 

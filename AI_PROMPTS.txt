@@ -2928,3 +2928,26 @@ How the output was used:
   student; the images themselves are still to come.
 - Checked on a temporary local preview page with a made-up booking (deleted).
 ================================================
+
+================================================
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22, PAY-01
+
+Prompt:
+(Two pictures the student generated from the earlier prompts: a departure
+hall with its glass in flat green, and an apron panorama with a flat green
+sky.) Use them for the terminal hall.
+
+How the output was used:
+- The green was keyed out (with despill) into terminal-hall.webp and
+  terminal-apron.webp under public/art/flights/.
+- The hall is now those two pictures layered over the plane's live sky,
+  replacing the frame and floor drawn in CSS and the old airport picture;
+  the apron fades in as the hall pulls back.
+- The check-out card stands beside the kiosk; on a phone the kiosk is on top
+  and the card under it (the earlier layout did not fit 390 px).
+- Checked on a temporary local preview page with a made-up booking at
+  1920x945, 1280x720 and 390x844 (deleted).
+================================================
