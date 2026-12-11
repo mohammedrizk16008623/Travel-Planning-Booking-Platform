@@ -289,8 +289,13 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
         const p = await api<PaymentDetails>(`/payments/${encodeURIComponent(paymentId)}`);
         if (stop) return;
         if (p.status === "succeeded" && p.bookingConfirmationStatus === "confirmed") await confirmed();
-        else if (p.status === "failed" || p.status === "canceled") {
-          setError("The bank turned the payment down. Nothing was charged; try another card.");
+        else if (p.status === "failed" || p.status === "canceled" || (p.status === "succeeded" && p.refundStatus && p.refundStatus !== "not_required")) {
+          // Paid after the hold ran out: the backend refunds it in full (PAY-01) instead of confirming
+          setError(
+            p.status === "succeeded"
+              ? "The seats were released before the bank answered, so the payment is being refunded in full. Start again from the flight to book."
+              : "The bank turned the payment down. Nothing was charged; try another card.",
+          );
           link.current.waiting = false;
           link.current.again();
           setOff(true);

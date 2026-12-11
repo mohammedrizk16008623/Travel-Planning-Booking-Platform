@@ -48,6 +48,17 @@ function kioskUrl(bookingId: string, paymentId?: string) {
   return `/flight-bookings/new?${q}`;
 }
 
+// The payment opened for each booking on this page. Coming back to the card
+// screen resumes it (POST /payments/:id/retry) instead of asking for a second
+// payment, which the backend refuses while the first is still open
+const openedPayments = new Map<string, string>();
+
+/** The page's payment id (?payment_id=, after a bank check) or the one opened here */
+function knownPayment(bookingId: string): string | null {
+  const fromUrl = new URLSearchParams(window.location.search).get("payment_id");
+  return openedPayments.get(bookingId) ?? (fromUrl && /^[a-f\d]{24}$/i.test(fromUrl) ? fromUrl : null);
+}
+
 export function PayStep({ booking }: { booking: FlightBookingDetail }) {
   const [session, setSession] = useState<PaymentSession | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -69,13 +80,20 @@ export function PayStep({ booking }: { booking: FlightBookingDetail }) {
   const first = booking.segments[0];
   const back = booking.segments[1];
 
-  // One payment for the held booking (once, even when React runs effects twice)
+  // One payment for the held booking (once, even when React runs effects
+  // twice): the open one resumed when there is one, else a new one
   useEffect(() => {
     if (!stripePromise || opened.current) return;
     opened.current = true;
-    api<PaymentSession>("/payments", { method: "POST", body: { bookingType: "flight", bookingId: booking.id } })
+    const create = () => api<PaymentSession>("/payments", { method: "POST", body: { bookingType: "flight", bookingId: booking.id } });
+    const known = knownPayment(booking.id);
+    const open = known
+      ? api<PaymentSession>(`/payments/${encodeURIComponent(known)}/retry`, { method: "POST" }).catch(create)
+      : create();
+    open
       .then((created) => {
         if (!created.clientSecret || !created.paymentId) throw new Error("Incomplete payment information was returned.");
+        openedPayments.set(booking.id, created.paymentId);
         setSession(created);
       })
       .catch((cause) => setError(errorMessage(cause)));
