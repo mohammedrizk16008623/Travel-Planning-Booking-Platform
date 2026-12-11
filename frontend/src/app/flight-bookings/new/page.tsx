@@ -26,7 +26,7 @@ const ID = /^[a-f0-9]{24}$/i;
  */
 export default function NewFlightBookingPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <main>
+    <main data-no-section-menu>
       <Suspense fallback={<div className={ui.page}><Loading label="Loading the flight" /></div>}>
         <NewBooking searchParams={searchParams} />
       </Suspense>

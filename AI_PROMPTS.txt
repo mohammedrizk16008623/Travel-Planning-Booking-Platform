@@ -2736,7 +2736,8 @@ How the output was used:
   wheel panning direction and the dive straight after a reload.
 - Journey.tsx, RouteChart.tsx, journey.css: fare tags, select then
   continue with the ticket button, the chart header, "Change cabin".
-- BookingsMenu.tsx hides the section links on /flight-bookings/new.
+- The bookings layout hides its section links on /flight-bookings/new
+  with a CSS rule on a marker in that page (no client hook).
 - Checked in the browser against a local backend with the demo data
   (hover, hold, the fold both ways, wheel panning, the return leg).
 ================================================
