@@ -3060,3 +3060,31 @@ How the output was used:
   1280x720 and a phone width, and the home page. The real Stripe payment
   was not run here.
 ================================================
+
+================================================
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22, PAY-01, FLT-23
+
+Prompt:
+The clouds splitting in the sky step look unrealistic, like the sea parting.
+Make it feel like the home page's dive into the map: the plane and the
+camera go down, so the clouds split cleanly and go up past them. Then: the
+clouds got too big for no reason, the plane looked like it fell straight
+down while level, and the clouds looked unnatural.
+
+How the output was used:
+- Removed the painted horizon's split from components/scene/Sky.tsx. Sky
+  now has an optional `band` prop (how much of the cloud horizon is drawn,
+  1 when left out), so the home page is unchanged.
+- Sky step: the camera sinks with the plane as on the home page. The
+  horizon and every cloud come up the frame, the low clouds part to the
+  sides, and a deck of clouds the size of the horizon's comes up from below
+  until it fills the window. The plane glides on down into it, nose dipped
+  a little, with its trails lined up behind it. Behind the deck the sky
+  switches to the view from under the clouds, and the deck then splits from
+  the middle and rises away to show the hall.
+- Checked on the local preview page at 1920x945 and a phone width. The real
+  Stripe payment was not run here.
+================================================

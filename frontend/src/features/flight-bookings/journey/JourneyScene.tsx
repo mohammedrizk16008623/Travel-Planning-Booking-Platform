@@ -19,7 +19,7 @@ import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { Suspense, useEffect, useMemo, type RefObject } from "react";
 import * as THREE from "three/webgpu";
 
-import { CLOUDS } from "@/components/home/heroClouds";
+import { CLOUDS, DECK_SPRITES } from "@/components/home/heroClouds";
 import Airliner from "@/components/scene/Airliner";
 import { CABIN_SPANS, loadCabin, type TopView } from "@/components/scene/cabinCut";
 import { CABIN_ZONES, CX, type CabinId } from "@/components/scene/cabinShape";
@@ -27,9 +27,9 @@ import { EXHAUST, makeFlight, type FlightOptions, type Vec3 } from "@/components
 import { FRAME_FOV, fitFrame } from "@/components/scene/framing";
 import Ribbon from "@/components/scene/Ribbon";
 import Sky from "@/components/scene/Sky";
-import SkyClouds from "@/components/scene/SkyClouds";
+import SkyClouds, { type CloudLayer } from "@/components/scene/SkyClouds";
 import SkyWind, { type WindPatch } from "@/components/scene/SkyWind";
-import { horizonLift } from "@/components/scene/skyLook";
+import { horizonLift, seaRise } from "@/components/scene/skyLook";
 import Stage from "@/components/scene/Stage";
 import WindStreaks from "@/components/scene/WindStreaks";
 
@@ -115,24 +115,69 @@ const backOut = (t: number) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) **
  * out to, how far the others shrink, and how far each is from it */
 type FoldPlan = { chosen: number; open: number; shrink: number; rank: number[] };
 const PULL = 1.1;
-// Coming in to land, as the roof closes (seconds from then): levelling off
-// (turned `view` to show a little of its belly), the gear coming down, the
-// clouds below the frame's `low` line parting, and sinking `drop` world
-// units out of the bottom of the frame while it goes on `ahead`, its trails
-// swinging round by `tilt` (radians) to come down to it from above. The
-// glass comes up at `end`
+// Coming down through the clouds to land, as the roof closes (seconds from
+// then), the way the home page's camera sinks into its cloud deck: the plane
+// levels off (turned `view` to show a little of its belly) and lowers its
+// gear; the camera sinks with it, so the sky's cloud horizon comes up
+// (`horizon`, frame heights, and the sea swelling by `sea`), every cloud
+// rises up the frame (`clouds`) and the low ones, under the frame's `low`
+// line, blow apart to the sides; the near deck comes up from under the frame
+// (`deck`, over `rise`) until it fills the window, and the plane glides on
+// down into it, its nose dipped by `glide` (radians, the trails lined up
+// behind it), `run` world units along its path over `fall`. The glass comes up at `end`, behind the
+// deck, and with it the sky as seen from under the clouds (no cloud
+// horizon); then the deck splits from the middle over `open` seconds, rising
+// on (`deckOn`), and the hall is there
 const DESCEND = {
-  level: [0.15, 1.5],
-  gear: [0.5, 1.8],
-  part: [0.3, 2.5],
-  sink: [1.1, 3],
-  end: 3,
+  level: [0.15, 1.4],
+  gear: [0.5, 1.7],
+  sink: [0.2, 3.2],
+  part: [0.4, 2.4],
+  fall: [1.2, 3.1],
+  rise: [0.9, 3],
+  end: 3.2,
+  open: 1.9,
   view: 0.14,
-  drop: 9.5,
-  ahead: 2.2,
-  tilt: -0.32,
+  horizon: 0.45,
+  sea: 0.35,
+  clouds: 0.9,
+  deck: 1.32,
+  deckOn: 0.45,
+  glide: -0.13,
+  run: 3.4,
   low: -0.05,
 } as const;
+
+// The near cloud deck the plane comes down into, under the frame until then
+// (as the home page's, HeroShot.tsx): staggered rows of the big cloud
+// masses, as far off as the horizon's (so no bigger than those), deep enough
+// to fill the window when it has come up, in front of the plane (z) and
+// drawn over its trails
+const DECK_TOP = -0.6;
+const DECK_PERIOD = 4.6;
+const luck = (n: number) => {
+  const v = Math.sin(n * 91.7 + 13.3) * 43758.5453;
+  return v - Math.floor(v);
+};
+function cloudDeck(): CloudLayer[] {
+  const rows = 18;
+  const across = 20;
+  const step = (row: number) => (row < 3 ? 0.05 : row < 7 ? 0.065 : 0.085);
+  const clouds = Array.from({ length: rows * across }, (_, n) => {
+    const row = Math.floor(n / across);
+    const col = n % across;
+    let y = DECK_TOP;
+    for (let i = 0; i < row; i++) y -= step(i);
+    return {
+      sprite: DECK_SPRITES[Math.floor(luck(n) * DECK_SPRITES.length)],
+      x: -DECK_PERIOD / 2 + ((col + (row % 2) * 0.5 + (luck(n + 0.5) - 0.5) * 0.5) * DECK_PERIOD) / across,
+      y: y + (luck(n + 0.25) - 0.5) * 0.025,
+      h: (row < 3 ? 0.14 : row < 7 ? 0.18 : 0.23) + luck(n + 0.75) * 0.025,
+      flip: luck(n + 0.9) > 0.5,
+    };
+  });
+  return [{ z: 6, slide: 0, drift: 0.006, period: DECK_PERIOD, haze: 0, order: 12, clouds }];
+}
 // How far the camera itself pulls back as the hall does: the clouds and the
 // wind go smaller together, as the sky seen far off through the glass, the
 // clouds coming up into it
@@ -336,6 +381,12 @@ function makeRig() {
   const cloudLift = { current: 0 };
   const lowApart = { current: 0 };
   const partLow = { below: DESCEND.low, part: lowApart };
+  // The near deck the plane comes down into: how far it has come up, and
+  // split apart, and only there while coming down to land
+  const mist = { layers: cloudDeck(), lift: { current: 0 }, part: { current: 0 }, group: new THREE.Group() };
+  mist.group.visible = false;
+  // How much of the sky's cloud horizon shows: none once under the clouds
+  const band = { current: 1 };
   const m: { current: Move } = { current: {
     shown: "cabin",
     phase: "arrive",
@@ -462,8 +513,10 @@ function makeRig() {
     camera.updateProjectionMatrix();
   };
 
-  // The plane has sunk out of the sky, to land (the hall's scene has it now)
+  // The plane has sunk out of the sky, to land (the hall's scene has it now),
+  // and seconds since then (the deck splitting over the hall), or -1
   let gone = false;
+  let since = -1;
   const tilted = new THREE.Quaternion();
   /** How far the hall's camera has come out of the sky, 0..1, eased (it
    * writes it on the sky's part of the window; 1 straight away after a
@@ -583,7 +636,20 @@ function makeRig() {
     plane.gear.current = landing < 0 ? 0 : win(landing, DESCEND.gear);
     lowApart.current = landing >= 0 ? win(landing, DESCEND.part) : s.still ? 0 : THREE.MathUtils.damp(lowApart.current, 0, 2, dt);
     // (After a reload the hall is up already: nothing left to see land)
-    if (landing >= 0 && s.phase === "pull" && l.windowEl) gone = true;
+    if (landing >= 0 && s.phase === "pull" && l.windowEl) {
+      gone = true;
+      since = DESCEND.open;
+    }
+    if (landing < 0) since = -1;
+    else if (since >= 0) since = s.still ? DESCEND.open : since + dt;
+    // The camera sinking with the plane (until the glass is up, behind the
+    // deck), and the deck splitting over the hall after
+    const sunk = landing < 0 || since >= 0 ? 0 : win(landing, DESCEND.sink);
+    const opened = since < 0 ? 0 : win(since, [0, DESCEND.open]);
+    mist.group.visible = landing >= 0 && opened < 1;
+    mist.lift.current = landing < 0 ? 0 : DESCEND.deck * (since >= 0 ? 1 : win(landing, DESCEND.rise)) + DESCEND.deckOn * opened;
+    band.current = since >= 0 ? 0 : landing >= 0 || s.still ? 1 : THREE.MathUtils.damp(band.current, 1, 2, dt);
+    mist.part.current = opened;
     head.trails = s.still ? head.plane : THREE.MathUtils.damp(head.trails, head.plane, 4.5, dt);
     head.wind = s.still ? head.plane : THREE.MathUtils.damp(head.wind, head.plane, 1.8, dt);
     skyTurn.current = head.wind;
@@ -608,11 +674,15 @@ function makeRig() {
     o.quaternion.identity();
     // How far the hall has pulled back from its glass, on the kiosk step
     const back = s.shown === "away" ? pulled() : 0;
-    // Sinking out of the sky, quicker and quicker, going on as it goes
+    // Gliding down into the deck along its nose, gathering speed (the
+    // camera sinks with it, so mostly the clouds come up past it)
+    const dip = DESCEND.glide * dir * win(Math.max(landing, 0), DESCEND.fall);
     if (landing >= 0) {
-      const k = THREE.MathUtils.clamp((landing - DESCEND.sink[0]) / (DESCEND.sink[1] - DESCEND.sink[0]), 0, 1);
-      o.position.y -= DESCEND.drop * k * k;
-      o.position.x += dir * DESCEND.ahead * k;
+      const k = THREE.MathUtils.clamp((landing - DESCEND.fall[0]) / (DESCEND.fall[1] - DESCEND.fall[0]), 0, 1);
+      const went = DESCEND.run * k * k;
+      o.position.x += dir * went * Math.cos(DESCEND.glide);
+      o.position.y += went * Math.sin(DESCEND.glide);
+      o.quaternion.setFromAxisAngle(zAxis, dip);
     }
     if (!s.still) {
       o.position.x += SHAKE * 0.4 * (Math.sin(t * 1.1 + 1.3) * 0.7 + Math.sin(t * 5.3) * 0.3);
@@ -631,7 +701,7 @@ function makeRig() {
       p.outer.quaternion
         .setFromAxisAngle(yAxis, -Math.PI * heading)
         .multiply(knock.setFromAxisAngle(zAxis, s.still ? 0 : sway))
-        .premultiply(tilted.setFromAxisAngle(zAxis, DESCEND.tilt * dir * level));
+        .premultiply(tilted.setFromAxisAngle(zAxis, dip));
     };
     const wide = flying ? 0 : 1 - trailFade.current;
     pins.forEach((p, i) =>
@@ -644,7 +714,8 @@ function makeRig() {
     // of the plane the camera was on
     camera.zoom = THREE.MathUtils.lerp(1, AWAY_ZOOM, back);
     fitFrame(camera, aspect);
-    horizonLift.value = 0;
+    horizonLift.value = DESCEND.horizon * sunk;
+    seaRise.value = DESCEND.sea * sunk;
     const frameFov = camera.fov;
     shot.wide.copy(EYE);
     shot.wideAt.set(0, 0, 0);
@@ -746,6 +817,7 @@ function makeRig() {
         roof = 1 - ease(Math.min(s.t / (PULL * cut), 1));
         if (s.t >= DESCEND.end * cut) {
           gone = true;
+          since = 0;
           s.phase = "rest";
           l.onArrived("away");
         }
@@ -804,6 +876,7 @@ function makeRig() {
       const tall = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / (2 * Math.tan(THREE.MathUtils.degToRad(FRAME_FOV / 2)) * camera.zoom);
       cloudLift.current = back * ndc * tall;
     }
+    cloudLift.current += DESCEND.clouds * sunk;
     if (d) {
       // Pixels per metre along the rows, for dragging them
       v.set(d.root.position.x + s.pan, d.root.position.y, 0);
@@ -892,6 +965,8 @@ function makeRig() {
     cloudsApart,
     cloudLift,
     partLow,
+    mist,
+    band,
     attach(to: RefObject<JourneyLink>) {
       link = to;
       top.current.chosen = to.current.chosen;
@@ -927,9 +1002,12 @@ function World({ link, host }: { link: RefObject<JourneyLink>; host: RefObject<H
 
   return (
     <>
-      <Sky progress={zero} part={rig.partLow.part} />
+      <Sky progress={zero} band={rig.band} />
       <primitive object={rig.plane.sky}>
         <SkyClouds progress={zero} layers={CLOUDS} part={rig.cloudsApart} lift={rig.cloudLift} partLow={rig.partLow} />
+        <primitive object={rig.mist.group}>
+          <SkyClouds progress={zero} layers={rig.mist.layers} part={rig.mist.part} lift={rig.mist.lift} />
+        </primitive>
         <SkyWind patches={WIND} turn={rig.plane.skyTurn} />
       </primitive>
       <primitive object={rig.plane.streaks.outer}>
