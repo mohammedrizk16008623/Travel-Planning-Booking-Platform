@@ -2981,3 +2981,28 @@ Checked in the browser at 1280, 1024 and 390 px as a guest, a traveller and
 an airline moderator (the airline forms with sample data). Type check,
 lint, the 51 frontend tests and a production build passed.
 ================================================
+
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-27
+
+Prompt:
+Check every page against the course files and build any optional pages
+that are not done yet.
+
+How the output was used:
+The check found one optional route of mine with no page, the flight change.
+It became a change page that lists the same airline's flights on the same
+route by day, with seats left and the price difference per cabin, and
+moves one leg of a Confirmed booking after the airline's rules are
+accepted. A cheaper or same-price change is applied and refunded by the
+backend. A dearer one stays disabled, because the payments module cannot
+take a fare difference yet. The booking page links to it and lists past
+changes, and the demo seed adds two cheaper flights to change to.
+
+Verification:
+Type check, lint, the 51 frontend tests and a production build passed. The
+change page sends a signed-out visitor to log in and back. Not yet clicked
+through signed in against the real backend.
+================================================
