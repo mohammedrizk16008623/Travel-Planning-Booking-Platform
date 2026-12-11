@@ -14,12 +14,14 @@ export function BaggagePolicyForm({ airlineId }: { airlineId: string }) {
     }}); setMessage("Baggage policy updated."); }
     catch (error) { setMessage(errorMessage(error)); } finally { setBusy(false); }
   }
-  return <form onSubmit={submit} className={ui.card}>
-    <h2 className={ui.subtitle}>Extra baggage policy</h2>
-    <p className={ui.muted}>Submitting replaces the airline-level extra baggage price and passenger limit.</p>
-    <label className={ui.label}>Price per extra bag<input name="extraBagPrice" type="number" min="0.01" step="0.01" required className={ui.input} /></label>
-    <label className={ui.label}>Maximum extra bags per passenger<input name="maxExtraBagsPerPassenger" type="number" min="0" max="10" required className={ui.input} /></label>
+  return <form onSubmit={submit} className={ui.sheet}>
+    <div><p className={ui.eyebrow}>Baggage rules</p><h2 className={ui.subtitle}>Extra baggage</h2>
+      <p className={`${ui.muted} mt-1`}>Saving replaces the airline&apos;s price per extra bag and the most extra bags one passenger may add.</p></div>
+    <div className="grid gap-5 sm:grid-cols-2">
+      <label className={ui.label}>Price per extra bag<input name="extraBagPrice" type="number" inputMode="decimal" min="0.01" step="0.01" required className={ui.input} /></label>
+      <label className={ui.label}>Most extra bags per passenger<input name="maxExtraBagsPerPassenger" type="number" inputMode="numeric" min="0" max="10" required className={ui.input} /></label>
+    </div>
     {message && <p role="status" className={message.includes("updated") ? ui.success : ui.error}>{message}</p>}
-    <button disabled={busy} className="btn-slant" type="submit"><span>{busy ? "Saving..." : "Save baggage policy"}</span></button>
+    <div className={ui.actions}><button disabled={busy} className="btn-slant" type="submit"><span>{busy ? "Saving…" : "Save baggage rules"}</span></button></div>
   </form>;
 }

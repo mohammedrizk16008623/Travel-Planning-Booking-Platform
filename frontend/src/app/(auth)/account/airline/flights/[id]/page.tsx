@@ -63,7 +63,13 @@ async function FlightBookings({ params, searchParams }: { params: Params; search
         <Link href="/account/airline" className={ui.ghost}>
           Back to flights
         </Link>
-        <p className="text-sm font-semibold text-navy/70">{flight.airline.name}</p>
+        {scheduled ? (
+          <Link href={`/account/airline/${flight.airline.id}/flights/${flight.id}`} className={ui.ghost}>
+            Edit route, times and cabins
+          </Link>
+        ) : (
+          <p className="text-sm font-semibold text-navy/70">{flight.airline.name}</p>
+        )}
       </div>
 
       <header className="dossier-sheet ribbon-pause rise-in">

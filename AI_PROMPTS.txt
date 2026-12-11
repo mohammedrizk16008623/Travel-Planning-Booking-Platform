@@ -3600,3 +3600,30 @@ Verification:
 Checked in the browser at 1280, 1024 and 390 px as a guest, a traveller and
 an airline moderator. Type check, lint and the 51 frontend tests passed.
 ================================================
+
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-11, FLT-12, FLT-15, FLT-01, FLT-03, FLT-04, FLT-05, FLT-08, FLT-29
+
+Prompt:
+Go through Safty's flight pages and mine and clean them up with art and
+style like the booking pages; the search filters look very heavy.
+
+How the output was used:
+The flight search is now one ticket on an airmail ribbon: the route on top,
+dates and travellers under a perforation, and price and sorting folded under
+"Price and sorting" (open when one is set). Fields are ruled lines instead of
+boxes. Results are flight coupons with local times and one row per cabin
+fare; no results shows a luggage tag. The flight details page has a ticket
+header, cabins as coupons and the refund tiers as a ruled list. The airline
+profile, new flight and edit flight pages share a tarmac-ribbon header and
+one-sheet forms; cabins are a ledger. The airline's bookings page now links to
+the edit page, which nothing linked to before. Search query parameters, API
+calls and validation are unchanged.
+
+Verification:
+Checked in the browser at 1280 and 390 px (search with results, flight
+details, and the airline forms with sample data). Type check, lint, the 51
+frontend tests and a production build passed.
+================================================
