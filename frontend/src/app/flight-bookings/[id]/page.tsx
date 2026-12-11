@@ -11,6 +11,7 @@ import {
 import type {
   FlightBookingDetail,
 } from "@/features/flight-bookings/types";
+import { SeatSelector } from "@/features/flights/SeatSelector";
 
 import {
   formatRefundMajor,
@@ -199,6 +200,8 @@ async function FlightBookingDetails({
           </div>
         ))}
       </section>
+
+      <SeatSelector bookingId={booking.id} legs={booking.tripType === "round-trip" ? ["outbound", "return"] : ["outbound"]} />
 
       {/* Original booking total */}
       <section className="panel space-y-3 p-5">
