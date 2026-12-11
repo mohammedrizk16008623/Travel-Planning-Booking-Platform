@@ -13,6 +13,9 @@ export function SearchForm({ airports, values }: { airports: Airport[]; values: 
     <label className={ui.label}>Children<input name="children" type="number" min="0" max="8" required defaultValue={values.children} className={ui.input} /></label>
     <label className={ui.label}>Infants<input name="infants" type="number" min="0" max="9" required defaultValue={values.infants} className={ui.input} /></label>
     <label className={ui.label}>Cabin<select name="cabin" defaultValue={values.cabinClass} className={ui.input}><option value="">Any cabin</option><option>Economy</option><option>Premium Economy</option><option>Business</option><option>First</option></select></label>
+    <label className={ui.label}>Minimum price<input name="minPrice" type="number" min="0" step="0.01" defaultValue={values.minPrice} className={ui.input} /></label>
+    <label className={ui.label}>Maximum price<input name="maxPrice" type="number" min="0" step="0.01" defaultValue={values.maxPrice} className={ui.input} /></label>
+    <label className={ui.label}>Sort by<select name="sortBy" defaultValue={values.sortBy} className={ui.input}><option value="departureTime">Departure time</option><option value="price">Price</option><option value="duration">Duration</option></select></label>
     <div className="flex items-end"><button type="submit" className="btn-slant w-full"><span>Search flights</span></button></div>
   </form>;
 }
