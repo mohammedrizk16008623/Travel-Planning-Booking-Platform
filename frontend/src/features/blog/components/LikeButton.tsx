@@ -46,11 +46,13 @@ export function LikeButton({
       void refreshBlogPages({ postId });
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
-        // already liked (e.g. in another tab): this like was not counted
+        // BLG-06: already liked in another tab. That like is in the count,
+        // so the count shown (one more than this page knew) is right
         setLiked(true);
-        setCount((c) => Math.max(0, c - 1));
+        void refreshBlogPages({ postId });
       } else if (err instanceof ApiError && err.isNotFound && was) {
-        setLiked(false); // already removed
+        setLiked(false); // already removed in another tab: one fewer, as shown
+        void refreshBlogPages({ postId });
       } else {
         setLiked(was);
         setCount((c) => Math.max(0, c + (was ? 1 : -1)));
