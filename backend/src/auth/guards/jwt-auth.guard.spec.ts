@@ -1,4 +1,5 @@
 import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { AuthService } from '../auth.service';
 
@@ -9,7 +10,11 @@ describe('JwtAuthGuard', () => {
     verifyAccessToken,
   } as unknown as AuthService;
 
-  const guard = new JwtAuthGuard(authService);
+  const reflector = { getAllAndOverride: jest.fn() };
+  const guard = new JwtAuthGuard(
+    authService,
+    reflector as unknown as Reflector,
+  );
 
   const createContext = (cookies?: Record<string, string>) => {
     const request: {
@@ -21,6 +26,8 @@ describe('JwtAuthGuard', () => {
       switchToHttp: () => ({
         getRequest: () => request,
       }),
+      getHandler: () => undefined,
+      getClass: () => undefined,
     } as unknown as ExecutionContext;
 
     return { context, request };
@@ -66,7 +73,20 @@ describe('JwtAuthGuard', () => {
 
     await expect(guard.canActivate(context)).resolves.toBe(true);
 
-    expect(verifyAccessToken).toHaveBeenCalledWith('valid-token');
+    expect(verifyAccessToken).toHaveBeenCalledWith('valid-token', {
+      recordActivity: true,
+    });
     expect(request.user).toEqual(session);
+  });
+
+  it('does not count a background poll as activity (ACC-06)', async () => {
+    const { context } = createContext({ access_token: 'valid-token' });
+    reflector.getAllAndOverride.mockReturnValue(true);
+    verifyAccessToken.mockResolvedValue({ userId: 'u', sessionId: 's' });
+
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(verifyAccessToken).toHaveBeenCalledWith('valid-token', {
+      recordActivity: false,
+    });
   });
 });
