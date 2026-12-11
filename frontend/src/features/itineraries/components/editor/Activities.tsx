@@ -113,6 +113,9 @@ function ActivityItem({ activity, currencies, defaultCurrency }: { activity: Act
 function ActivityImages({ activity }: { activity: Activity }) {
   const id = useId();
   const { busy, error, setError, run } = useAction();
+  // GEN-03: which picture is waiting for the user to confirm its removal
+  const [removing, setRemoving] = useState<string | null>(null);
+  const removal = useAction();
 
   async function add(file: File | undefined) {
     if (!file) return;
@@ -134,7 +137,7 @@ function ActivityImages({ activity }: { activity: Activity }) {
                 className="absolute top-1 right-1 bg-navy px-1.5 text-xs font-bold text-cream-light opacity-80 hover:bg-magenta hover:opacity-100"
                 aria-label="Remove this picture"
                 disabled={busy}
-                onClick={() => run(() => api(`/activities/${activity.id}/images/${image.id}`, { method: "DELETE" }))}
+                onClick={() => setRemoving(image.id)}
               >
                 ×
               </button>
@@ -142,6 +145,24 @@ function ActivityImages({ activity }: { activity: Activity }) {
           ))}
         </ul>
       )}
+      <ConfirmDialog
+        open={removing !== null}
+        title="Remove this picture?"
+        message={`The picture will be removed from "${activity.name}".`}
+        confirmLabel="Remove"
+        busy={removal.busy}
+        error={removal.error}
+        onConfirm={async () => {
+          const imageId = removing;
+          if (!imageId) return;
+          const done = await removal.run(() => api(`/activities/${activity.id}/images/${imageId}`, { method: "DELETE" }));
+          if (done.ok) setRemoving(null);
+        }}
+        onCancel={() => {
+          setRemoving(null);
+          removal.setError(null);
+        }}
+      />
       {activity.images.length < MAX_IMAGES && (
         <label htmlFor={id} className={`${ui.link} mt-2 inline-block cursor-pointer`}>
           {busy ? "Uploading…" : "+ Picture"}
