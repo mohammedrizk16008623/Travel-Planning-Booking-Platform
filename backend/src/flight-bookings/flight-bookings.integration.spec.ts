@@ -253,6 +253,34 @@ describe('Flight bookings over HTTP', () => {
   });
 
   // ==========================================================================
+  describe('POST /api/flight-bookings/:id/release-hold (FLT-22)', () => {
+    it('gives the seats of my unpaid hold back at once', async () => {
+      const { id } = await heldBooking();
+      const response = await http()
+        .post(`/api/flight-bookings/${id}/release-hold`)
+        .set('Cookie', await as(MONA));
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ released: true });
+      expect(store.rows()[0].status).toBe(FlightBookingStatus.EXPIRED);
+
+      // A second call changes nothing.
+      const again = await http()
+        .post(`/api/flight-bookings/${id}/release-hold`)
+        .set('Cookie', await as(MONA));
+      expect(again.body).toEqual({ released: false });
+    });
+
+    it('keeps a hold whose payment has started', async () => {
+      const { id } = await heldBooking();
+      store.rows()[0].paymentStartedAt = new Date();
+      const response = await http()
+        .post(`/api/flight-bookings/${id}/release-hold`)
+        .set('Cookie', await as(MONA));
+      expect(response.status).toBe(409);
+      expect(store.rows()[0].status).toBe(FlightBookingStatus.PENDING_PAYMENT);
+    });
+  });
+
   describe('POST /api/flight-bookings/hold (FLT-22)', () => {
     it('holds seats for 10 minutes as one Pending Payment booking', async () => {
       const f = catalog.add(flight());
