@@ -2792,3 +2792,22 @@ How the output was used:
   the home page passes no fold and is unchanged. The journey dissolves the
   other classes' seats before their span starts to shrink.
 ================================================
+
+================================================
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22
+
+Prompt:
+The seat step's right panel is too tall and empty and feels detached from
+the plane: make it a compact stack of ticket-like cards (flight summary,
+seat hold, passengers with their seats, next action).
+
+How the output was used:
+- The panel is now four small cards sized to their content: the flight
+  (route, date, times), the hold timer, the passengers with each one's
+  seat and whether it is a window, middle or aisle seat, and what to do
+  next (continue, or let the airline choose). The back link stays at the
+  bottom left.
+================================================

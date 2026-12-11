@@ -60,6 +60,15 @@ function watchMode(changed: () => void) {
   return () => lists.forEach((l) => l.removeEventListener("change", changed));
 }
 
+/** "Window", "Aisle" or "Middle", from the seat's letter and the row's letters (aisle down the middle) */
+function seatKind(seat: string, letters = ""): string {
+  const k = letters.indexOf(seat.replace(/^\d+/, ""));
+  if (k < 0) return "";
+  if (k === 0 || k === letters.length - 1) return "Window";
+  const half = Math.ceil(letters.length / 2);
+  return k === half - 1 || k === half ? "Aisle" : "Middle";
+}
+
 function whenOf(leg: FlightDetails, end: "departure" | "arrival"): string {
   const { date, time } = splitLocal(end === "departure" ? leg.departureTimeLocal : leg.arrivalTimeLocal);
   return `${localDay(date)} · ${time}`;
@@ -620,61 +629,102 @@ function Journey3D({
               </span>
             ))}
             <p className="journey-hint">{unseated ? `Tap a free seat for ${drafts[cur]?.firstName || `passenger ${cur + 1}`}. Drag or scroll to walk the aisle.` : "Everyone has a seat on this flight."}</p>
-            <aside className={`journey-panel panel bg-cream-light ${arrived === "seats" || map ? "journey-panel-in" : ""}`} aria-label="Seats" style={{ width: PANEL }}>
-              <div className="space-y-1">
+            <aside className={`journey-panel ${arrived === "seats" || map ? "journey-panel-in" : ""}`} aria-label="Seats" style={{ width: PANEL }}>
+              {/* 1. The flight */}
+              <section className="journey-ticket" aria-label="Flight">
                 <p className={ui.label}>
                   {seatLeg === 0 ? "Outbound" : "Return"} · {segment?.flightNumber} · {segment?.cabinClass}
                 </p>
-                <p className="font-display text-2xl font-extrabold italic tracking-[-0.03em] text-navy">
-                  {segment?.origin.iata} → {segment?.destination.iata}
-                </p>
-                {booking.holdExpiresAt && <HoldTimer expiresAt={booking.holdExpiresAt} />}
-              </div>
-              <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[0.7rem] font-bold uppercase tracking-[0.1em] text-navy/80" aria-label="Seat colours">
-                <li className="flex items-center gap-1.5"><i className="seat-key bg-[#3B4884]" />Free</li>
-                <li className="flex items-center gap-1.5"><i className="seat-key bg-[#D9CFDF]" />Taken</li>
-                <li className="flex items-center gap-1.5"><i className="seat-key bg-magenta" />Selected</li>
-              </ul>
-              <ol className="divide-y divide-navy/15 border-y-[1.5px] border-navy">
-                {types.map((t, i) => {
-                  const d = drafts[i];
-                  const name = `${d.firstName} ${d.lastName}`.trim();
-                  const isCur = i === cur && t !== "infant";
-                  return (
-                    <li key={i} className={`flex items-center gap-3 py-2 pl-2 ${isCur ? "border-l-[3px] border-magenta bg-cream" : "border-l-[3px] border-transparent"}`}>
-                      <button type="button" disabled={t === "infant"} onClick={() => setCur(i)} className="min-w-0 flex-1 text-left">
-                        <span className="block text-[0.65rem] font-bold uppercase tracking-[0.12em] text-navy/60">{PASSENGER_LABEL[t]}</span>
-                        <span className="block truncate font-semibold text-navy">{name || `Passenger ${i + 1}`}</span>
-                      </button>
-                      <span className="font-display text-xl font-extrabold italic text-navy">{t === "infant" ? "LAP" : legPicks[i] ?? "—"}</span>
-                      <button type="button" className={ui.link} onClick={() => setCard(i)}>
-                        {draftProblems(d, booking).length ? "Details" : "Edit"}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ol>
-              {error && (
-                <p role="alert" className={ui.error}>
-                  {error}
-                </p>
+                {segment && (
+                  <>
+                    <p className="journey-ticket-route">
+                      <span>{segment.origin.iata}</span>
+                      <i aria-hidden />
+                      <span>{segment.destination.iata}</span>
+                    </p>
+                    <p className="flex justify-between text-xs font-semibold text-navy/75">
+                      <span>
+                        {localDay(segment.departureLocal.date)} · {segment.departureLocal.time.slice(0, 5)}
+                      </span>
+                      <span>{segment.arrivalLocal.time.slice(0, 5)}</span>
+                    </p>
+                  </>
+                )}
+              </section>
+
+              {/* 2. The hold */}
+              {booking.holdExpiresAt && (
+                <div className="journey-ticket journey-ticket-bare">
+                  <HoldTimer expiresAt={booking.holdExpiresAt} />
+                </div>
               )}
-              {map && !map.canSelect && map.reason && booking.detailsSubmittedAt && <p className={ui.note}>{map.reason}</p>}
+
+              {/* 3. Who sits where */}
+              <section className="journey-ticket" aria-label="Passengers">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className={ui.label}>{plural(types.length, "passenger")}</p>
+                  <ul className="flex gap-3 text-[0.6rem] font-bold uppercase tracking-[0.1em] text-navy/70" aria-label="Seat colours">
+                    <li className="flex items-center gap-1"><i className="seat-key bg-[#3B4884]" />Free</li>
+                    <li className="flex items-center gap-1"><i className="seat-key bg-[#D9CFDF]" />Taken</li>
+                    <li className="flex items-center gap-1"><i className="seat-key bg-magenta" />Yours</li>
+                  </ul>
+                </div>
+                <ol className="divide-y divide-navy/15 border-t-[1.5px] border-navy">
+                  {types.map((t, i) => {
+                    const d = drafts[i];
+                    const name = `${d.firstName} ${d.lastName}`.trim();
+                    const isCur = i === cur && t !== "infant";
+                    const seat = t === "infant" ? null : legPicks[i] ?? null;
+                    return (
+                      <li key={i} className={`flex items-center gap-3 py-2 pl-2 ${isCur ? "border-l-[3px] border-magenta bg-cream" : "border-l-[3px] border-transparent"}`}>
+                        <button type="button" disabled={t === "infant"} onClick={() => setCur(i)} className="min-w-0 flex-1 text-left">
+                          <span className="block text-[0.65rem] font-bold uppercase tracking-[0.12em] text-navy/60">{PASSENGER_LABEL[t]}</span>
+                          <span className="block truncate font-semibold text-navy">{name || `Passenger ${i + 1}`}</span>
+                        </button>
+                        <span className="text-right">
+                          <span className="block font-display text-xl font-extrabold italic leading-tight text-navy">{t === "infant" ? "Lap" : seat ?? "—"}</span>
+                          <span className="block text-[0.6rem] font-bold uppercase tracking-[0.12em] text-navy/60">
+                            {t === "infant" ? "On a lap" : seat ? seatKind(seat, map?.seatLetters) : "No seat yet"}
+                          </span>
+                        </span>
+                        <button type="button" className={ui.link} onClick={() => setCard(i)}>
+                          {draftProblems(d, booking).length ? "Details" : "Edit"}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
+
+              {/* 4. What next */}
+              <section className="journey-ticket" aria-label="Next">
+                {unseated === 0 ? (
+                  <button type="button" className={`${ui.primary} w-full`} disabled={busy} onClick={() => legDone(seatLeg)}>
+                    <span>{seatLeg === 0 && legs.length > 1 ? "On to the return →" : "Continue →"}</span>
+                  </button>
+                ) : (
+                  <>
+                    <p className="text-sm text-navy">
+                      Pick a seat for {plural(unseated, "more passenger")}, or let the airline seat the rest.
+                    </p>
+                    <button type="button" className="btn-slant-ghost self-start" disabled={busy} onClick={() => legDone(seatLeg)}>
+                      Let the airline choose →
+                    </button>
+                  </>
+                )}
+                {error && (
+                  <p role="alert" className={ui.error}>
+                    {error}
+                  </p>
+                )}
+                {map && !map.canSelect && map.reason && booking.detailsSubmittedAt && <p className={ui.note}>{map.reason}</p>}
+              </section>
             </aside>
 
             <div className="journey-nav">
               <button type="button" className="btn-slant-ghost journey-ink" disabled={busy} onClick={backFromSeats}>
                 ← {seatLeg > 0 ? "Outbound seats" : "Change cabin"}
               </button>
-              {unseated === 0 ? (
-                <button type="button" className={ui.primary} disabled={busy} onClick={() => legDone(seatLeg)}>
-                  <span>{seatLeg === 0 && legs.length > 1 ? "On to the return →" : "Continue →"}</span>
-                </button>
-              ) : (
-                <button type="button" className="btn-slant-ghost journey-ink" disabled={busy} onClick={() => legDone(seatLeg)}>
-                  Let the airline choose →
-                </button>
-              )}
             </div>
 
             {card !== null && (

@@ -385,18 +385,56 @@ nav:has(~ #main-content .journey-stage) {
   position: absolute;
   right: 1.25rem;
   top: calc(var(--lift) + 0.5rem);
-  bottom: 1rem;
+  max-height: calc(100% - var(--lift) - 1.5rem);
   z-index: 10;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.9rem;
   overflow-y: auto;
-  padding: 1.1rem;
+  /* room for the cards' offset shadows */
+  padding: 0 0.4rem 0.4rem 0;
   opacity: 0;
   translate: 2rem 0;
   transition:
     opacity 0.5s,
     translate 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* The panel as a stack of small tickets: flight, hold, passengers, next.
+   Cream, navy rule, hard magenta offset (Contrail's panel) */
+.journey-ticket {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.85rem 1rem;
+  background: var(--color-cream-light);
+  border: 1.5px solid var(--color-navy);
+  box-shadow: 0.3rem 0.3rem 0 var(--color-magenta);
+}
+/* The hold timer draws its own box */
+.journey-ticket-bare {
+  padding: 0;
+  border: 0;
+}
+.journey-ticket-bare > * {
+  border-width: 1.5px;
+}
+.journey-ticket-route {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--color-navy);
+}
+/* A short course between the two airports, magenta, like the route chart's */
+.journey-ticket-route i {
+  flex: 1;
+  height: 0;
+  border-top: 2px dashed var(--color-magenta);
 }
 .journey-panel-in {
   opacity: 1;
