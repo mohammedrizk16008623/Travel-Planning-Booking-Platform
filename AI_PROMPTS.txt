@@ -2665,6 +2665,26 @@ Verification:
 Date: 2026-12-11
 Student: Ahmed Maher Elsafty
 Tool: OpenAI Codex
+Related Requirement: FLT-30
+
+Prompt:
+Complete the stacked flight frontend with FLT-30. Present Scheduled, Cancelled
+and Departed status consistently on public and moderator pages, explain whether
+the flight is bookable or editable, and ensure all mutation controls remain
+disabled unless the effective backend status is Scheduled. Document the full
+frontend route coverage and remaining endpoint boundary.
+
+How the output was used:
+- Added a shared accessible status notice to public and moderator flight pages.
+- Finalized frontend requirements coverage and stack documentation.
+
+Verification:
+- Full frontend tests, lint, production build and diff checks were run on the
+  final stacked branch.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
 Related Requirement: FLT-28 (Optional)
 
 Prompt:

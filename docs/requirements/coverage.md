@@ -26,6 +26,8 @@ ACC-10 return-to-action navigation and ACC-18 seeded-administrator restrictions.
 
 [Hotel pages](frontend-hotels.md) cover the frontend of HTL-01 to HTL-06, HTL-08 to HTL-12 and HTL-15 (Ziad Khaled) and of HTL-16 to HTL-24 and HTL-26 (Ahmed Alaa).
 
+[Flight pages](frontend-flights.md) cover Ahmed Maher Elsafty's assigned frontend for FLT-01 to FLT-05, FLT-08, FLT-11, FLT-12, FLT-15, FLT-17, optional FLT-28, FLT-30, GEN-06 and GEN-08.
+
 ## Accounts & Admin
 
 | ID | Actor | Requirement | Endpoints | Status |
