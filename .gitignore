@@ -150,6 +150,8 @@ vite.config.ts.timestamp-*
 
 # Uploaded images stored on the server (GEN-08)
 backend/uploads/
+# Evaluation seed output: account passwords, generated test files (big.jpg)
+backend/scripts/evaluation/output/
 
 # Disposable Postman environment and sanitized local execution artifacts
 backend/postman/results/

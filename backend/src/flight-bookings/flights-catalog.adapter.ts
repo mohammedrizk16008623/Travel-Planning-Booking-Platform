@@ -206,7 +206,12 @@ export class FlightsCatalogAdapter implements FlightCatalogPort {
       return { iata, name: iata, countryCode: '', timeZone: 'UTC' };
     }
     const city = airport.city_id
-      ? await this.cities.findOne({ city_id: airport.city_id }).lean().exec()
+      ? await this.cities
+          .findOne({ city_id: airport.city_id })
+          // Official airport rows may differ in case from city rows (LXR).
+          .collation({ locale: 'en', strength: 2 })
+          .lean()
+          .exec()
       : null;
     return {
       iata,

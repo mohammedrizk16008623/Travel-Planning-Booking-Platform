@@ -3059,3 +3059,36 @@ application and confirms the homepage displays it without exposing unrelated
 static choices. Frontend test, lint, build, and browser results are recorded in
 the pull request.
 ================================================
+
+Date: 2026-12-12
+Student: Yassin
+Tool: Claude
+Related Requirement: GEN-12, ITN-26 (final evaluation Seed List)
+
+Prompt:
+The student pack for the final evaluation (SP1_Final_Evaluation_Student_Pack.xlsx)
+lists every account, flight, hotel, booking, itinerary, post and report the
+evaluators will use. Prepare it: a seed script that takes the evaluation date
+D, a reset script, real Stripe test payments for confirmed bookings, a way to
+re-create the expiring rows (holds, login lock, idle session), and the list
+of test accounts. Fix what needs fixing; expect traps in ambiguous rows.
+
+How the output was used:
+Added backend/scripts/evaluation (seed.cjs, reset.cjs, reapply.cjs, media,
+README). Rows are created through the backend's HTTP API (providers,
+moderators, flights, rooms, bookings with Stripe test PaymentIntents,
+cancellations, reviews, itineraries, posts, reports); only reference data,
+accounts and the move of already-paid bookings into the past are written to
+the database directly. The official sheet now includes Luxor/LXR, but the LXR
+row says city "Luxor" while the city is "luxor": the rows are stored as
+published, the reference seed check and two airport-to-city lookups
+(airportsInCity, flight booking snapshots) now ignore case. Ambiguous rows and
+the decisions taken are listed in the README.
+
+Verification:
+Ran the seed and reset against a local MongoDB replica set and the running
+backend (Stripe replaced by a local test double in that environment only):
+every Seed List check passed except FX1, which needs a real FXRATES_API_KEY.
+A seed with D = today confirmed the FB3 (500) and HB4 (450) refunds. Backend
+itineraries and flight-bookings specs (613) pass; lint and build pass.
+================================================

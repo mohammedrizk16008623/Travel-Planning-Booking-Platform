@@ -1,7 +1,10 @@
 /**
  * GIU Software Project I — canonical location reference seed.
  * Source: https://docs.google.com/spreadsheets/d/1SlKUTRqlHuBJAMC-Z-QOZzSrzKpGHT_TgQUI5gVm-BA/edit
- * Retrieved: 2026-10-31. No synthetic rows or generated reference identifiers.
+ * Retrieved: 2026-10-31; re-checked 2026-12-11 (Luxor city and LXR airport
+ * added upstream). No synthetic rows or generated reference identifiers.
+ * Rows are stored exactly as supplied, including the sheet's own casing:
+ * the LXR airport row says city_id "Luxor" while the city row is "luxor".
  * Run from backend/: node scripts/seed-reference-data.cjs
  * Verify only: node scripts/seed-reference-data.cjs --verify
  * Requires mongoose and dotenv installed in backend/.
@@ -37,6 +40,7 @@ const cities = [
   { city_id: 'tokyo', name: 'Tokyo', country_code: 'JP' },
   { city_id: 'riyadh', name: 'Riyadh', country_code: 'SA' },
   { city_id: 'frankfurt', name: 'Frankfurt', country_code: 'DE' },
+  { city_id: 'luxor', name: 'Luxor', country_code: 'EG' },
 ];
 const airports = [
   { iata_code: 'CAI', name: 'Cairo International Airport', city_id: 'cairo', country_code: 'EG', time_zone: 'Africa/Cairo' },
@@ -47,6 +51,7 @@ const airports = [
   { iata_code: 'HND', name: 'Haneda Airport', city_id: 'tokyo', country_code: 'JP', time_zone: 'Asia/Tokyo' },
   { iata_code: 'RUH', name: 'King Khalid International Airport', city_id: 'riyadh', country_code: 'SA', time_zone: 'Asia/Riyadh' },
   { iata_code: 'FRA', name: 'Frankfurt Airport', city_id: 'frankfurt', country_code: 'DE', time_zone: 'Europe/Berlin' },
+  { iata_code: 'LXR', name: 'Luxor Airport', city_id: 'Luxor', country_code: 'EG', time_zone: 'Africa/Cairo' },
 ];
 const attractions = [
   { attraction_id: 'att-1', name: 'Giza Pyramids and Sphinx', city_id: 'cairo' },
@@ -72,13 +77,15 @@ function validateSource() {
     }
   }
   const countryIds = new Set(countries.map(x => x.code));
-  const cityById = new Map(cities.map(x => [x.city_id, x]));
+  // City references are compared without case: the official LXR row says
+  // "Luxor" for the city whose id is "luxor".
+  const cityById = new Map(cities.map(x => [x.city_id.toLowerCase(), x]));
   for (const c of cities) if (!countryIds.has(c.country_code)) throw new Error(`Unknown country: ${c.city_id}`);
   for (const a of airports) {
-    const city = cityById.get(a.city_id);
+    const city = cityById.get(a.city_id.toLowerCase());
     if (!city || city.country_code !== a.country_code) throw new Error(`Airport location mismatch: ${a.iata_code}`);
   }
-  for (const a of attractions) if (!cityById.has(a.city_id)) throw new Error(`Unknown attraction city: ${a.attraction_id}`);
+  for (const a of attractions) if (!cityById.has(a.city_id.toLowerCase())) throw new Error(`Unknown attraction city: ${a.attraction_id}`);
 }
 async function seed() {
   for (const { collection, key, rows } of datasets) {
