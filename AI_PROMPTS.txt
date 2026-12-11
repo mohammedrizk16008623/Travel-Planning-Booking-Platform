@@ -3007,4 +3007,27 @@ Ran the frontend unit suite, lint, production build and the browser suite
 against the real Nest controllers and a disposable MongoDB replica set. The
 new tests verify selection persistence, exact booking query parameters,
 mobile layout and the full outbound-to-return handoff.
+Student: Yassin
+Tool: Claude
+Related Requirement: none (deployment fix for the Vercel backend)
+
+Prompt:
+The deployed site's Trips page (/itineraries) shows "This page couldn't
+load". Find out why. Then, from the backend's Vercel logs
+(ERR_REQUIRE_ESM on @nestjs/config), make the backend start on Vercel.
+
+How the output was used:
+The backend crashed on Vercel before handling any request: it compiles to
+CommonJS, and @nestjs/config 12, @nestjs/jwt 12, @nestjs/mongoose 12 and
+nodemailer 10 are ES-module-only, which Vercel's loader cannot require()
+whatever the Node version. These four were moved back to their CommonJS
+majors (@nestjs/config 4, @nestjs/jwt 11, @nestjs/mongoose 11, which
+supports mongoose 9, and nodemailer 7 with @types/nodemailer 7). No source
+code changed.
+
+Verification:
+npm run build passed, and the built app.module.js loads with Node's
+require(esm) support switched off (--no-experimental-require-module), as
+on Vercel. The backend test suite was not run in that environment because
+it could not download the in-memory MongoDB binary.
 ================================================
