@@ -35,6 +35,7 @@ import { JourneyKiosk } from "./JourneyKiosk";
 import { RouteChart } from "./RouteChart";
 import { SceneGuard } from "./SceneGuard";
 import { draftProblems, emptyDraft, PassengerCard, PoliciesCard, type Draft } from "./PassengerCard";
+import { passengerBody } from "../passengerRules";
 import type { JourneyLink, Leg, Scene, SeatMap, SeatShow } from "./types";
 
 const JourneyScene = dynamic(() => import("./JourneyScene"), { ssr: false });
@@ -355,15 +356,7 @@ function Journey3D({
         body: {
           bookingId: booking.id,
           acceptPolicies: true,
-          passengers: drafts.map((d) => ({
-            type: d.type,
-            firstName: d.firstName.trim(),
-            lastName: d.lastName.trim(),
-            dateOfBirth: d.dateOfBirth,
-            nationality: d.nationality,
-            ...(d.passportNumber ? { passportNumber: d.passportNumber, passportExpiry: d.passportExpiry } : {}),
-            extraBags: d.type === "infant" ? 0 : d.extraBags,
-          })),
+          passengers: drafts.map(passengerBody),
         },
       });
       // The details are in; now the seats (the backend clears them when details change)

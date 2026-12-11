@@ -60,6 +60,7 @@ export function BoardingPass({ ticket, leg, index }: { ticket: FlightTicket; leg
                   {p.ticketNumber}
                   {seat ? ` · seat ${seat}` : ""}
                   {p.extraBags ? ` · +${p.extraBags} bag${p.extraBags === 1 ? "" : "s"}` : ""}
+                  {p.extraBagsWeightKg ? ` (${p.extraBagsWeightKg} kg)` : ""}
                 </span>
               </li>
             );

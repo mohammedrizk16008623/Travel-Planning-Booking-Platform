@@ -58,6 +58,7 @@ export function Passengers({ booking }: { booking: FlightBookingDetail }) {
               <div>
                 <p className="font-display text-2xl font-extrabold italic leading-none text-navy">{p.type === "infant" ? "LAP" : `+${p.extraBags}`}</p>
                 <p className="mt-1 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-navy/60">{p.type === "infant" ? "on a lap" : p.extraBags === 1 ? "extra bag" : "extra bags"}</p>
+                {p.extraBagsWeightKg ? <p className="text-[0.65rem] font-semibold text-navy/70">{p.extraBagsWeightKg} kg</p> : null}
               </div>
             </div>
           </li>

@@ -176,6 +176,7 @@ async function FlightBookings({ params, searchParams }: { params: Params; search
                             <span className="text-xs text-navy/65">
                               {p.type !== "adult" ? ` · ${p.type}` : ""}
                               {p.extraBags ? ` · +${p.extraBags} bag${p.extraBags === 1 ? "" : "s"}` : ""}
+                              {p.extraBagsWeightKg ? ` (${p.extraBagsWeightKg} kg)` : ""}
                             </span>
                           </li>
                         ))}
