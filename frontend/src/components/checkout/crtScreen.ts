@@ -22,6 +22,10 @@ export function makeCrt() {
 
   const time = uniform(0);
   const live = uniform(1);
+  // 0 the old tube in full, 1 calmer (setSoft): a fainter roll, finer fringes
+  // and lines, fewer streaks and less shine, so text on it reads easily
+  const soft = uniform(0);
+  const loud = float(1).sub(soft.mul(0.75));
 
   const q = uv().sub(0.5);
   const bent = q.mul(float(1).add(dot(q, q).mul(0.2))).mul(0.96);
@@ -29,12 +33,12 @@ export function makeCrt() {
 
   // The band that rolls up the tube, shoving its rows sideways as it goes
   const gap = abs(fract(row.sub(time.mul(0.075)).add(0.5)).sub(0.5));
-  const band = float(1).sub(smoothstep(0, 0.045, gap)).mul(live);
+  const band = float(1).sub(smoothstep(0, 0.045, gap)).mul(live).mul(loud);
   const shove = sin(row.mul(120).add(time.mul(11))).mul(0.005).mul(band);
   const sway = sin(row.mul(15).add(time.mul(1.4))).mul(0.0011).mul(live);
   const at = bent.add(vec2(shove.add(sway), 0)).add(0.5);
 
-  const spread = band.mul(0.005).add(0.0026);
+  const spread = band.mul(0.005).add(loud.mul(0.0026));
   const r = texture(tex, at.add(vec2(spread, 0))).r;
   const g = texture(tex, at).g;
   const b = texture(tex, at.sub(vec2(spread, 0))).b;
@@ -45,7 +49,7 @@ export function makeCrt() {
   const lineAt = row.mul(LINES);
   const fine = float(1).sub(smoothstep(0.3, 0.62, fwidth(lineAt)));
   const line = sin(lineAt.mul(Math.PI * 2)).mul(0.5).add(0.5);
-  const lines = mix(float(1), line.mul(0.62).add(0.52), fine);
+  const lines = mix(float(1), line.mul(0.62).add(0.52), fine.mul(loud));
 
   // Some rows carry a bright pulse from left to right, each at its own speed
   const id = floor(lineAt);
@@ -53,7 +57,7 @@ export function makeCrt() {
   const lucky = smoothstep(0.72, 0.74, hash(id.mul(1.7).add(floor(time.mul(0.35).add(seed.mul(6))))));
   const head = fract(time.mul(seed.mul(0.32).add(0.16)).add(seed.mul(9)));
   const behind = fract(head.sub(at.x));
-  const streak = exp(behind.mul(-7)).mul(lucky).mul(live);
+  const streak = exp(behind.mul(-7)).mul(lucky).mul(live).mul(loud);
 
   const flicker = sin(time.mul(71)).mul(0.012).add(sin(time.mul(13.7)).mul(0.012)).mul(live).add(1);
   const roll = sin(row.mul(5).sub(time.mul(0.9))).mul(0.035).mul(live).add(1);
@@ -66,7 +70,7 @@ export function makeCrt() {
 
   // One soft reflection on the glass
   const across = q.x.add(q.y.mul(0.8));
-  const shine = smoothstep(0.34, 0.345, across).sub(smoothstep(0.43, 0.435, across)).add(smoothstep(0.46, 0.465, across).sub(smoothstep(0.485, 0.49, across))).mul(0.035);
+  const shine = smoothstep(0.34, 0.345, across).sub(smoothstep(0.43, 0.435, across)).add(smoothstep(0.46, 0.465, across).sub(smoothstep(0.485, 0.49, across))).mul(0.035).mul(loud);
 
   const lit = picture.mul(lines).add(bleed).add(color("#FF8FC2").mul(streak).mul(0.34)).mul(flicker).mul(roll).mul(dim);
   const material = new THREE.MeshBasicNodeMaterial();
@@ -87,11 +91,14 @@ export function makeCrt() {
   let shown = "";
   return {
     mesh,
+    setSoft(on: boolean) {
+      soft.value = on ? 1 : 0;
+    },
     update(state: ScreenState, data: PassData, seconds: number, dt: number, progress: number, fonts: Fonts, calm: boolean, form: ScreenForm) {
       time.value = seconds;
       live.value = calm ? 0 : 1;
       wait -= dt;
-      const now = `${state}|${data.seat}|${data.toCode}|${form.name}|${form.focus}|${form.hover}|${form.total}`;
+      const now = `${state}|${data.seat}|${data.toCode}|${form.name}|${form.focus}|${form.hover}|${form.total}|${form.hold}|${form.card}|${form.note}|${data.ref}`;
       if (wait > 0 && now === shown) return;
       wait = REDRAW;
       shown = now;

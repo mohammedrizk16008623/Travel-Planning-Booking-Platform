@@ -116,10 +116,10 @@ const PULL = 1.1;
 // Once the roof has closed and the terminal's glass is up, the plane flies on
 // away from it: speeding up to its cruise over `ramp` seconds (cruise in
 // world units a second, as seen at its size then), and given up on by `end`
-const DRIFT = { ramp: 2.4, cruise: 1.25, end: 90 };
+const DRIFT = { ramp: 2.4, cruise: 0.55, end: 120 };
 /** How small the plane gets as the hall pulls back from its glass, far off
  * over the airport */
-const AWAY = 0.085;
+const AWAY = 0.13;
 /** Where the plane is carried to in the glass (shares of its width from
  * the side it flies away from, and of its height): low over the terminal's
  * roof, with the whole glass to fly across */
@@ -127,7 +127,10 @@ const SPOT = { x: 0.5, y: 0.5 };
 // How far the camera itself pulls back as the hall does: the clouds, the
 // wind and the plane all go smaller together, as the sky seen far off
 // through the glass, the clouds coming up into it
-const AWAY_ZOOM = 0.42;
+const AWAY_ZOOM = 0.56;
+// Where the clouds' band sits in the glass's visible pane (share of its
+// height from the top): high, above the apron and the far terminal
+const SKY_HIGH = 0.22;
 // The turn between the outbound and the return (seconds)
 const TURN = 1.4;
 
@@ -172,8 +175,6 @@ type Move = {
   /** The plane flying on away from the terminal's glass: seconds since the
    * roof closed, counted once the glass is up, or -1 */
   leaving: number;
-  /** How far the hall was zoomed in on its glass when it came up */
-  zoomFrom: number;
   pan: number;
   panTo: number;
   focus: string | null;
@@ -332,7 +333,6 @@ function makeRig() {
     still: false,
     yaw: NaN,
     leaving: -1,
-    zoomFrom: 0,
     pan: 0,
     panTo: 0,
     focus: null,
@@ -457,18 +457,12 @@ function makeRig() {
   const away = { from: null as THREE.Vector3 | null, onward: 0, out: false };
   const spot = new THREE.Vector3();
   const mid = new THREE.Vector3();
-  /** How far the hall has pulled back from its glass, 0..1 (1 straight
-   * away when it came up without the pull, after a reload) */
+  /** How far the hall's camera has come out of the sky, 0..1, eased (it
+   * writes it on the sky's part of the window; 1 straight away after a
+   * reload) */
   const pulled = () => {
-    const s = m.current;
-    // (The hall's own zoom: the picture in it comes a little closer later)
-    const el = link.current.windowEl?.closest<HTMLElement>(".terminal-hall");
-    if (!el || !el.offsetWidth) return 0;
-    const zoom = Math.max(el.getBoundingClientRect().width / el.offsetWidth, 1);
-    if (!s.zoomFrom) s.zoomFrom = zoom;
-    const from = s.zoomFrom;
-    const done = from > 1.001 ? THREE.MathUtils.clamp((from - zoom) / (from - 1), 0, 1) : 1;
-    return THREE.MathUtils.smootherstep(done, 0, 1);
+    const v = Number(link.current.windowEl?.dataset.pulled ?? 0);
+    return Number.isFinite(v) ? THREE.MathUtils.clamp(v, 0, 1) : 0;
   };
   /** The plane's SPOT in the glass, in the world at the depth of `at` */
   const spotAt = (at: THREE.Vector3, dir: number, W: number, H: number) => {
@@ -548,7 +542,6 @@ function makeRig() {
         // Back after leaving: fly in again
         s.shown = l.scene === "away" ? "away" : "cabin";
         s.leaving = -1;
-        s.zoomFrom = 0;
         away.out = false;
         s.clock = 0;
         s.phase = "arrive";
@@ -593,12 +586,14 @@ function makeRig() {
     const fit = Math.min(1, aspect / 1.45);
     const o = cur.outer;
     sides.forEach((p) => (p.outer.visible = p === cur && !away.out));
-    // The trails stay with the plane until it leaves for good, then stay
-    // behind and fade; the speed lines come in once it has come in
+    // The trails stay with the plane until it has gone from the window
+    // (flying off far over the airport too), then stay behind and fade; the
+    // speed lines come in once it has come in, and go as it flies off
     const here = s.leaving < 0;
+    const flying = here || !away.out;
     const fadeTo = (r: { current: number }, to: number, rate: number) =>
       (r.current = s.still ? to : THREE.MathUtils.damp(r.current, to, rate, dt));
-    fadeTo(trailFade, here ? 1 : 0, here ? 5 : 2.2);
+    fadeTo(trailFade, flying ? 1 : 0, flying ? 5 : 2.2);
     washFade.current = trailFade.current * WASH_STRENGTH;
     fadeTo(plane.streakFade, here && t > FLY_IN * 0.4 ? 1 : 0, here ? 1.6 : 3.5);
     pins.forEach((p) => (p.outer.visible = trailFade.current > 0.005));
@@ -646,13 +641,15 @@ function makeRig() {
     // Pin the trails to the plane (until it leaves), swung round to where
     // they are heading and swaying gently up and down
     const pin = (p: (typeof pins)[number], heading: number, sway: number) => {
-      if (here) cur.body.localToWorld(p.outer.position.copy(p.local));
-      p.outer.scale.setScalar(fit);
+      if (flying) {
+        cur.body.localToWorld(p.outer.position.copy(p.local));
+        p.outer.scale.setScalar(fit * small);
+      }
       p.outer.quaternion
         .setFromAxisAngle(yAxis, -Math.PI * heading)
         .multiply(knock.setFromAxisAngle(zAxis, s.still ? 0 : sway));
     };
-    const wide = here ? 0 : 1 - trailFade.current;
+    const wide = flying ? 0 : 1 - trailFade.current;
     pins.forEach((p, i) =>
       pin(p, head.trails, (0.008 + 0.06 * wide) * Math.sin(t * 1.5 + i * 0.4) + (0.004 + 0.02 * wide) * Math.sin(t * 3.7 + 1)),
     );
@@ -766,7 +763,6 @@ function makeRig() {
         roof = 1 - ease(Math.min(s.t / (PULL * cut), 1));
         if (s.t >= PULL * cut) {
           s.leaving = 0;
-          s.zoomFrom = 0;
           away.from = null;
           away.onward = 0;
           away.out = s.still;
@@ -815,13 +811,16 @@ function makeRig() {
     if (inset > 0.5) camera.setViewOffset(W, H, inset / 2, 0, W, H);
     else camera.clearViewOffset();
     camera.updateMatrixWorld();
-    // The clouds' band brought up to the middle of the glass's pane (in
-    // frame heights, as SkyClouds places them)
+    // The clouds' band brought up high in the glass's pane, into the strip
+    // of sky above the apron (we are on the ground now), in frame heights, as
+    // SkyClouds places them
     cloudLift.current = 0;
     const pane = back > 0 ? l.windowEl : null;
     if (pane && stageEl) {
       const r = pane.getBoundingClientRect();
-      const ndc = 1 - ((r.top + r.height / 2 - stageEl.getBoundingClientRect().top) / H) * 2;
+      const top = stageEl.getBoundingClientRect().top;
+      const high = Math.max(r.top - top, 0) + Math.min(r.height, H) * SKY_HIGH;
+      const ndc = 1 - (high / H) * 2;
       const tall = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / (2 * Math.tan(THREE.MathUtils.degToRad(FRAME_FOV / 2)) * camera.zoom);
       cloudLift.current = back * ndc * tall;
     }

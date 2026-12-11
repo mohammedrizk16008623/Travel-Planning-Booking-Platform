@@ -322,6 +322,8 @@ export const SCREEN_SHARP = 2;
 export const SCREEN_FIELDS = {
   name: { x: 30, y: 152, w: 340, h: 36 },
   pay: { x: 30, y: 240, w: 340, h: 36 },
+  /** Where a real card form goes over the screen, while it is open (ScreenForm.card) */
+  card: { x: 30, y: 66, w: 340, h: 202 },
 };
 /** The check-out form as it stands, which the screen shows */
 export type ScreenForm = {
@@ -333,6 +335,10 @@ export type ScreenForm = {
   live?: boolean;
   /** How long the seats stay held, as m:ss (the flight booking journey) */
   hold?: string;
+  /** The card form is open over the screen: the screen lays itself out round it */
+  card?: boolean;
+  /** A short message for whoever stands at it (a refused card), at the foot of the screen */
+  note?: string;
 };
 
 const P_BG = "#A91B69";
@@ -386,6 +392,22 @@ export function drawScreen(canvas: HTMLCanvasElement, state: ScreenState, d: Pas
     side(form.hold ? `SEATS HELD ${form.hold}` : "CHECK OUT", right, 45, "right");
     c.fillStyle = P_DIM;
     c.fillRect(left, 56, right - left, 2);
+
+    if (form.card) {
+      // The card form is laid over this frame; the screen keeps the total
+      // and who handles the card round it
+      const box = SCREEN_FIELDS.card;
+      c.strokeStyle = P_DIM;
+      c.lineWidth = 2;
+      c.strokeRect(box.x, box.y, box.w, box.h);
+      c.fillStyle = P_MID;
+      c.font = mono(11);
+      side(`TOTAL ${form.total}`, left, 288);
+      side("SECURED BY STRIPE", right, 288, "right");
+      c.font = mono(9, 500);
+      side("CARD DETAILS NEVER REACH CONTRAIL", left, 301);
+      return;
+    }
 
     c.fillStyle = P_HI;
     c.font = display(42);
@@ -466,8 +488,25 @@ export function drawScreen(canvas: HTMLCanvasElement, state: ScreenState, d: Pas
       c.strokeRect(go.x - 4, go.y - 4, go.w + 8, go.h + 8);
     }
     centre(form.live ? "PAY BY CARD" : "PAY AND PRINT", go.y + 24, 18, ready ? "#560C38" : P_MID);
-    c.font = mono(10, 500);
-    centre(form.live ? "CARD DETAILS ARE HANDLED BY STRIPE" : "DEMO. NO PAYMENT IS TAKEN", 293, 10, P_MID);
+    if (form.note) {
+      // Up to two lines, in the brightest ink
+      c.font = mono(10);
+      const words = form.note.toUpperCase().split(/\s+/);
+      const lines = [""];
+      for (const word of words) {
+        const next = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${word}` : word;
+        if (c.measureText(next).width <= right - left || !lines[lines.length - 1]) lines[lines.length - 1] = next;
+        else if (lines.length < 2) lines.push(word);
+        else {
+          lines[1] = clip(c, `${lines[1]} ${word}`, right - left);
+          break;
+        }
+      }
+      lines.forEach((line, i) => centre(line, 292 + i * 13, 10, P_HI));
+    } else {
+      c.font = mono(10, 500);
+      centre(form.live ? "CARD DETAILS ARE HANDLED BY STRIPE" : "DEMO. NO PAYMENT IS TAKEN", 293, 10, P_MID);
+    }
   } else if (state === "paying") {
     centre("CONTACTING BANK", 130, 24);
     centre(form.live ? "KEEP YOUR CARD IN THE READER" : "DEMO: NO MONEY MOVES", 160, 15, P_MID);
@@ -525,6 +564,33 @@ export function drawSign(canvas: HTMLCanvasElement, f: Fonts) {
     c.lineTo(x + 56 + wide, 8);
     c.lineTo(x + wide, 168);
     c.lineTo(x, 168);
+    c.closePath();
+    c.fill();
+  }
+}
+
+/** The wordmark printed on the kiosk's housing (the flight booking's
+ * terminal, which has no sign on top): navy ink with the two magenta strokes */
+export function drawLogo(canvas: HTMLCanvasElement, f: Fonts) {
+  canvas.width = 840;
+  canvas.height = 200;
+  const c = canvas.getContext("2d")!;
+  c.clearRect(0, 0, 840, 200);
+  c.fillStyle = NAVY;
+  c.font = `italic 800 120px ${f.display}`;
+  c.textBaseline = "middle";
+  c.textAlign = "center";
+  c.fillText("contrail", 360, 100);
+  c.fillStyle = MAGENTA;
+  for (const [x, wide] of [
+    [690, 30],
+    [736, 15],
+  ]) {
+    c.beginPath();
+    c.moveTo(x + 60, 22);
+    c.lineTo(x + 60 + wide, 22);
+    c.lineTo(x + wide, 178);
+    c.lineTo(x, 178);
     c.closePath();
     c.fill();
   }

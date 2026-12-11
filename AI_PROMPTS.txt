@@ -2987,3 +2987,42 @@ How the output was used:
 - Checked on a temporary local preview page with a made-up booking at
   1920x945, 1280x720 and 390x844 (deleted).
 ================================================
+
+================================================
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22, PAY-01, FLT-23
+
+Prompt:
+(With screenshots.) The zoom out is too far; animate it together well.
+Rethink the camera angle: view the terminal from an oblique angle, the kiosk
+much closer on the right, the windows receding into the distance. Replace
+the airport picture with the real 3D aircraft outside, the illustrated
+clouds, a simple distant terminal silhouette and runway. Make the kiosk
+about 50% bigger so its screen reads without another zoom. Add perspective
+(angled frames, converging floor lines, a 3/4 kiosk), sunlight (window
+shadows across the floor, glass glints, warm light on the kiosk) and the
+pink contrail as the plane departs. Earlier in the session: remove the left
+checkout panel and put the countdown, instructions and Stripe status on the
+kiosk; logo on the housing; bigger display; clouds high, many, small wind.
+
+How the output was used:
+- The hall is now a 3D room drawn by the kiosk scene: glass wall with thin
+  mullions and transoms receding to the left, tiled floor with the sun's
+  window shadows and the kiosk's own shadow, faint glints on the glass, and
+  outside a flat tarmac, runway and a simple terminal and tower silhouette
+  in haze. The two hall pictures are no longer used.
+- One camera move: it starts close to the glass looking up into the sky,
+  then comes down and round to a 3/4 view of the kiosk on the right in
+  3.4 s; the sky scene reads the same eased progress, so the plane shrinks
+  and flies off with its pink trails in step with the camera.
+- Card entry and printing still move the camera to the screen and the slot;
+  the phone stays close in on the screen. The left panel is gone; the
+  screen carries the hold timer, total and the Stripe note.
+- Shared checkout files (kioskRig.ts, passArt.ts, crtScreen.ts): the room
+  only appears when the page asks for the whole hall (the flight journey);
+  the hotel checkout does not and is unchanged.
+- Checked on a local preview page with a made-up booking at 1920x945,
+  1280x720 and 390x844. The real Stripe payment was not run here.
+================================================

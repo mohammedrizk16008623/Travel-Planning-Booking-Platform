@@ -640,8 +640,8 @@ nav:has(~ #main-content .journey-stage) {
 }
 
 /* The terminal: a departure hall with a glass wall onto the apron and the
-   sky, the kiosk standing close by on the right and the check-out card
-   beside it */
+   sky, the kiosk standing in front of the glass on the right, and what the
+   hall is for written over the glass on the left */
 .terminal-wall {
   position: relative;
   z-index: 15;
@@ -654,173 +654,152 @@ nav:has(~ #main-content .journey-stage) {
   position: relative;
   height: var(--hall-h);
 }
-/* Coming in: zoomed in on the sky until it fills the screen, pulling back
-   (JourneyKiosk sets where from; the plane's scene draws its sky into the
-   glass as it shrinks) */
-.terminal-hall[data-zoom="wait"] {
-  scale: var(--zoom-from, 1);
-}
-.terminal-hall[data-zoom="pull"] {
-  animation: terminal-zoom 3s cubic-bezier(0.6, 0, 0.25, 1) both;
-}
-@keyframes terminal-zoom {
-  from {
-    scale: var(--zoom-from, 1);
-  }
-}
-/* The airport outside comes out of the haze as the glass comes into view,
-   so at first there is only the sky */
-.terminal-hall[data-zoom="wait"] .hall-apron {
-  opacity: 0;
-}
-.terminal-hall[data-zoom="pull"] .hall-apron {
-  animation: terminal-haze 3s ease-out both;
-}
-@keyframes terminal-haze {
-  0%,
-  30% {
-    opacity: 0;
-  }
-  80%,
-  100% {
-    opacity: 1;
-  }
-}
-
-/* The hall's glass wall, close to (JourneyKiosk scales it as the camera
-   walks up to the kiosk, and it goes a little out of focus) */
-.hall-near {
-  position: absolute;
-  inset: 0;
-  transition: filter 1.6s ease-in-out;
-}
-.terminal-hall[data-near] .hall-near {
-  filter: blur(1.5px);
-}
-/* The departure hall (terminal-hall.webp, 1672 x 941), only its glass wall:
-   from 30% to 86% of its height in view (its ceiling and most of its floor
-   cropped), so 1.78 times the hall's height, wider still on a wide screen.
-   Its glass runs from 12% to 78.4% of its height, in panes, and the view is
-   centred on 55% of its width */
-.hall-picture {
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  width: max(150%, calc(var(--hall-h) * 1.785 * 1672 / 941));
-  aspect-ratio: 1672 / 941;
-  translate: -55% 14%;
-}
-.hall-room {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-/* The apron outside (terminal-apron.webp, 2000 x 667), far off: its horizon
-   two-thirds down the lower panes, the rest of it hidden by the floor */
-.hall-apron {
-  position: absolute;
-  left: 0;
-  top: 28.4%;
-  width: 100%;
-  height: auto;
-  max-width: none;
-}
-/* The pane the hall pulls back from, the sky in it over the airport's
-   roofs: the lower row's, in the middle (the picture's pane between its
-   mullions, 662..851 by 397..738 of 1672 x 941) */
+/* The sky's part of the window, for the plane's scene; the hall's scene
+   keeps it over the sky seen through the glass */
 .hall-sky {
   position: absolute;
-  left: 39.6%;
-  width: 11.3%;
-  top: 42.2%;
-  height: 36.2%;
+  left: 0;
+  top: 0;
 }
 
-/* The kiosk: its scene's box is the whole hall, the machine standing on the
-   floor in it, to the right (kioskRig.ts, KioskLink.stand) */
+/* The hall itself, drawn by the kiosk's scene: its floor, the glass wall
+   and the kiosk standing in front of it (kioskRig.ts, KioskLink.whole) */
 .terminal-kiosk {
   position: absolute;
   z-index: 1;
   inset: 0;
 }
-/* The check-out card, small, at the left of the floor */
-.terminal-desk {
+/* Stripe's card form, over its frame on the kiosk's screen */
+.terminal-card {
   position: absolute;
-  z-index: 1;
-  left: max(1rem, 3vw);
-  bottom: 1.25rem;
+  z-index: 10;
+  left: 0;
+  top: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.6rem 0.75rem;
+  scrollbar-width: thin;
+}
+.terminal-form {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
-  width: min(21rem, 34vw);
-  max-height: calc(100% - 4rem);
-  overflow-y: auto;
-  border: 1.5px solid var(--color-navy);
-  background: var(--color-cream-light);
-  box-shadow: 0.4rem 0.4rem 0 var(--color-magenta);
-  padding: 1rem 1.1rem;
-}
-/* On a phone: the kiosk on top, the card under it, both standing in the
-   hall, its picture filling the whole height */
-@media (max-width: 47.99rem) {
-  .terminal-hall {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    height: auto;
-    min-height: var(--hall-h);
-    padding: 0 1rem 1.5rem;
-  }
-  .hall-picture {
-    top: 0;
-    width: auto;
-    min-width: 100%;
-    height: 100%;
-    translate: -50% 0;
-  }
-  .terminal-kiosk {
-    position: relative;
-    inset: auto;
-    width: 100%;
-    height: 30rem;
-  }
-  .terminal-desk {
-    position: relative;
-    inset: auto;
-    width: auto;
-    max-height: none;
-  }
-}
-/* Pointing at the kiosk's screen, to the right */
-.terminal-tap {
-  display: flex;
-  align-items: center;
   gap: 0.75rem;
-  border: 1.5px solid var(--color-navy);
-  background: var(--color-cream);
-  padding: 0.75rem 1rem;
+}
+.terminal-form-error {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #ffe08a;
+}
+.terminal-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+}
+/* The screen's own buttons: its brightest ink as a block, or underlined */
+.terminal-form-go,
+.terminal-form-back {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.terminal-form-go {
+  flex: 1;
+  min-height: 2.6rem;
+  border: 0;
+  background: #fff1e6;
+  color: #560c38;
+  font-size: 1rem;
+}
+.terminal-form-go:hover:not(:disabled),
+.terminal-form-go:focus-visible {
+  background: #ffb4d3;
+  outline: 2px solid #fff1e6;
+  outline-offset: 3px;
+}
+.terminal-form-back {
+  border: 0;
+  border-bottom: 2px solid #ffb4d3;
+  background: none;
+  padding: 0.2rem 0;
+  color: #ffb4d3;
+  font-size: 0.8rem;
+}
+.terminal-form-back:focus-visible {
+  outline: 2px solid #fff1e6;
+  outline-offset: 3px;
+}
+.terminal-form-go:disabled,
+.terminal-form-back:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+/* What the hall is for, set over the glass at the left like the blog's
+   titles: cream, inked navy; out of the way while the camera is on the screen */
+.terminal-title {
+  position: absolute;
+  z-index: 2;
+  left: max(1.25rem, 5vw);
+  top: clamp(1.5rem, 9%, 6rem);
+  width: min(31rem, 40%);
+  pointer-events: none;
+  color: var(--color-cream-light);
+  text-shadow: 0.14rem 0.14rem 0 var(--color-navy);
+  transition: opacity 0.5s ease, translate 0.5s ease;
+}
+.terminal-title[data-away] {
+  opacity: 0;
+  translate: -1.5rem 0;
+}
+.terminal-kicker {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.terminal-title h2 {
+  margin-top: 0.4rem;
   font-family: var(--font-display);
-  font-size: 0.85rem;
+  font-size: clamp(2.2rem, 4.6vw, 4.2rem);
   font-style: italic;
   font-weight: 800;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--color-navy);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-shadow: 0.22rem 0.22rem 0 var(--color-navy);
 }
-.terminal-tap i {
-  flex: none;
-  order: 2;
-  margin-left: auto;
-  width: 0;
-  height: 0;
-  border-block: 0.4rem solid transparent;
-  border-left: 0.6rem solid var(--color-magenta);
-  animation: terminal-point 1.4s ease-in-out infinite;
+/* (On a navy strip, so it reads over the airport) */
+.terminal-line {
+  margin-top: 1rem;
+  max-width: 25rem;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.75;
+  text-shadow: none;
 }
-@keyframes terminal-point {
-  50% {
-    translate: 0.3rem 0;
+.terminal-line span {
+  background: var(--color-navy);
+  padding: 0.2rem 0.5rem;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+/* On a phone: the kiosk in the middle, the words over the glass above it */
+@media (max-width: 47.99rem) {
+  .terminal-title {
+    left: 1.25rem;
+    right: 1.25rem;
+    top: 1.25rem;
+    width: auto;
+  }
+  .terminal-title h2 {
+    font-size: 2rem;
+  }
+  .terminal-line {
+    margin-top: 0.5rem;
+    font-size: 0.9rem;
   }
 }
 
@@ -912,13 +891,10 @@ nav:has(~ #main-content .journey-stage) {
   .journey-nav,
   .journey-modal,
   .journey-pop,
-  .terminal-hall[data-zoom="pull"],
-  .terminal-hall[data-zoom="pull"] .hall-apron,
-  .terminal-tap i,
   .pay-card-in {
     animation-duration: 1ms;
   }
-  .hall-near {
+  .terminal-title {
     transition-duration: 1ms;
   }
 }
