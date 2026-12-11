@@ -556,6 +556,15 @@ export class FlightsService implements OnModuleInit {
     const { saved, userIds } = await this.connection.transaction(
       async (session) => {
         const saved = await this.saveSchedule(filter, schedule, session);
+        // FLT-05: the bookings keep their own copy of the times; update it too
+        await bookings.rescheduleBookings?.(
+          flight._id,
+          {
+            departureTime: saved.departureTimeUtc,
+            arrivalTime: saved.arrivalTimeUtc,
+          },
+          session,
+        );
         const recipients = await bookings.confirmedUserIds(flight._id, session);
         const userIds = new Set(recipients.map((id) => id.toString()));
         if (userIds.size > 0) {
