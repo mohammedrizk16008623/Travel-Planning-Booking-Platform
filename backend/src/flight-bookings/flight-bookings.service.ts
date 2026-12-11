@@ -38,6 +38,7 @@ import {
   generateTicketNumber,
   localDate,
   parseDateOnly,
+  extraBagsOverweight,
   passengerTypeForAge,
   round2,
   toObjectId,
@@ -1015,6 +1016,21 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
           );
         }
       }
+      // FLT-19: the extra bags' weight, within the airline's kg per bag.
+      const weight = p.extraBagsWeightKg ?? 0;
+      if (weight > 0 && p.extraBags === 0) {
+        throw new BadRequestException(
+          `${label}: add an extra bag before giving its weight.`,
+        );
+      }
+      const overweight = extraBagsOverweight(
+        p.extraBags,
+        weight,
+        booking.segments,
+      );
+      if (overweight) {
+        throw new BadRequestException(`${label}: ${overweight}`);
+      }
 
       return {
         type: p.type,
@@ -1026,6 +1042,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
           ? { passportNumber: p.passportNumber, passportExpiry }
           : {}),
         extraBags: p.extraBags,
+        ...(weight > 0 ? { extraBagsWeightKg: weight } : {}),
       };
     });
   }

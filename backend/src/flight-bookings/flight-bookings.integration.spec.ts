@@ -515,6 +515,18 @@ describe('Flight bookings over HTTP', () => {
       ).resolves.toMatchObject({ amount: 16650, currency: 'EGP' });
     });
 
+    it('records the extra bags weight within the kg per bag (FLT-19)', async () => {
+      const { id } = await heldBooking();
+      const response = await submit(id, [
+        adult('Mona', { extraBags: 2, extraBagsWeightKg: 46 }),
+      ]);
+      expect(response.status).toBe(201);
+      expect((response.body as Detail).passengers[0]).toMatchObject({
+        extraBags: 2,
+        extraBagsWeightKg: 46,
+      });
+    });
+
     it('can be sent again to correct the details while the hold is active', async () => {
       const { id } = await heldBooking();
       expect((await submit(id, [adult('Mona', { extraBags: 2 })])).status).toBe(
@@ -567,6 +579,14 @@ describe('Flight bookings over HTTP', () => {
         [adult('Mona', { passportExpiry: undefined })],
       ],
       ['too many extra bags', [adult('Mona', { extraBags: 3 })]],
+      [
+        'extra bags heavier than the kg per bag',
+        [adult('Mona', { extraBags: 1, extraBagsWeightKg: 23.5 })],
+      ],
+      [
+        'a bag weight without an extra bag',
+        [adult('Mona', { extraBags: 0, extraBagsWeightKg: 5 })],
+      ],
       ['a bad nationality', [adult('Mona', { nationality: 'XX' })]],
       ['digits in a name', [adult('M0na')]],
       ['unknown fields', [adult('Mona', { seat: '12A' })]],

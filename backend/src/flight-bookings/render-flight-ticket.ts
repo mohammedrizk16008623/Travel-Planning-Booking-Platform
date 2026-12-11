@@ -79,7 +79,9 @@ export function renderFlightTicket(ticket: FlightTicket): Promise<Buffer> {
         .text(
           `Ticket: ${passenger.ticketNumber ?? 'Unavailable'}  |  ${passenger.type}`,
         );
-      doc.text(`Extra checked bags per flight: ${passenger.extraBags}`);
+      doc.text(
+        `Extra checked bags per flight: ${passenger.extraBags}${passenger.extraBagsWeightKg ? ` (${passenger.extraBagsWeightKg} kg in total)` : ''}`,
+      );
     }
     doc.moveDown().fontSize(9).text('Times are local to each airport.');
     if (

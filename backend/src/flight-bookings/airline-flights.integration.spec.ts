@@ -342,7 +342,7 @@ describe('Airline flight routes over HTTP', () => {
       expect(refunds.issueRefund).toHaveBeenCalledTimes(2);
     });
 
-    it('refunds only the flights not yet flown', async () => {
+    it('refunds the whole booking even when one flight has flown', async () => {
       const out = catalog.add(flight());
       const back = catalog.add(
         flight({ origin: DXB, destination: CAI, departsInHours: 24 * 37 }),
@@ -360,8 +360,8 @@ describe('Airline flight routes over HTTP', () => {
         .set('Cookie', await as(MODERATOR))
         .expect(200);
       expect(store.rows().find((r) => r._id.toString() === id)).toMatchObject({
-        refundAmount: 5000,
-        refundPercentage: 50,
+        refundAmount: 10000,
+        refundPercentage: 100,
       });
     });
 
@@ -474,14 +474,14 @@ describe('Airline flight routes over HTTP', () => {
       expect(response.text.charCodeAt(0)).toBe(0xfeff);
       const lines = response.text.slice(1).split(String.fromCharCode(13, 10));
       expect(lines[0]).toBe(
-        '"Booking Reference","Ticket Number","Last Name","First Name","Passenger Type","Date of Birth","Nationality","Passport Number","Passport Expiry","Cabin Class","Included Bags","Extra Bags"',
+        '"Booking Reference","Ticket Number","Last Name","First Name","Passenger Type","Date of Birth","Nationality","Passport Number","Passport Expiry","Cabin Class","Included Bags","Extra Bags","Extra Bags Weight (kg)"',
       );
       expect(lines.slice(1).map((l) => l.split(',')[2])).toEqual([
         '"Adel"',
         '"Hassan"',
       ]);
       expect(lines[2]).toMatch(
-        /^"[A-Z2-9]{6}","\d{13}","Hassan","Mona","adult","1990-01-01","EG","A1234567","2035-01-01","Economy","1","2"$/,
+        /^"[A-Z2-9]{6}","\d{13}","Hassan","Mona","adult","1990-01-01","EG","A1234567","2035-01-01","Economy","1","2",""$/,
       );
     });
 
