@@ -33,7 +33,7 @@ export interface FlightDetails {
 
 export interface SearchCabin {
   id: string; cabinClass: CabinClass; price: number; availableSeats: number;
-  adultFare?: number; totalFare?: number;
+  adultFare?: number; childFare?: number; infantFare?: number; totalFare?: number;
 }
 export interface FlightSearchItem {
   id: string; flightNumber: string; departureAirport: string; arrivalAirport: string;
@@ -45,3 +45,7 @@ export interface FlightSearchItem {
 export interface FlightSearchPage {
   items: FlightSearchItem[]; page: number; pageSize: number; total: number; totalPages: number; message?: string;
 }
+export interface TypedPassengers { adults: number; children: number; infants: number; seatsRequired: number; fareUnits: number; }
+export type FlightSearchResponse = (FlightSearchPage & { passengers?: TypedPassengers; tripType?: undefined }) | {
+  tripType: "round-trip"; passengers: TypedPassengers; outbound: FlightSearchPage; return: FlightSearchPage; message?: string;
+};
