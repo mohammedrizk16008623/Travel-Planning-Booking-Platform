@@ -12,7 +12,7 @@ import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-
 import { loadStripe } from "@stripe/stripe-js";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 
 import type { KioskLink } from "@/components/checkout/kioskRig";
 import type { PassData, ScreenState } from "@/components/checkout/passArt";
@@ -87,8 +87,20 @@ function beep() {
 
 type Phase = "review" | "card" | "stripe" | "waiting" | "printed" | "failed";
 
-export function JourneyKiosk({ booking, resumePayment }: { booking: FlightBookingDetail; resumePayment: string | null }) {
+type Props = {
+  booking: FlightBookingDetail;
+  resumePayment: string | null;
+  /** Pull back from the window as the room comes in (not after a reload) */
+  zoom: boolean;
+  /** The window, for the plane's scene to draw its sky into */
+  windowRef: (el: HTMLDivElement | null) => void;
+};
+
+export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props) {
   const host = useRef<HTMLDivElement>(null);
+  const room = useRef<HTMLElement>(null);
+  const glass = useRef<HTMLDivElement | null>(null);
+  const payButton = useRef<HTMLButtonElement>(null);
   const done = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<Phase>(resumePayment ? "waiting" : "review");
   const [stage, setStage] = useState<ScreenState>(resumePayment ? "paying" : "idle");
@@ -126,8 +138,46 @@ export function JourneyKiosk({ booking, resumePayment }: { booking: FlightBookin
     const l = link.current;
     l.onStage = setStage;
     l.onLive = () => setLive(true);
-    l.scrolled = () => (l.stage === "take" || l.stage === "done" ? 1 : 0.3);
+    l.payEl = payButton.current;
+    // Its screen, until the pass prints; then down to the slot it comes out of
+    l.scrolled = () => (l.stage === "printing" || l.stage === "take" || l.stage === "done" ? 0.55 : 0);
   }, []);
+
+  // The room comes in as if the view had been the sky through its window all
+  // along: it starts zoomed in until the window fills the wall's part of the
+  // screen, then, once the kiosk is in (or has taken too long), pulls back
+  // (journey.css) round the window's middle. The plane's scene gets the
+  // window then, and shrinks the sky into it as it goes
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!zoom) return;
+    const wait = setTimeout(() => setLate(true), 2500);
+    return () => clearTimeout(wait);
+  }, [zoom]);
+  const pull = !zoom || live || late;
+  useEffect(() => {
+    if (!pull) return;
+    windowRef(glass.current);
+    if (room.current?.dataset.zoom === "wait") room.current.dataset.zoom = "pull";
+    return () => windowRef(null);
+  }, [pull, windowRef]);
+  useLayoutEffect(() => {
+    const el = room.current;
+    const win = glass.current;
+    if (!zoom || !el || !win) return;
+    // Measured as laid out, unscaled (an effect run twice must not measure its own zoom)
+    delete el.dataset.zoom;
+    const box = el.getBoundingClientRect();
+    const w = win.getBoundingClientRect();
+    const wall = el.closest(".terminal-wall")?.getBoundingClientRect() ?? box;
+    const [left, right] = [Math.max(wall.left, 0), Math.min(wall.right, window.innerWidth)];
+    const [top, bottom] = [Math.max(wall.top, 0), Math.min(wall.bottom, window.innerHeight)];
+    const [cx, cy] = [w.left + w.width / 2, w.top + w.height / 2];
+    const from = 1.04 * Math.max((cx - left) / (w.width / 2), (right - cx) / (w.width / 2), (cy - top) / (w.height / 2), (bottom - cy) / (w.height / 2), 1);
+    el.style.transformOrigin = `${(cx - box.left).toFixed(1)}px ${(cy - box.top).toFixed(1)}px`;
+    el.style.setProperty("--zoom-from", from.toFixed(3));
+    el.dataset.zoom = "wait";
+  }, [zoom]);
 
   // Paid and confirmed: the real pass goes to the printer, with a beep
   const confirmed = useCallback(async () => {
@@ -217,12 +267,37 @@ export function JourneyKiosk({ booking, resumePayment }: { booking: FlightBookin
 
   return (
     <div className="space-y-12">
-      <section className="grid items-stretch gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]" aria-label="Check-out kiosk">
-        <div className="terminal-window relative h-[30rem] overflow-clip sm:h-[34rem] lg:h-[min(38rem,72svh)]">
+      <section ref={room} className="terminal-room" aria-label="Check-out kiosk">
+        {/* The window onto the sky, the plane's scene behind the page showing
+            through it; its shadow is the wall, so it comes first, under the rest */}
+        <div
+          ref={glass}
+          className="terminal-window"
+          aria-hidden
+        >
+          <div className="terminal-mullion" />
+        </div>
+
+        {/* The kiosk, standing by the window */}
+        <div className="terminal-kiosk">
           <div ref={host} className="absolute inset-0 touch-pan-y select-none">
             <KioskScene link={link} host={host} paused={false} />
           </div>
-          <div className="terminal-mullion" aria-hidden />
+          {/* The screen's PAY BY CARD is drawn on it (passArt.ts); this is the
+              real button, unseen, which the scene keeps over that picture */}
+          <button
+            ref={payButton}
+            type="button"
+            aria-label={phase === "failed" ? `Try another card: pay ${total}` : `Pay ${total} by card`}
+            disabled={!live || busy || !(phase === "review" || phase === "failed")}
+            onClick={pay}
+            onFocus={() => (link.current.form.focus = "pay")}
+            onBlur={() => (link.current.form.focus = null)}
+            onPointerEnter={() => (link.current.form.hover = true)}
+            onPointerLeave={() => (link.current.form.hover = false)}
+            style={{ display: "none" }}
+            className="absolute left-0 top-0 z-10 cursor-pointer border-0 bg-transparent p-0 outline-none disabled:cursor-default"
+          />
           {/* The card, sliding into the kiosk's reader */}
           <div
             ref={(el) => {
@@ -238,76 +313,89 @@ export function JourneyKiosk({ booking, resumePayment }: { booking: FlightBookin
           <p role="status" className="sr-only">
             {stage === "paying" ? "Contacting the bank." : stage === "paid" ? "Payment OK." : stage === "printing" ? "Printing your boarding pass." : printed ? "Your boarding pass is out of the kiosk." : ""}
           </p>
-          {!live && <p className="absolute inset-x-0 bottom-4 text-center text-sm font-semibold text-navy">Bringing the kiosk over…</p>}
+          {!live && <p className="absolute inset-x-0 top-1/3 text-center text-sm font-semibold text-navy">Bringing the kiosk over…</p>}
         </div>
 
-        <div className="relative flex flex-col justify-center gap-5">
+        {/* Under the window: what the kiosk is doing, and the card form */}
+        <div className="terminal-desk">
           {phase === "printed" && ticket ? (
             <>
               <div className="space-y-2">
                 <p className={ui.kicker}>Payment OK</p>
                 <h2 className={ui.title}>You&apos;re going. Have a good flight.</h2>
-                <p className={ui.muted}>Your pass is printing. The PDF e-ticket is the one to keep.</p>
+                <p className={ui.muted}>Your pass is printing. Pull it out of the kiosk; the PDF e-ticket is the one to keep.</p>
               </div>
-              <dl className="grid grid-cols-2 gap-4 border-y-[1.5px] border-navy py-4 text-navy">
-                <div>
-                  <dt className={ui.label}>Reference</dt>
-                  <dd className="font-display text-2xl font-extrabold italic tracking-wide">{ticket.bookingReference}</dd>
-                </div>
-                <div>
-                  <dt className={ui.label}>Paid</dt>
-                  <dd className="font-display text-2xl font-extrabold italic">{money(ticket.totalPaid, ticket.currency)}</dd>
-                </div>
-              </dl>
-              <TicketDownload bookingId={booking.id} reference={ticket.bookingReference} />
+              <div className="space-y-5">
+                <dl className="grid grid-cols-2 gap-4 border-y-[1.5px] border-navy py-4 text-navy">
+                  <div>
+                    <dt className={ui.label}>Reference</dt>
+                    <dd className="font-display text-2xl font-extrabold italic tracking-wide">{ticket.bookingReference}</dd>
+                  </div>
+                  <div>
+                    <dt className={ui.label}>Paid</dt>
+                    <dd className="font-display text-2xl font-extrabold italic">{money(ticket.totalPaid, ticket.currency)}</dd>
+                  </div>
+                </dl>
+                <TicketDownload bookingId={booking.id} reference={ticket.bookingReference} />
+              </div>
             </>
           ) : (
             <>
-              <div className="space-y-2">
+              <div className="space-y-3">
                 <p className={ui.kicker}>Check-out</p>
                 <h2 className={ui.title}>One tap and you&apos;re boarding.</h2>
                 {booking.holdExpiresAt && <HoldTimer expiresAt={booking.holdExpiresAt} />}
               </div>
-              <ul className="divide-y divide-navy/15 border-y-[1.5px] border-navy text-sm text-navy">
-                {booking.passengers.map((p, i) => (
-                  <li key={i} className="flex items-baseline justify-between gap-3 py-2">
-                    <span className="font-semibold">{`${p.firstName} ${p.lastName}`}</span>
-                    <span className="text-xs uppercase tracking-[0.12em] text-navy/70">
-                      {booking.segments.map((s) => s.seats.find((x) => x.passengerIndex === i)?.seat ?? (p.type === "infant" ? "lap" : "any")).join(" · ")}
-                      {p.extraBags ? ` · +${plural(p.extraBags, "bag")}` : ""}
-                    </span>
+              <div className="space-y-4">
+                <ul className="divide-y divide-navy/15 border-y-[1.5px] border-navy text-sm text-navy">
+                  {booking.passengers.map((p, i) => (
+                    <li key={i} className="flex items-baseline justify-between gap-3 py-2">
+                      <span className="font-semibold">{`${p.firstName} ${p.lastName}`}</span>
+                      <span className="text-xs uppercase tracking-[0.12em] text-navy/70">
+                        {booking.segments.map((s) => s.seats.find((x) => x.passengerIndex === i)?.seat ?? (p.type === "infant" ? "lap" : "any")).join(" · ")}
+                        {p.extraBags ? ` · +${plural(p.extraBags, "bag")}` : ""}
+                      </span>
+                    </li>
+                  ))}
+                  <li className="flex items-baseline justify-between gap-3 py-3">
+                    <span className={ui.label}>Total</span>
+                    <span className={ui.stat}>{total}</span>
                   </li>
-                ))}
-                <li className="flex items-baseline justify-between gap-3 py-3">
-                  <span className={ui.label}>Total</span>
-                  <span className={ui.stat}>{total}</span>
-                </li>
-              </ul>
+                </ul>
 
-              {phase === "stripe" && session && stripePromise ? (
-                <div className="panel bg-cream-light p-4">
-                  <Elements stripe={stripePromise} options={{ clientSecret: session.clientSecret, appearance: { theme: "flat", variables: { colorPrimary: "#2D3A73", borderRadius: "0px" } } }}>
-                    <CardForm paymentId={session.paymentId} onSent={() => setPhase("waiting")} onCancel={cancel} />
-                  </Elements>
-                </div>
-              ) : phase === "waiting" ? (
-                <p className={ui.note}>The bank has your card. Waiting for it to confirm the booking; this takes a few seconds.</p>
-              ) : (
-                <button type="button" className={`${ui.primary} w-full justify-center`} disabled={busy || phase === "card"} onClick={pay}>
-                  <span>{busy ? "Opening the card reader…" : phase === "failed" ? "Try another card" : `Pay ${total} by card`}</span>
-                </button>
-              )}
-              {error && (
-                <p role="alert" className={ui.error}>
-                  {error}{" "}
-                  {!stripePromise && (
-                    <Link href={`/checkout/flight/${booking.id}/payment`} className={ui.link}>
-                      Open the check-out page
-                    </Link>
-                  )}
-                </p>
-              )}
-              <p className="text-xs text-navy/60">Card details go straight to Stripe. The booking is confirmed only once our server has checked the payment.</p>
+                {phase === "stripe" && session && stripePromise ? (
+                  <div className="panel bg-cream-light p-4">
+                    <Elements stripe={stripePromise} options={{ clientSecret: session.clientSecret, appearance: { theme: "flat", variables: { colorPrimary: "#2D3A73", borderRadius: "0px" } } }}>
+                      <CardForm paymentId={session.paymentId} onSent={() => setPhase("waiting")} onCancel={cancel} />
+                    </Elements>
+                  </div>
+                ) : phase === "waiting" ? (
+                  <p className={ui.note}>The bank has your card. Waiting for it to confirm the booking; this takes a few seconds.</p>
+                ) : phase === "card" || busy ? (
+                  <p className={ui.note}>Opening the card reader…</p>
+                ) : live ? (
+                  <p className="terminal-tap">
+                    <i aria-hidden />
+                    {phase === "failed" ? "Tap PAY BY CARD on the kiosk's screen to try another card." : "Tap PAY BY CARD on the kiosk's screen."}
+                  </p>
+                ) : (
+                  // No kiosk on this screen (yet): the same payment, from a plain button
+                  <button type="button" className={`${ui.primary} w-full justify-center`} disabled={busy} onClick={pay}>
+                    <span>{phase === "failed" ? "Try another card" : `Pay ${total} by card`}</span>
+                  </button>
+                )}
+                {error && (
+                  <p role="alert" className={ui.error}>
+                    {error}{" "}
+                    {!stripePromise && (
+                      <Link href={`/checkout/flight/${booking.id}/payment`} className={ui.link}>
+                        Open the check-out page
+                      </Link>
+                    )}
+                  </p>
+                )}
+                <p className="text-xs text-navy/60">Card details go straight to Stripe. The booking is confirmed only once our server has checked the payment.</p>
+              </div>
             </>
           )}
         </div>

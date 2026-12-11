@@ -56,4 +56,8 @@ export type JourneyLink = {
   inset: number;
   /** The scene's word that it arrived */
   onArrived: (scene: Scene) => void;
+  /** The terminal's window, once its wall is up: the sky shrinks into it */
+  windowEl: HTMLElement | null;
+  /** The plane has flown on out of the terminal's window */
+  onFlown: () => void;
 };

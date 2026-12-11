@@ -13,7 +13,14 @@ type Props = { link: RefObject<KioskLink>; host: RefObject<HTMLDivElement | null
 
 export default function KioskScene({ link, host, paused }: Props) {
   return (
-    <Stage paused={paused} camera={{ fov: 28, near: 0.1, far: 60, position: [1.4, 1, 3.6] }} style={{ pointerEvents: "none" }}>
+    // Sized by its layout box, not its box on screen: the flight booking's
+    // terminal scales the whole room as it comes in (journey.css)
+    <Stage
+      paused={paused}
+      camera={{ fov: 28, near: 0.1, far: 60, position: [1.4, 1, 3.6] }}
+      resize={{ offsetSize: true }}
+      style={{ pointerEvents: "none" }}
+    >
       <Suspense fallback={null}>
         <Kiosk link={link} host={host} />
       </Suspense>

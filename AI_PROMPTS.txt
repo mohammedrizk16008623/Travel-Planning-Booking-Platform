@@ -2852,3 +2852,33 @@ How the output was used:
   seats. The home page passes none and is unchanged; the journey sets it
   as the camera goes down to the seats.
 ================================================
+
+================================================
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22, PAY-01
+
+Prompt:
+The plane flying off before the kiosk is unrealistic and the terminal
+window appears with no transition. Zoom out as if the view had been through
+the window all along: the plane starts flying on along its nose as the
+window shows, the sky shrinking with it; the kiosk stands left of the
+window, with the text and buttons under it, so the traveller uses the
+machine itself.
+
+How the output was used:
+- Journey scene: after the roof closes the plane no longer shoots off; it
+  speeds up gently along its nose. The view is drawn into the terminal's
+  window (camera view offset read from the window's box every frame), so
+  sky, clouds and plane shrink with the window as the room pulls back.
+- JourneyKiosk: the room (window, kiosk in a lavender alcove on the left,
+  check-out text under the window) starts zoomed in until the window fills
+  the screen and pulls back once the kiosk has loaded. Paying is the real
+  button kept over PAY BY CARD on the kiosk's screen; a plain button stays
+  for when the kiosk cannot draw. The scene pauses once the plane is gone.
+- KioskScene.tsx (shared checkout scene): its canvas is sized by layout
+  (offsetSize), so a scaled parent does not blow it up; unchanged elsewhere.
+- Checked on a temporary local preview page with a made-up booking (since
+  deleted); the real payment path was not run.
+================================================

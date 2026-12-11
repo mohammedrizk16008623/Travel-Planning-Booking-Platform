@@ -639,21 +639,136 @@ nav:has(~ #main-content .journey-stage) {
   animation: journey-pop 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
 }
 
-/* The terminal: a cream wall with one big window onto the sky */
+/* The terminal: a cream wall with one big window onto the sky, the kiosk
+   standing by it on the left and what it is doing under the window */
 .terminal-wall {
   position: relative;
   z-index: 15;
   overflow: clip;
   margin-top: var(--lift);
   min-height: calc(var(--stage-h) - var(--lift));
-  animation: journey-wall 1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.terminal-room {
+  --room-h: max(34rem, calc(var(--stage-h) - var(--lift) - 3rem));
+  display: grid;
+  grid-template-columns: minmax(15rem, 22rem) minmax(0, 1fr);
+  grid-template-rows: min(25rem, 46svh) auto;
+  column-gap: clamp(1.5rem, 3vw, 3rem);
+  row-gap: 1.75rem;
+  min-height: var(--room-h);
+}
+/* Coming in: zoomed in on the window until it fills the screen, pulling back
+   (JourneyKiosk sets where from, and the plane's scene shrinks the sky into
+   the glass as the window shrinks) */
+.terminal-room[data-zoom="wait"] {
+  scale: var(--zoom-from, 1);
+}
+.terminal-room[data-zoom="wait"] .terminal-mullion {
+  opacity: 0;
+}
+.terminal-room[data-zoom="pull"] {
+  animation: terminal-zoom 2.8s cubic-bezier(0.6, 0, 0.25, 1) both;
+}
+.terminal-room[data-zoom="pull"] .terminal-mullion {
+  animation: terminal-glass 2.8s cubic-bezier(0.6, 0, 0.25, 1) both;
+}
+@keyframes terminal-zoom {
+  from {
+    scale: var(--zoom-from, 1);
+  }
+}
+@keyframes terminal-glass {
+  from {
+    opacity: 0;
+  }
 }
 .terminal-window {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1;
   border: 1.5px solid var(--color-navy);
   /* The wall round the window: the window itself stays clear, showing the sky behind */
   box-shadow:
     0.5rem 0.5rem 0 var(--color-navy),
     0 0 0 200vmax var(--color-cream);
+}
+/* The kiosk stands in front of the wall, close by: the bottom of the room
+   cuts it off, as the edge of your view would */
+.terminal-kiosk {
+  position: relative;
+  z-index: 1;
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  margin-bottom: -1.5rem;
+}
+/* Its alcove in the wall: a flat lavender field, so the cream machine stands
+   out from the cream wall */
+.terminal-kiosk::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid var(--color-navy);
+  border-bottom: 0;
+  background: var(--color-lavender-light);
+}
+.terminal-desk {
+  position: relative;
+  z-index: 1;
+  grid-column: 2;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  align-items: start;
+  gap: 1.25rem clamp(1.5rem, 3vw, 2.5rem);
+  padding-bottom: 2rem;
+}
+/* Pointing at the kiosk's screen, to the left */
+.terminal-tap {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-cream-light);
+  box-shadow: 0.3rem 0.3rem 0 var(--color-magenta);
+  padding: 0.8rem 1rem;
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  font-style: italic;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--color-navy);
+}
+.terminal-tap i {
+  flex: none;
+  width: 0;
+  height: 0;
+  border-block: 0.4rem solid transparent;
+  border-right: 0.6rem solid var(--color-magenta);
+  animation: terminal-point 1.4s ease-in-out infinite;
+}
+@keyframes terminal-point {
+  50% {
+    translate: -0.3rem 0;
+  }
+}
+@media (max-width: 47.99rem) {
+  .terminal-room {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 14rem 26rem auto;
+  }
+  .terminal-window,
+  .terminal-kiosk,
+  .terminal-desk {
+    grid-column: 1;
+  }
+  .terminal-kiosk {
+    grid-row: 2;
+    margin-bottom: 0;
+  }
+  .terminal-desk {
+    grid-row: 3;
+  }
 }
 .terminal-mullion {
   position: absolute;
@@ -744,11 +859,6 @@ nav:has(~ #main-content .journey-stage) {
     translate: 0 1.5rem;
   }
 }
-@keyframes journey-wall {
-  from {
-    translate: 0 100%;
-  }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .route-chart-flown,
@@ -758,7 +868,9 @@ nav:has(~ #main-content .journey-stage) {
   .journey-nav,
   .journey-modal,
   .journey-pop,
-  .terminal-wall,
+  .terminal-room[data-zoom="pull"],
+  .terminal-room[data-zoom="pull"] .terminal-mullion,
+  .terminal-tap i,
   .pay-card-in {
     animation-duration: 1ms;
   }

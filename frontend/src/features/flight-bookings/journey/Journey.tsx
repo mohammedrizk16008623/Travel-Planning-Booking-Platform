@@ -142,6 +142,8 @@ function Journey3D({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [arrived, setArrived] = useState<Scene | null>(null);
+  // The plane has flown on out of the terminal's window: the sky can stop
+  const [flown, setFlown] = useState(false);
 
   // Seats and passengers
   const types = useMemo(() => passengerTypes(counts), [counts]);
@@ -209,6 +211,8 @@ function Journey3D({
     rowEls: new Map(),
     inset: 0,
     onArrived: () => {},
+    windowEl: null,
+    onFlown: () => {},
   });
 
   const map = maps[seatLeg];
@@ -455,12 +459,15 @@ function Journey3D({
       onSeatHover: (seat: string | null) => setSeatHover(seat),
       inset: step === "seats" ? PANEL + 24 : 0,
       onArrived: (scene: Scene) => setArrived(scene),
+      onFlown: () => setFlown(true),
     } satisfies Partial<JourneyLink>);
   });
 
   const unseated = seated.filter((i) => !legPicks[i]).length;
   const segment = booking?.segments[seatLeg];
-  const kioskReady = step === "kiosk" && (arrived === "away" || !!resumed?.detailsSubmittedAt);
+  // Back at the kiosk after a reload: its wall is simply there, no plane
+  const reloaded = step === "kiosk" && arrived !== "away" && !!resumed?.detailsSubmittedAt;
+  const kioskReady = step === "kiosk" && (arrived === "away" || reloaded);
 
   // On the way to the seats the header keeps showing the leg it was held
   // from (the last one; the seats start back on the first)
@@ -472,7 +479,7 @@ function Journey3D({
     <div className="journey">
       <section ref={stage} className="journey-stage relative overflow-clip" aria-label="Your booking, on the plane">
         <div ref={host} className="absolute inset-0 select-none">
-          <JourneyScene link={link} host={host} paused={kioskReady} />
+          <JourneyScene link={link} host={host} paused={kioskReady && (flown || reloaded)} />
         </div>
 
         {/* 1. The cabin, on the plane */}
@@ -793,11 +800,18 @@ function Journey3D({
           </>
         )}
 
-        {/* 3. The terminal: its wall comes up once the plane has gone */}
+        {/* 3. The terminal: the page pulls back from its window once the roof has closed */}
         {step === "kiosk" && booking && kioskReady && (
           <div className="terminal-wall">
             <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8">
-              <JourneyKiosk booking={booking} resumePayment={paymentId} />
+              <JourneyKiosk
+                booking={booking}
+                resumePayment={paymentId}
+                zoom={!reloaded}
+                windowRef={(el) => {
+                  link.current.windowEl = el;
+                }}
+              />
             </div>
           </div>
         )}

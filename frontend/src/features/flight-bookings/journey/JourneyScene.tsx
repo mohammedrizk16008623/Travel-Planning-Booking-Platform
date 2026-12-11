@@ -8,9 +8,9 @@
 // out to as long as its rows need (seatDeck.ts: the cabin model's own seats
 // laid out from the real seat map), and the camera glides down over it. When
 // the seats are done the cabin folds back as it was, the camera comes back
-// out, the roof closes and the plane flies off, leaving the sky behind the
-// terminal window where the kiosk stands. Everything moves from refs read
-// every frame.
+// out and the roof closes. Then the terminal's wall comes up round the view:
+// the page pulls back from its window, the sky shrinking into it, and the
+// plane flies on past the glass. Everything moves from refs read every frame.
 import { useFrame, useThree } from "@react-three/fiber";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { Suspense, useEffect, useMemo, type RefObject } from "react";
@@ -112,7 +112,13 @@ const backOut = (t: number) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) **
  * out to, how far the others shrink, and how far each is from it */
 type FoldPlan = { chosen: number; open: number; shrink: number; rank: number[] };
 const PULL = 1.1;
-const LEAVE = 2.4;
+// Once the roof has closed and the terminal's wall is up, the plane flies on
+// past its window: speeding up to its cruise over `ramp` seconds (cruise in
+// world units a second), then gone from the window by `end`
+const DRIFT = { ramp: 2.4, cruise: 1.25, end: 16 };
+/** How much the sky shrinks as the room pulls back from the window: 1 shrinks
+ * it with the window, as if painted on the glass; less leaves it further off */
+const DEPTH = 1;
 // The turn between the outbound and the return (seconds)
 const TURN = 1.4;
 
@@ -154,8 +160,11 @@ type Move = {
   clock: number;
   still: boolean;
   yaw: number;
-  /** The plane flying off: seconds since it started, or -1 */
+  /** The plane flying on past the terminal's window: seconds since the
+   * window came up, or -1 */
   leaving: number;
+  /** How far the room was zoomed in on the window when it came up */
+  zoomFrom: number;
   pan: number;
   panTo: number;
   focus: string | null;
@@ -312,6 +321,7 @@ function makeRig() {
     still: false,
     yaw: NaN,
     leaving: -1,
+    zoomFrom: 0,
     pan: 0,
     panTo: 0,
     focus: null,
@@ -323,7 +333,9 @@ function makeRig() {
   m.current.still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // Pointer: cabins from above, seats on the deck, dragging or wheeling along the deck
+  let stageEl: HTMLElement | null = null;
   const listen = (el: HTMLElement) => {
+    stageEl = el;
     const ray = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -428,10 +440,42 @@ function makeRig() {
     camera.updateProjectionMatrix();
   };
 
+  // The terminal's window, as the room pulls back from it: the view shrinks
+  // with it (DEPTH), round the point under the window's middle at first,
+  // then round a point ahead of the plane, so it has the glass to fly
+  // across. Where in the stage, and how big, the view is drawn (pixels)
+  const glass = { x: 0, y: 0, k: 1 };
+  /** Where the plane was in the view when the window came up (pixels) */
+  let planeFrame: { x: number; y: number } | null = null;
+  const inWindow = (W: number, H: number, dir: number, plane: { x: number; y: number }) => {
+    const s = m.current;
+    const el = link.current.windowEl;
+    if (!el || !stageEl || !el.offsetWidth) return null;
+    const r = el.getBoundingClientRect();
+    const c = stageEl.getBoundingClientRect();
+    // How far the room is zoomed in now; the first look says from how far
+    const zoom = Math.max(r.width / el.offsetWidth, 1);
+    if (!s.zoomFrom) s.zoomFrom = zoom;
+    const from = s.zoomFrom;
+    const done = from > 1.001 ? THREE.MathUtils.clamp((from - zoom) / (from - 1), 0, 1) : 1;
+    const e = THREE.MathUtils.smootherstep(done, 0, 1);
+    const cx = r.left + r.width / 2 - c.left;
+    const cy = r.top + r.height / 2 - c.top;
+    const ax = THREE.MathUtils.lerp(cx, plane.x + dir * W * 0.16, e);
+    const ay = THREE.MathUtils.lerp(cy, plane.y + H * 0.04, e);
+    const k = Math.pow(zoom / from, DEPTH);
+    glass.k = k;
+    glass.x = cx - ax * k;
+    glass.y = cy - ay * k;
+    return glass;
+  };
+
   const frame = (delta: number) => {
     const dt = Math.min(delta, 0.1);
     const s = m.current;
     const l = link.current;
+    // (A frame can come before the page has handed the scene its link)
+    if (!l) return;
     s.clock += dt;
     s.t += dt;
     const t = s.still ? 10 : s.clock;
@@ -492,6 +536,7 @@ function makeRig() {
         // Back after leaving: fly in again
         s.shown = l.scene === "away" ? "away" : "cabin";
         s.leaving = -1;
+        s.zoomFrom = 0;
         s.clock = 0;
         s.phase = "arrive";
         s.t = 0;
@@ -534,7 +579,7 @@ function makeRig() {
     const dir = cur.dir;
     const fit = Math.min(1, aspect / 1.45);
     const o = cur.outer;
-    sides.forEach((p) => (p.outer.visible = p === cur && !(s.leaving >= LEAVE)));
+    sides.forEach((p) => (p.outer.visible = p === cur && !(s.leaving >= DRIFT.end)));
     // The trails stay with the plane until it leaves for good, then stay
     // behind and fade; the speed lines come in once it has come in
     const here = s.leaving < 0;
@@ -549,10 +594,16 @@ function makeRig() {
     o.position.set(dir * off, 0, 0);
     o.quaternion.identity();
     if (s.leaving >= 0) {
-      s.leaving += dt;
-      const k = s.leaving / LEAVE;
-      o.position.x += dir * 40 * k * k;
-      o.position.y += 5 * k * k;
+      // Waiting for the wall (the window) to come up, then on along its nose
+      if (l.windowEl && s.leaving < DRIFT.end) {
+        s.leaving += dt;
+        if (s.leaving >= DRIFT.end) l.onFlown();
+      }
+      const d = Math.min(s.leaving, DRIFT.end);
+      const gone = d < DRIFT.ramp ? (DRIFT.cruise * d * d) / (2 * DRIFT.ramp) : DRIFT.cruise * (d - DRIFT.ramp / 2);
+      v.set(-1, 0, 0).applyQuaternion(cur.rest.quaternion).setZ(0).normalize();
+      if (Math.sign(v.x) !== dir) v.set(dir, 0, 0);
+      o.position.addScaledVector(v, gone);
     }
     if (!s.still) {
       o.position.x += SHAKE * 0.4 * (Math.sin(t * 1.1 + 1.3) * 0.7 + Math.sin(t * 5.3) * 0.3);
@@ -678,12 +729,16 @@ function makeRig() {
         break;
       }
       case "pull": {
-        // The roof closing, then it flies off
+        // The roof closing; then the page puts the terminal's wall up
+        // round the view, and the plane flies on past its window
         roof = 1 - ease(Math.min(s.t / (PULL * cut), 1));
-        if (s.t >= PULL * cut && s.leaving < 0) s.leaving = s.still ? LEAVE : 0;
-        if (s.leaving >= LEAVE) {
+        if (s.t >= PULL * cut) {
+          s.leaving = s.still ? DRIFT.end : 0;
+          s.zoomFrom = 0;
+          planeFrame = null;
           s.phase = "rest";
           l.onArrived("away");
+          if (s.still) l.onFlown();
         }
         break;
       }
@@ -724,7 +779,18 @@ function makeRig() {
     camera.position.copy(pos);
     camera.lookAt(at);
     const inset = l.inset * k;
+    let pic: typeof glass | null = null;
+    if (s.leaving >= 0 && l.windowEl) {
+      if (!planeFrame) {
+        camera.clearViewOffset();
+        camera.updateMatrixWorld();
+        cur.body.localToWorld(v.copy(MIDDLE)).project(camera);
+        planeFrame = { x: ((v.x + 1) / 2) * W, y: ((1 - v.y) / 2) * H };
+      }
+      pic = inWindow(W, H, dir, planeFrame);
+    }
     if (inset > 0.5) camera.setViewOffset(W, H, inset / 2, 0, W, H);
+    else if (pic) camera.setViewOffset(W * pic.k, H * pic.k, -pic.x, -pic.y, W, H);
     else camera.clearViewOffset();
     camera.updateMatrixWorld();
     if (d) {
