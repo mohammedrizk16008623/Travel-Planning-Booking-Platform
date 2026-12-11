@@ -3031,3 +3031,31 @@ require(esm) support switched off (--no-experimental-require-module), as
 on Vercel. The backend test suite was not run in that environment because
 it could not download the in-memory MongoDB binary.
 ================================================
+
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: ChatGPT (Codex)
+Related Requirement: FLT-02
+
+Prompt:
+Review the team lead's reported homepage-airport gap on the latest develop
+branch. In a separate FLT-02 feature branch, connect the homepage flight
+planner to the official airport endpoint without disrupting the existing
+Contrail globe, and verify the change against the real backend before opening
+a pull request into develop.
+
+How the output was used:
+The homepage now obtains its searchable airport choices from GET /api/airports.
+Official records are joined by IATA code to the existing local coordinates,
+which remain only for drawing and navigating the decorative globe. The old
+static catalogue is no longer exposed as the planner's choices when the API is
+available, while a graceful visual fallback keeps the homepage usable during
+an API outage.
+
+Verification:
+Added unit coverage for official-record mapping and fallback behavior, plus a
+browser scenario that inserts an airport through the real Mongo-backed NestJS
+application and confirms the homepage displays it without exposing unrelated
+static choices. Frontend test, lint, build, and browser results are recorded in
+the pull request.
+================================================
