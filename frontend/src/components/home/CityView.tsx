@@ -15,9 +15,12 @@
 // (data/hotels.ts).
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import type { Map as MapLibre, GeoJSONSource, MapLayerMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import type { Airport } from "@/data/airports";
 import { KIND_LABEL, roomFits, type CityStays, type PlaceKind, type Stay } from "@/data/hotels";
+import { CITIES, COUNTRIES } from "@/features/hotels/format";
 import { refineCityBuildings } from "./cityBuildings";
 import { addFacades } from "./cityFacades";
 import { cityStyle, dressCity, FONT_BOLD, OVERTURE_CATALOG, OVERTURE_LAST_KNOWN, OVERTURE_LAYERS, OVERTURE_SOURCE, overtureBuildings } from "./cityStyle";
@@ -82,6 +85,21 @@ const GUESTS = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, String(n)] as const);
 const ROOMS = [1, 2, 3, 4].map((n) => [n, String(n)] as const);
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
+
+// Booking goes to the hotel search (/hotels) for this city and these dates. A city outside the official list (GEN-12) falls back to
+// its country, then to the plain search.
+function realSearch(city: Airport, search: { checkIn: string; checkOut: string; guests: number; rooms: number }): string {
+  const match = CITIES.find((c) => c.name.toLowerCase() === city.city.toLowerCase());
+  const country = COUNTRIES.find((c) => c.name.toLowerCase() === city.country.toLowerCase());
+  const q = new URLSearchParams();
+  if (match) q.set("where", `city:${match.id}`);
+  else if (country) q.set("where", `country:${country.code}`);
+  if (search.checkIn) q.set("checkIn", search.checkIn);
+  if (search.checkOut) q.set("checkOut", search.checkOut);
+  q.set("guests", String(search.guests));
+  q.set("rooms", String(search.rooms));
+  return `/hotels?${q}`;
+}
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 export default function CityView({ live }: { live: boolean }) {
@@ -162,7 +180,6 @@ function City({ sent, open, onLoaded }: { sent: StaySearchSent; open: boolean; o
   const [onlyFree, setOnlyFree] = useState(true);
   const [picked, setPicked] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
-  const [held, setHeld] = useState<string | null>(null);
   const [satellite, setSatellite] = useState(false);
   const hoverDelay = useRef(0);
   const previewStay = useCallback((id: string | null) => {
@@ -172,6 +189,7 @@ function City({ sent, open, onLoaded }: { sent: StaySearchSent; open: boolean; o
   useEffect(() => () => window.clearTimeout(hoverDelay.current), []);
 
   const close = () => setTrip({ search: null });
+  const book = realSearch(sent.city, search);
 
   // ---- The stays ----
   useEffect(() => {
@@ -424,7 +442,6 @@ function City({ sent, open, onLoaded }: { sent: StaySearchSent; open: boolean; o
   // Clicks and hovers on the pins
   const pick = useCallback((id: string | null) => {
     setPicked(id);
-    setHeld(null);
     const s = data?.stays.find((x) => x.id === id);
     if (s) map.current?.easeTo({ center: [s.lon, s.lat], zoom: Math.max(map.current.getZoom(), 17), duration: still.current ? 0 : 700 });
   }, [data]);
@@ -520,6 +537,9 @@ function City({ sent, open, onLoaded }: { sent: StaySearchSent; open: boolean; o
               ? `${stays.length} ${stays.length === 1 ? "place" : "places"} · ${day(data.search.checkIn)} – ${day(data.search.checkOut)} · ${nights} ${nights === 1 ? "night" : "nights"}`
               : "Finding places to stay…")}
         </p>
+        <Link href={book} className="mt-1 inline-block font-display text-[0.62rem] font-bold uppercase tracking-[0.16em] text-navy/55 underline-offset-4 hover:text-magenta hover:underline sm:text-[0.66rem]">
+          Book a hotel →
+        </Link>
       </div>
       <div className="ticket-body relative px-4 pb-6 pt-3 sm:px-6 sm:pb-7 sm:pt-4">
         <div className="grid grid-cols-[1fr_1fr_3.6rem_3.6rem] gap-1.5">
@@ -542,7 +562,7 @@ function City({ sent, open, onLoaded }: { sent: StaySearchSent; open: boolean; o
           className="ticket-scroll -mx-2 mt-2 max-h-[30dvh] overflow-y-auto overscroll-contain px-2 [@media(min-aspect-ratio:5/4)]:max-h-[max(12rem,calc(100dvh-27rem))]"
         >
           {chosen ? (
-            <Rooms stay={chosen} nights={nights} search={search} held={held} onHold={setHeld} onBack={() => setPicked(null)} />
+            <Rooms stay={chosen} nights={nights} search={search} book={book} onBack={() => setPicked(null)} />
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-1.5 bg-cream-light pb-2 pl-1 pt-1">
@@ -581,7 +601,7 @@ function City({ sent, open, onLoaded }: { sent: StaySearchSent; open: boolean; o
           )}
         </div>
         <p className="mt-2 border-t-[1.5px] border-dashed border-navy/20 pt-1.5 text-[0.62rem] font-medium leading-snug text-navy/50">
-          Places from OpenStreetMap. Rooms and prices are demo data until booking opens.
+          Places from OpenStreetMap.
         </p>
       </div>
     </>
@@ -705,15 +725,13 @@ function Rooms({
   stay,
   nights,
   search,
-  held,
-  onHold,
+  book,
   onBack,
 }: {
   stay: Stay;
   nights: number;
   search: { guests: number; rooms: number };
-  held: string | null;
-  onHold: (id: string | null) => void;
+  book: string;
   onBack: () => void;
 }) {
   const per = stay.kind === "hostel";
@@ -733,11 +751,8 @@ function Rooms({
       <ul className="mt-3 flex flex-col gap-2">
         {stay.rooms.map((r) => {
           const fits = roomFits(stay, r, search);
-          const count = per && r.sleeps === 1 ? search.guests : search.rooms;
-          const total = r.price * nights * count;
-          const mine = held === r.id;
           return (
-            <li key={r.id} className={`border-[1.5px] px-3 py-2.5 ${mine ? "border-magenta bg-magenta/5" : "border-navy/20 bg-cream"} ${fits ? "" : "opacity-55"}`}>
+            <li key={r.id} className={`border-[1.5px] border-navy/20 bg-cream px-3 py-2.5 ${fits ? "" : "opacity-55"}`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <b className="block font-display text-[0.92rem] font-bold leading-tight text-navy">{r.name}</b>
@@ -756,23 +771,14 @@ function Rooms({
                   {r.left === 0 ? "None left for these dates" : !fits ? "Too small for this search" : r.left <= 2 ? `Only ${r.left} left` : `${r.left} left`}
                 </span>
                 {fits && (
-                  <button
-                    type="button"
-                    onClick={() => onHold(mine ? null : r.id)}
-                    className={`-skew-x-[12deg] px-3 py-1 font-display text-[0.7rem] font-extrabold uppercase italic tracking-wide transition-colors ${
-                      mine ? "bg-navy text-cream" : "bg-magenta text-cream hover:bg-magenta-deep"
-                    }`}
+                  <Link
+                    href={book}
+                    className="-skew-x-[12deg] bg-magenta px-3 py-1 font-display text-[0.7rem] font-extrabold uppercase italic tracking-wide text-cream transition-colors hover:bg-magenta-deep"
                   >
-                    <span className="inline-block skew-x-[12deg]">{mine ? "Held" : `Reserve · ${money(total)}`}</span>
-                  </button>
+                    <span className="inline-block skew-x-[12deg]">Reserve · {money(r.price * nights * (per && r.sleeps === 1 ? search.guests : search.rooms))}</span>
+                  </Link>
                 )}
               </div>
-              {mine && (
-                <p className="mt-2 border-t-[1.5px] border-dashed border-magenta/40 pt-2 text-[0.72rem] font-medium leading-snug text-navy/75">
-                  {count} × {r.name}, {nights} {nights === 1 ? "night" : "nights"}: <b className="text-navy">{money(total)}</b>. Booking opens with sign-in; this hold is
-                  only on this page for now.
-                </p>
-              )}
             </li>
           );
         })}
