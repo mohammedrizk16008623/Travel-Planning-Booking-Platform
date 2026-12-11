@@ -115,7 +115,7 @@ Card payments need Stripe's publishable key on the frontend. Create `frontend/.e
 # The pk_test_ key from the same Stripe account and mode as STRIPE_SECRET_KEY
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=
 # Optional: where the frontend server reaches the API (default http://localhost:3000)
-BACKEND_URL=
+BACKEND_URL=http://localhost:3000
 ```
 
 Restart `npm run dev` after changing it. Without the key the card form is not shown and the booking pages say so.
