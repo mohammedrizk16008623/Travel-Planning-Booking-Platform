@@ -3516,3 +3516,24 @@ Checked the hall in the browser with and without a navbar-high strip. The
 publishable key loads Stripe's form on its own. Type check, lint, the 51
 frontend tests and a production build passed.
 ================================================
+
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: PAY-01, FLT-22
+
+Prompt:
+Going to the payment page and coming back with the browser's Back leaves
+the card on the kiosk and Pay cannot be tapped again: treat it as declined
+and reset the kiosk.
+
+How the output was used:
+Next keeps the kiosk page alive while the payment page is open, so it came
+back with the card still on the reader. The kiosk now notices it was sent to
+the payment page and came back with no payment: the card comes off, the sad
+beep plays, the screen says nothing was charged, and Pay by card works again.
+
+Verification:
+Checked in the browser: Pay, Back, card off and Pay enabled, Pay again.
+Type check, lint, the 51 frontend tests and a production build passed.
+================================================

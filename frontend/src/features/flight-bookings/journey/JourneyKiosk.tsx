@@ -309,6 +309,31 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
     };
   }, [phase, paymentId, confirmed]);
 
+  // Gone to the payment page and come back with the browser's Back, no
+  // payment made: Next keeps this page as it was left (cacheComponents keeps
+  // it hidden, not unmounted), card on the reader. Its effects run again when
+  // it shows, so this one treats the payment as declined: the card comes off,
+  // the sad beep, and Pay by card works again. A page loaded afresh starts
+  // with nothing sent, so this does nothing then.
+  const sentToPay = useRef(false);
+  useEffect(() => {
+    const back = () => {
+      if (!sentToPay.current) return;
+      sentToPay.current = false;
+      if (link.current.stage !== "idle") link.current.again();
+      link.current.waiting = false;
+      setError("The payment was not finished, so nothing was charged. Tap Pay by card to try again.");
+      setOff(true);
+      setPhase("failed");
+      beep(false);
+    };
+    back();
+    // A full page brought back from the browser's cache
+    const shown = (e: PageTransitionEvent) => e.persisted && back();
+    window.addEventListener("pageshow", shown);
+    return () => window.removeEventListener("pageshow", shown);
+  }, []);
+
   /** The card comes down onto the reader, then on to the payment page */
   function pay() {
     if (phase === "card") return;
@@ -316,7 +341,10 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
     setOff(false);
     setPhase("card");
     setTimeout(blip, TAP_MS - 150);
-    setTimeout(() => router.push(`/flight-bookings/${booking.id}/pay`), TAP_MS + 350);
+    setTimeout(() => {
+      sentToPay.current = true;
+      router.push(`/flight-bookings/${booking.id}/pay`);
+    }, TAP_MS + 350);
   }
 
   const printed = stage === "take" || stage === "done";
