@@ -71,8 +71,8 @@ export class AirlineFlightBookingsService {
    *
    * 1. The flights module marks the flight Cancelled (no more holds).
    * 2. Holds on the flight expire at once, releasing their seats.
-   * 3. Every Confirmed booking on it is cancelled with a full refund of the
-   *    flights not yet flown (the airline cancelled, so no fee applies).
+   * 3. Every Confirmed booking on it is cancelled with a 100% refund of the
+   *    booking (the airline cancelled, so no fee applies).
    * 4. Every affected traveller gets an in-app notification (GEN-01).
    *
    * Safe to call again (e.g. after a failure half way): bookings already
@@ -145,11 +145,9 @@ export class AirlineFlightBookingsService {
     let cancelledBookings = 0;
     let refundTotal = 0;
     for (const booking of confirmed) {
-      const refundAmount = round2(
-        booking.segments
-          .filter((s) => s.departureTime > now)
-          .reduce((sum, s) => sum + s.fareTotal + s.baggageTotal, 0),
-      );
+      // FLT-06: the airline cancelled, so the traveller gets everything
+      // back (100%), whichever flight of the booking was cancelled
+      const refundAmount = round2(booking.totalPrice);
       const updated = await this.bookingModel
         .findOneAndUpdate(
           { _id: booking._id, status: FlightBookingStatus.CONFIRMED },
@@ -318,6 +316,7 @@ export class AirlineFlightBookingsService {
         'Cabin Class',
         'Included Bags',
         'Extra Bags',
+        'Extra Bags Weight (kg)',
       ],
       ...passengers.map(({ booking, segment, p }) => [
         booking.bookingReference,
@@ -332,6 +331,7 @@ export class AirlineFlightBookingsService {
         segment?.cabinClass,
         p.type === PassengerType.INFANT ? 0 : segment?.baggage.includedBags,
         p.extraBags,
+        p.extraBagsWeightKg ?? '',
       ]),
     ]);
 
@@ -407,6 +407,7 @@ function airlineBookingView(booking: StoredBooking, flightId: string) {
       lastName: p.lastName,
       ticketNumber: p.ticketNumber ?? null,
       extraBags: p.extraBags,
+      extraBagsWeightKg: p.extraBagsWeightKg ?? null,
     })),
     amountForThisFlight: segment
       ? round2(segment.fareTotal + segment.baggageTotal)
