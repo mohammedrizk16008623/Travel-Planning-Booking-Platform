@@ -1,0 +1,402 @@
+/*
+ * Hand-inked 2D poster primitives for Contrail's operational & ledger pages:
+ * My Flights, Booking Details & Cancellation, Airline Workspace, and Notifications.
+ * Uses only Contrail design tokens (globals.css). Every infinite rail stops
+ * cleanly under prefers-reduced-motion.
+ */
+
+/* ---- Infinite seamless border ribbons ---- */
+.ribbon-baggage {
+  height: 48px;
+  background-color: var(--color-cream-light);
+  background-image: url("/art/flights/border-baggage-ribbon.webp");
+  background-repeat: repeat-x;
+  background-size: 148px 48px;
+  animation: ribbon-baggage-glide 24s linear infinite;
+}
+
+.ribbon-baggage-reverse {
+  animation-direction: reverse;
+  animation-duration: 30s;
+}
+
+@keyframes ribbon-baggage-glide {
+  from {
+    background-position-x: 0;
+  }
+  to {
+    background-position-x: -148px;
+  }
+}
+
+.ribbon-tarmac {
+  height: 36px;
+  background-color: var(--color-lavender-light);
+  background-image: url("/art/flights/border-tarmac-strip.webp");
+  background-repeat: repeat-x;
+  background-size: 36px 36px;
+  animation: ribbon-tarmac-glide 12s linear infinite;
+}
+
+@keyframes ribbon-tarmac-glide {
+  from {
+    background-position-x: 0;
+  }
+  to {
+    background-position-x: -36px;
+  }
+}
+
+.ribbon-airmail {
+  height: 48px;
+  background-color: var(--color-cream-light);
+  background-image: url("/art/flights/border-airmail-tape.webp");
+  background-repeat: repeat-x;
+  background-size: 208px 48px;
+  animation: ribbon-airmail-glide 24s linear infinite;
+}
+
+@keyframes ribbon-airmail-glide {
+  from {
+    background-position-x: 0;
+  }
+  to {
+    background-position-x: -208px;
+  }
+}
+
+/* Infinite diagonal barber-pole caution strip for cancellation / destructive desks */
+.ribbon-caution {
+  height: 10px;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--color-navy) 0 10px,
+    var(--color-cream-light) 10px 18px,
+    var(--color-magenta) 18px 28px,
+    var(--color-cream-light) 28px 36px
+  );
+  background-size: 51px 10px;
+  animation: ribbon-caution-glide 6s linear infinite;
+}
+
+@keyframes ribbon-caution-glide {
+  from {
+    background-position-x: 0;
+  }
+  to {
+    background-position-x: 51px;
+  }
+}
+
+.ribbon-pause:hover .ribbon-baggage,
+.ribbon-pause:hover .ribbon-tarmac,
+.ribbon-pause:hover .ribbon-airmail {
+  animation-play-state: paused;
+}
+
+/* ---- Connected folder-index tabs docked onto a board or ledger ---- */
+.gate-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: 0.35rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-top: 0.25rem;
+}
+
+.gate-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.gate-tab {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  white-space: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.55rem 1.05rem;
+  border: 1.5px solid var(--color-navy);
+  border-bottom: 0;
+  background: var(--color-cream-light);
+  color: var(--color-navy);
+  font-family: var(--font-display);
+  font-size: 0.875rem;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.01em;
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.gate-tab:hover {
+  background: var(--color-cream);
+  transform: translateY(-2px);
+}
+
+.gate-tab[aria-current="page"] {
+  background: var(--color-navy);
+  color: var(--color-cream-light);
+  padding-top: 0.7rem;
+  box-shadow: 0.25rem -0.15rem 0 var(--color-magenta);
+  z-index: 2;
+}
+
+.gate-tab[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -2px 0;
+  height: 3px;
+  background: var(--color-navy);
+}
+
+.gate-tab-count {
+  font-family: var(--font-body);
+  font-style: normal;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+}
+
+/* ---- Concourse departures board frame (My flights) ---- */
+.concourse-board {
+  position: relative;
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-navy);
+  box-shadow: 0.55rem 0.55rem 0 var(--color-magenta);
+  color: var(--color-cream-light);
+  overflow: hidden;
+}
+
+.concourse-row {
+  display: grid;
+  gap: 0.65rem 1rem;
+  align-items: center;
+  padding: 0.85rem 1.25rem;
+  border-top: 1px solid color-mix(in srgb, var(--color-cream-light) 14%, transparent);
+  transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.concourse-row:hover,
+.concourse-row:focus-visible {
+  background: color-mix(in srgb, var(--color-cream-light) 8%, transparent);
+  outline: none;
+}
+
+/* ---- Notched flight coupon (Booking details segments) ---- */
+.coupon {
+  position: relative;
+  display: grid;
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-cream-light);
+  box-shadow: 0.45rem 0.45rem 0 var(--color-navy);
+  color: var(--color-navy);
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.coupon:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 0.55rem 0.55rem 0 var(--color-magenta);
+}
+
+.coupon-stub {
+  position: relative;
+  background: var(--color-cream);
+  border-bottom: 2px dashed color-mix(in srgb, var(--color-navy) 40%, transparent);
+  padding: 1rem 1.25rem;
+}
+
+@media (min-width: 40rem) {
+  .coupon {
+    grid-template-columns: 11.5rem minmax(0, 1fr);
+  }
+  .coupon-stub {
+    border-bottom: 0;
+    border-right: 2px dashed color-mix(in srgb, var(--color-navy) 40%, transparent);
+  }
+}
+
+/* ---- Dossier header sheet ---- */
+.dossier-sheet {
+  position: relative;
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-cream-light);
+  box-shadow: 0.5rem 0.5rem 0 var(--color-navy);
+  overflow: hidden;
+}
+
+/* ---- ATC flight progress strip (Airline moderator flights) ---- */
+.atc-strip {
+  position: relative;
+  display: grid;
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-cream-light);
+  box-shadow: 0.4rem 0.4rem 0 var(--color-navy);
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.atc-strip:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 0.52rem 0.52rem 0 var(--color-magenta);
+}
+
+.atc-strip-off {
+  opacity: 0.78;
+  box-shadow: 0.25rem 0.25rem 0 color-mix(in srgb, var(--color-navy) 30%, transparent);
+}
+
+.atc-strip-off:hover {
+  transform: none;
+  box-shadow: 0.25rem 0.25rem 0 color-mix(in srgb, var(--color-navy) 30%, transparent);
+}
+
+.atc-callsign {
+  background: var(--color-cream);
+  border-bottom: 2px dashed color-mix(in srgb, var(--color-navy) 35%, transparent);
+  padding: 1rem 1.15rem;
+}
+
+@media (min-width: 48rem) {
+  .atc-strip {
+    grid-template-columns: 11.5rem minmax(0, 1fr) auto;
+    align-items: stretch;
+  }
+  .atc-callsign {
+    border-bottom: 0;
+    border-right: 2px dashed color-mix(in srgb, var(--color-navy) 35%, transparent);
+  }
+}
+
+/* Load meter turns magenta when cabin is nearly full (>= 85%) */
+.meter-hot > i {
+  background: var(--color-magenta);
+}
+
+/* ---- Airline Loadsheet / Manifest ledger ---- */
+.manifest-sheet {
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-cream-light);
+  box-shadow: 0.5rem 0.5rem 0 var(--color-navy);
+  overflow: hidden;
+}
+
+.manifest-row {
+  transition: background-color 150ms ease;
+}
+
+.manifest-row:hover {
+  background: color-mix(in srgb, var(--color-cream) 80%, transparent);
+}
+
+/* ---- Airmail dispatch tray & envelopes (Notifications) ---- */
+.dispatch-tray {
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-cream-light);
+  box-shadow: 0.5rem 0.5rem 0 var(--color-navy);
+  overflow: hidden;
+}
+
+.dispatch-envelope {
+  position: relative;
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-cream-light);
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dispatch-envelope[data-unread] {
+  box-shadow: 0.4rem 0.4rem 0 var(--color-navy);
+}
+
+.dispatch-envelope[data-unread]:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 0.5rem 0.5rem 0 var(--color-magenta);
+}
+
+.dispatch-envelope:not([data-unread]) {
+  background: color-mix(in srgb, var(--color-cream-light) 70%, var(--color-cream));
+  border-color: color-mix(in srgb, var(--color-navy) 55%, transparent);
+  box-shadow: 0.22rem 0.22rem 0 color-mix(in srgb, var(--color-navy) 22%, transparent);
+}
+
+.dispatch-envelope[data-unread]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0.6rem;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--color-magenta) 0 0.5rem,
+    var(--color-cream-light) 0.5rem 0.8rem,
+    var(--color-navy) 0.8rem 1.3rem,
+    var(--color-cream-light) 1.3rem 1.6rem
+  );
+  border-right: 1px solid color-mix(in srgb, var(--color-navy) 30%, transparent);
+}
+
+/* Subtle diagonal envelope-flap fold line at top-right */
+.dispatch-envelope[data-unread]::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 1.75rem;
+  height: 1.75rem;
+  background: linear-gradient(
+    225deg,
+    var(--color-cream) 48%,
+    var(--color-navy) 49% 52%,
+    var(--color-lavender-light) 53%
+  );
+  pointer-events: none;
+}
+
+/* ---- Cancellation / destructive action desk ---- */
+.caution-desk {
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-cream-light);
+  box-shadow: 0.45rem 0.45rem 0 var(--color-navy);
+  overflow: hidden;
+}
+
+/* ---- Navbar bell subtle hover chime ---- */
+.bell-chime:hover svg {
+  animation: bell-ring 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: 50% 15%;
+}
+
+@keyframes bell-ring {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  25% {
+    rotate: -14deg;
+  }
+  55% {
+    rotate: 11deg;
+  }
+  80% {
+    rotate: -5deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ribbon-baggage,
+  .ribbon-tarmac,
+  .ribbon-airmail,
+  .ribbon-caution,
+  .bell-chime:hover svg {
+    animation: none;
+  }
+}

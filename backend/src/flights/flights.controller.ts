@@ -31,6 +31,7 @@ import { ParseObjectIdPipe } from '../itineraries/common/parse-object-id.pipe';
 import { UserRole } from '../users/schemas/user.schema';
 import { CreateCabinDto } from './dto/create-cabin.dto';
 import { CreateFlightDto } from './dto/create-flight.dto';
+import { ListMyFlightsQueryDto } from './dto/list-my-flights-query.dto';
 import { SearchFlightsQueryDto } from './dto/search-flights-query.dto';
 import { UpdateCabinDto } from './dto/update-cabin.dto';
 import { UpdateFlightScheduleDto } from './dto/update-flight-schedule.dto';
@@ -53,6 +54,30 @@ export class FlightsController {
   })
   search(@Query() query: SearchFlightsQueryDto) {
     return this.flights.search(query);
+  }
+
+  // Before ':id', so "mine" is not read as a flight ID
+  @Get('mine')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({
+    summary:
+      "The assigned airline's flights, with seats left per cabin (Airline moderator, FLT-06, FLT-29, GEN-05)",
+  })
+  @ApiOkResponse({ description: 'Paginated flights of the airline' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  @ApiForbiddenResponse({
+    description: 'Exactly one assigned airline is required',
+  })
+  listMine(
+    @Query() query: ListMyFlightsQueryDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    if (!request.user) {
+      throw new UnauthorizedException('Authentication required');
+    }
+    return this.flights.listMine(request.user.userId, query);
   }
 
   @Get(':id')

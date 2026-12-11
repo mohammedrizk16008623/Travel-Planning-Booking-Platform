@@ -958,6 +958,29 @@ describe('Blog (controllers + validation + real services)', () => {
       },
     );
 
+    it.each([
+      ['newest', { publishedAt: -1, _id: -1 }],
+      ['oldest', { publishedAt: 1, _id: 1 }],
+      ['popular', { interactionScore: -1, publishedAt: -1, _id: -1 }],
+    ])('sort=%s orders the list accordingly', async (sort, expected) => {
+      userModel.distinct.mockReturnValue(mockQuery([]));
+      postModel.aggregate.mockReturnValue(
+        mockQuery([{ items: [], total: [] }]),
+      );
+
+      await request(app.getHttpServer())
+        .get(`/api/posts?sort=${sort}`)
+        .expect(200);
+
+      const [pipeline] = postModel.aggregate.mock.calls[0] as [
+        Record<string, unknown>[],
+      ];
+      const sortStage = pipeline.find((stage) => '$sort' in stage) as {
+        $sort: Record<string, number>;
+      };
+      expect(sortStage.$sort).toEqual(expected);
+    });
+
     it('filters out deactivated authors and searches author names by id', async () => {
       const ghostId = new Types.ObjectId();
       userModel.distinct

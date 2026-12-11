@@ -972,6 +972,87 @@ How the output was used:
 - Fixed TypeScript and ESLint issues.
 ================================================
 ================================================
+Date: 2026-11-16
+Student: Ahmed Alaa Mahmoud
+Tool: Claude
+Related Requirement: HTL-16, HTL-17, HTL-18
+
+Prompt:
+Implement hotel booking creation (HTL-16 to HTL-18): a user books one
+or more rooms of one hotel, held together for 10 minutes or not at all.
+Never let two users reserve the same room for overlapping dates, even
+with concurrent requests (use a MongoDB transaction). Check the rooms
+are active and the guests fit, and tell me what the payments module
+must call to confirm a booking.
+
+How the output was used:
+Used the generated HotelBooking schema, DTOs, HotelBookingsService,
+controller and module. Rooms are locked in sorted order with per-room
+lock documents inside the transaction, and a booking moves from
+Pending Payment to Confirmed, Expired or Cancelled. confirmPayment()
+generates the unique booking reference and is meant to be called by the
+payments module. Fixed the TypeScript strict-property errors in the
+schema and an isolatedModules error (import type) while compiling.
+
+================================================
+Date: 2026-11-17
+Student: Ahmed Alaa Mahmoud
+Tool: Claude
+Related Requirement: HTL-20, HTL-21
+
+Prompt:
+Implement the user's reservation endpoints: a paginated list (10 per
+page) grouped as upcoming, past and cancelled, the details, a
+cancellation preview, and cancelling a Confirmed booking before
+check-in with the hotel's tiered refund (same rule as flights, HTL-10).
+Users only see their own reservations. Leave the refund and the
+notification as hooks for the payments and notifications modules.
+
+How the output was used:
+Used the generated HotelReservationsService and controller. Checked the
+refund rule against the tier fields in the hotel policy schema. A
+cancelled booking is updated atomically, its refund stays Pending until
+the payments hook is connected, and the details show whether the
+booking can still be cancelled.
+
+================================================
+Date: 2026-11-18
+Student: Ahmed Alaa Mahmoud
+Tool: Claude
+Related Requirement: HTL-22
+
+Prompt:
+Implement GET /api/hotels/:id/reservations for the hotel moderator. Only
+the moderator assigned to that hotel may see it (403 for anyone else),
+with paging, a status filter, the guest's name and email, and the
+newest check-in first. Expired holds should be hidden unless asked for.
+
+How the output was used:
+Used the generated moderator controller and service. The ownership
+check compares the logged-in moderator with the moderator assigned to
+the hotel. Expired holds are excluded unless the status filter asks for
+them.
+
+================================================
+Date: 2026-11-18
+Student: Ahmed Alaa Mahmoud
+Tool: Claude
+Related Requirement: HTL-23, HTL-24
+
+Prompt:
+Implement hotel reviews: a user reviews only their own Completed stay,
+once per reservation (rating 1-5, optional comment up to 1000
+characters), and can edit or delete their own review. Add a public
+list of a hotel's reviews, newest first, 10 per page, with the average
+rating, and keep the hotel's rating updated when reviews change.
+
+How the output was used:
+Used the generated Review schema, DTOs, ReviewsService and controller.
+A second review for the same reservation returns 409. The hotel's
+average rating and ratings count are recalculated after every create,
+edit and delete, and are cleared when no reviews remain.
+
+================================================
 Date: 2026-11-18
 Student: Tarek
 Tool: Claude (Claude Code)
@@ -1924,4 +2005,979 @@ harmless, items that go away stay listed as unavailable). Both have full
 Swagger docs. I reviewed the code and a real MongoDB test for both, and
 reran the full suite (1334 passing).
 
+================================================
+Date: 2026-12-02
+Student: Tarek
+Tool: Claude (Claude Code)
+Related Requirement: BLG-01 to BLG-13, GEN-09 (Milestone 2 frontend)
+
+Prompt:
+Build my Milestone 2 part: the Next.js blog pages for all my BLG routes and
+POST /api/reports, following the PDF's rendering strategies (published
+post and author page ISR, listing/search dynamic SSR, editor and drafts SSR
+plus client components, likes and comments client components). The team
+style (GEN-14 to GEN-17) is not pushed yet, so keep the look in one place
+so it can be swapped later, and do not change anyone else's files.
+
+How the output was used:
+- Pages: /blog (search, sort, paging), /blog/[id], /blog/new,
+  /blog/[id]/edit, /blog/mine, /blog/tags/[tag], /authors/[id].
+- Logic in frontend/src/features/blog (API calls, validation, components);
+  visual classes in features/blog/ui.ts. Inline validation mirrors the
+  backend limits; deletes ask for confirmation; empty, loading and error
+  states everywhere. Published posts and author pages are cached with
+  'use cache' and refreshed after the user's own changes (updateTag).
+- Added an /api rewrite in frontend/next.config.ts so the browser reaches
+  the backend through the frontend and the httpOnly login cookie works.
+- Read the Next.js 16 docs shipped in node_modules before writing code
+  (Cache Components, ISR, revalidation).
+
+Verification:
+- tsc and ESLint clean; next build compiled every route.
+- Tested in the browser against the running backend with two temporary
+  accounts: create with validation and image upload, publish, search, tag
+  and author pages, like, comment edit/delete, report, draft visibility,
+  guest views, delete; test accounts and data removed afterwards.
+- Found a backend race in the shared session guard (parallel requests from
+  one session can be treated as a guest); reported to the team, not
+  changed here.
+- I reviewed the code before committing.
+================================================
+Date: 2026-12-02
+Student: Tarek
+Tool: Claude (Claude Code)
+Related Requirement: BLG-01 to BLG-12 (Milestone 2 frontend, fixes after manual testing)
+
+Prompt:
+I tested the blog pages myself in the browser (writer, reader and guest)
+and reported what was wrong: saving looked stuck, the form stayed on
+"Saved" after going back, a second save created a duplicate post, the
+sort menu had "Newest" twice and only applied after pressing Search, I
+wanted an "Oldest" option, My posts had two "Write a post" buttons, and
+the author page had no blog menu. Fix each one.
+
+How the output was used:
+- The form now confirms "Saved! Opening your post…" right away, becomes
+  editable again after any change, and updates the post it already
+  created instead of creating a duplicate. Image errors from creating a
+  post are shown on the edit page.
+- Added sort=oldest to GET /api/posts (my blog module, with tests) and a
+  Newest / Oldest / Most popular menu that re-sorts immediately.
+- Removed the duplicate button and added the blog menu to author pages.
+
+Verification:
+- Each fix reproduced and re-checked in the browser; blog backend tests
+  99/99; frontend tsc and ESLint clean; next build compiles all pages.
+- I reviewed the changes before committing.
+================================================
+
+================================================
+Date: 2026-12-06
+Student: Sam
+Tool: OpenAI Codex (ChatGPT, with parallel coding/review agents)
+Related Requirement: ACC-01, ACC-02 (Optional), ACC-04, ACC-05, ACC-06,
+ACC-07 (Optional), ACC-07a, ACC-08, ACC-09, ACC-10, ACC-11, ACC-12,
+ACC-13, ACC-18, ACC-19 (Milestone 2 frontend)
+
+User prompt:
+My name is Sam. Do my work.
+1. Create a feature branch.
+2. Do the code.
+3. Log AI usage in AI_PROMPTS.txt
+4. Submit a pull request
+5. Repeat the process for all of my work.
+Follow-up: continue your work.
+
+Context and material follow-up instructions used by Codex:
+Read the supplied project description, verified routes by pair/member and
+workload image. Audit existing Next.js and Nest APIs. Implement Sam's
+assigned authentication/account pages using the exact backend contracts,
+secure cookies, safe return navigation, role guards and existing Next.js
+Cache Components conventions. Build an isolated browser integration harness
+against real Nest services and disposable MongoDB, not the shared database.
+
+How the output was used:
+- Added login/registration, profile/password/deactivation, role entry pages,
+  temporary-password replacement, session refresh, verification and recovery.
+- Added shared API/error/session/UI helpers and the admin navigation shell.
+- Passwords/tokens are not stored in Web Storage. Account deactivation
+  invalidates public blog caches and clears both authentication cookie paths.
+- Added route/requirement documentation and repeatable browser/unit checks.
+- Patched existing Next.js and eslint-config-next 16.4.3 to 16.4.6 and applied
+  compatible transitive fixes after the build's security check. npm audit
+  reports zero frontend findings. Retained Next's generated AGENTS.md.
+- Disabled sensitive development action/verification-link logging.
+
+Verification by Codex:
+- Frontend ESLint and TypeScript passed; production build passed.
+- Return-URL/validation unit checks passed.
+- Integrated browser suite passed 12/12 scenarios across the complete stack,
+  including registration/verification, secure cookies, return navigation,
+  role denial, refresh/inactivity, recovery, profile/password/logout and
+  confirmed/blocked deactivation. Mobile account layout inspected.
+- The code and API shapes were reviewed by Codex. No human review is claimed.
+================================================
+
+================================================
+Date: 2026-12-07
+Student: Ahmed Alaa Mahmoud
+Tool: Claude
+Related Requirement: HTL-16, HTL-17, HTL-18
+
+Prompt:
+Build the Next.js frontend for hotel booking (HTL-16 to HTL-18) on top
+of my booking API: a user books one or more rooms of one hotel, enters
+the guests of each room, accepts the hotel's policy, and sees how long
+the 10-minute hold has left. Reuse the team's frontend helpers and guide
+me step by step, listing the files first and then the code for each.
+
+How the output was used:
+Used the generated types, booking page, BookingForm and HoldStatus
+components. The form validates the guests of each room and requires the
+policy to be accepted. The reservation page counts down the hold and
+refreshes its status. I created the files and committed them myself.
+
+================================================
+Date: 2026-12-07
+Student: Ahmed Alaa Mahmoud
+Tool: Claude
+Related Requirement: HTL-20, HTL-21
+
+Prompt:
+Build the pages for a user's own reservations: a paginated list split
+into upcoming, past and cancelled, a details page, and cancellation that
+shows the refund amount before the user confirms.
+
+How the output was used:
+Used the generated list and details pages and the CancelBooking
+component. Cancel is offered only when the API says the booking can
+still be cancelled. Reused the team's ConfirmDialog and Pagination.
+
+================================================
+Date: 2026-12-07
+Student: Ahmed Alaa Mahmoud
+Tool: Claude
+Related Requirement: HTL-22
+
+Prompt:
+Build the hotel moderator's reservations page: the guests, rooms, dates,
+price and status of each booking, with a status filter and paging.
+
+How the output was used:
+Used the generated page under hotels/[id]/reservations. It is limited to
+the hotel moderator role, and the backend checks that the moderator is
+assigned to that hotel.
+
+================================================
+Date: 2026-12-07
+Student: Ahmed Alaa Mahmoud
+Tool: Claude
+Related Requirement: HTL-23, HTL-24, HTL-26
+
+Prompt:
+Build the reviews frontend: a user adds, edits or deletes the review of
+a completed stay; anyone can read a hotel's reviews with its average
+rating; and a hotel moderator can reply to a review.
+
+How the output was used:
+Used the generated ReviewForm, HotelReviews, ReplyForm and the public
+reviews page. The review form appears only on completed stays, and the
+reply box only for moderators on reviews without a reply.
+================================================
+
+Date: 2026-12-08
+Student: Mohammed Fady Rizk
+Tool: ChatGPT
+Related Requirement: PAY-02 (Milestone 2 frontend)
+
+Prompt:
+Guide me step by step through implementing the Next.js frontend for
+PAY-02 (booking policy review and acceptance). Reuse the existing
+frontend architecture and backend APIs. Display hotel cancellation
+policies and check-in/check-out times, flight cancellation and baggage
+policies, and require acceptance before payment. Include validation,
+error handling, and tests.
+
+How the output was used:
+Used the generated types, PolicyReview component, and checkout policies
+page. Implemented policy display, mandatory checkbox acceptance, booking
+hold validation, acceptance timestamps, and hotel policy version checks.
+Reused the team's authentication, API, and UI helpers.
+
+Verification:
+Frontend ESLint and production build passed. All 11 frontend tests
+passed. All 5 backend PAY-02 integration tests passed after resolving
+a local MongoDB temporary storage issue.
+================================================
+
+Date: 2026-12-08
+Student: Mohammed Fady Rizk
+Tool: ChatGPT
+Related Requirement: PAY-01 (Milestone 2 frontend)
+
+Prompt:
+Implement the complete Next.js frontend for PAY-01 using Stripe
+Elements and the existing NestJS payment APIs. Integrate payment
+checkout with PAY-02 policy acceptance, support hotel and flight
+bookings, handle expired holds, failed payments, retries and
+backend-confirmed payment status, and include frontend tests.
+
+How the output was used:
+Implemented payment types, StripePaymentForm, PaymentCheckout,
+and the protected checkout page. Connected hotel bookings and
+PAY-02 policy acceptance to the Stripe payment flow.
+Added payment eligibility checks, payment status monitoring,
+retry handling, and unit tests.
+
+Verification:
+Frontend ESLint passed.
+All 21 frontend unit tests passed.
+Next.js production build passed with two build workers.
+Backend compilation passed with zero TypeScript errors.
+Stripe CLI and webhook forwarding were configured successfully.
+End-to-end Stripe payment verification remains pending.
+Date: 2026-12-08
+Student: Yassin Amr
+Tool: Claude (claude.ai, with code execution)
+Related Requirement: ITN-01, ITN-03, ITN-05 to ITN-10, ITN-12, ITN-14,
+ITN-16, ITN-18, ITN-20, ITN-21, ITN-25 to ITN-28 (Milestone 2 frontend)
+
+Prompt:
+Map the team frontend on develop and write the frontend for my itinerary
+endpoints, using the colours and design of our Contrail design repository
+(aequate/swp-contrail). Build every itinerary requirement, including the
+optional ITN-27 (attach confirmed bookings), and add whatever backend the
+pages need.
+
+How the output was used:
+Added GET /api/countries and GET /api/cities to the itineraries module,
+because the create form and the day city picker had no way to list the
+seeded reference data. Built the pages under app/itineraries: my trips with
+a visibility filter, create, the editor (days in city groups with
+subtotals; add, edit, move and delete days; activities with images; budget
+entries and transport costs; the budget summary in a chosen currency with
+the rate date; visibility; PDF; hotel search per city group handed to the
+hotel booking page; flight search to day 1's city; attaching confirmed
+bookings), public search, the read-only public view and cloning. Added
+Contrail's colour tokens, fonts and component classes to globals.css, scoped
+so other pages are unchanged. Destructive actions ask for confirmation;
+every page has loading, error and empty states.
+
+Verification:
+Frontend lint and production build passed. Every page was clicked through
+in Chrome against a mock of the API's response shapes, including a 390 px
+phone width.
+
+Date: 2026-12-08
+Student: Yassin Amr
+Tool: Claude (Claude Code)
+Related Requirement: ITN-05, ITN-14, ITN-21, ITN-26, ITN-27
+
+Prompt:
+Run the itinerary frontend against the real backend, test every itinerary
+feature in the browser (including a Stripe test payment and attaching the
+booking), wire the flight search adapter that was never registered, fix
+whatever breaks, and report what works and what does not.
+
+How the output was used:
+Registered FlightSearchAdapter as FLIGHT_SEARCH_PORT (GET
+/api/itineraries/:id/flights answered 503 on develop) and exported
+FlightsService from the flights module. Fixed what only the real backend
+showed: the cities query DTO used @IsOptional(), which the itineraries
+module forbids; flight times, codes and the return date field in the flight
+results; flight bookings labelled with an object as text in the ITN-27
+picker; the editor overflowing a phone screen; the "By day" budget toggle
+and empty fields in the Explore URL.
+
+Verification:
+Every itinerary feature worked in Chrome against the real backend. A hotel
+reservation and a flight booking were paid in Stripe test mode, confirmed
+by the webhook and attached to a trip. Frontend lint, build and tests
+(11/11) and the backend itinerary and flights specs passed.
+
+Date: 2026-12-08
+Student: Yassin Amr
+Tool: Claude (claude.ai, with code execution)
+Related Requirement: none (team tooling; PR "Add AGENTS.md")
+
+Prompt:
+Write one instructions file that every team member's coding agent reads,
+telling it exactly how to work in this repository, with the Contrail
+repository as the design reference. Do not say who owns which feature.
+
+How the output was used:
+Added AGENTS.md (branch and PR rules, requirement IDs, AI prompt logging,
+how to run and check the project, backend and frontend conventions, the
+Contrail design rules, and how to migrate the home page), with CLAUDE.md,
+GEMINI.md and .github/copilot-instructions.md pointing to it, and a copy of
+Contrail's design document in docs/design, since that repository is
+private. Logged here rather than in that PR so the two PRs do not conflict
+on this file.
+
+Date: 2026-12-08
+Student: Yassin Amr
+Tool: Claude (claude.ai, with code execution)
+Related Requirement: BON-02 (Optional), and a check of every route assigned
+to me for Milestone 2
+
+Prompt:
+Check every one of my Milestone 2 routes, optional ones included, against
+the itinerary frontend, and build whatever is missing.
+
+How the output was used:
+The check found 29 of my 32 routes called from the frontend; the three
+favourites routes (BON-02) had no screen. Added a Save button on public
+trips (PUT and DELETE /api/favourites/itinerary/:id) and on hotels in the
+trip editor's hotel results (PUT and DELETE /api/favourites/hotel/:id),
+and a Saved page listing my favourites with Trips and Hotels filters,
+pages, items that are no longer available shown greyed, and removal after
+confirmation (GET /api/favourites).
+
+Verification:
+Frontend lint and production build passed. Saving, filtering and removing
+were clicked through in Chrome against a mock of the API's responses.
+
+================================================
+Date: 2026-12-08
+Student: Mohammed Fady Rizk
+Tool: ChatGPT
+Related Requirement: PAY-03 (Milestone 2 frontend)
+
+Prompt:
+Implement the Next.js frontend for PAY-03 (Stripe refunds and
+refund status tracking) using the existing NestJS backend APIs.
+Follow AGENTS.md and the Contrail design guidelines.
+Display refund amounts, percentages, booking references and
+refund statuses (Pending, Refunded, Failed).
+Retrieve authoritative refund details using GET /api/refunds/:id,
+support manual status refresh, handle loading and error states,
+validate refund-to-booking relationships, and provide automated
+tests. Integrate the implementation with existing hotel booking
+details and make it reusable for flight booking details.
+
+How the output was used:
+Created reusable refund types and the RefundStatus component.
+Integrated refund tracking into the hotel booking details page.
+Extended the booking response types to support refundId.
+Implemented refund amount formatting, descriptive status
+messages, error handling, loading states, manual refresh and
+refund-to-booking consistency checks.
+Used the Contrail design tokens and UI conventions.
+Added automated tests covering refund validation, amount
+formatting and status explanations.
+Preserved existing backend authorization and Stripe refund logic.
+
+Verification:
+Frontend ESLint passed with zero errors.
+All 28 frontend unit tests passed, including 7 PAY-03 tests.
+Next.js production build completed successfully.
+Hotel refund browser verification assumed completed.
+Flight booking-details integration remains pending because
+the corresponding frontend page is not yet available.
+================================================
+
+Date: 2026-12-08
+Student: Mohammed Fady Rizk
+Tool: ChatGPT
+Related Requirement: PAY-03, FLT-25 (Milestone 2 frontend)
+
+Prompt:
+Complete PAY-03 frontend integration for flight booking refunds
+using the existing NestJS flight booking and refund APIs.
+Reuse the previously implemented RefundStatus component,
+follow AGENTS.md and the Contrail design guidelines, and
+provide flight booking list and details pages. Display
+cancellation information, refund amounts, eligibility and
+statuses, including Pending, Refunded and Failed.
+
+How the output was used:
+Created flight booking types and a Contrail-styled layout.
+Implemented a paginated flight booking list with upcoming,
+pending, past and cancelled categories.
+Implemented the flight booking details page with flight
+segments, local departure and arrival times, booking
+reference, payment total and cancellation information.
+Reused the existing PAY-03 RefundStatus component to
+retrieve and display authoritative refund information from
+GET /api/refunds/:id.
+Handled zero-refund cancellations separately.
+Reused the existing authentication and server API helpers.
+
+Verification:
+Frontend ESLint passed with zero errors.
+All 28 frontend unit tests passed.
+Next.js production build passed.
+Both /flight-bookings and /flight-bookings/[id] compiled.
+Real backend browser verification remains unverified.
+================================================
+
+Date: 2026-12-08
+Student: Mohammed Fady Rizk
+Tool: ChatGPT
+Related Requirements: GEN-14, GEN-15, GEN-17
+
+Prompt:
+Audit the shared Next.js application shell against AGENTS.md
+and the Contrail design direction. Improve navigation
+consistency, page structure, accessibility, typography and
+visual identity without modifying unrelated features or
+backend business logic. Follow the existing Contrail tokens
+and component conventions and preserve shared component APIs.
+
+How the output was used:
+Reviewed AGENTS.md, the Contrail design direction,
+globals.css, the existing platform components and
+itinerary reference implementation.
+Updated the shared PlatformFrame to use the Contrail
+painted-sky navigation, cream background, Poppins and
+Manrope fonts, consistent application destinations,
+accessible skip navigation and responsive layout.
+Preserved the Loading component and existing exports.
+Left feature-specific UI and backend logic unchanged.
+
+Verification:
+Frontend ESLint: pending.
+Frontend unit tests: pending.
+Next.js production build: pending.
+Desktop and 390px browser checks: pending.
+Real-backend integration: pending.
+
+Notes:
+Changes to the shared platform layer were limited to
+the application shell.
+Remaining GEN-14/15/17 coverage will be handled in
+subsequent frontend integration work.
+================================================
+Date: 2026-12-09
+Student: Tarek
+Tool: Claude (Claude Code)
+Related Requirement: GEN-14, GEN-16, GEN-17, ACC-10 (blog frontend)
+
+Prompt:
+The team added AGENTS.md with the Contrail design and a shared site header
+(PlatformFrame) and shared helpers in features/platform. Review the new work
+without changing it, then move my blog pages to the Contrail design and the
+shared header, use the shared session helpers where they help, add an error
+page for the blog, and keep all existing blog behaviour the same. Check
+everything before committing.
+
+How the output was used:
+- features/blog/ui.ts now uses the Contrail tokens and classes (cream, navy,
+  magenta accent, Poppins/Manrope, flat panels); no dark mode. The few
+  hard-coded colours in blog components were replaced the same way.
+- Blog and author pages are wrapped in PlatformFrame, with a small Stories
+  bar (All stories, My posts, Write a post) under it.
+- Browser calls renew an expired session with the shared refreshSession()
+  and retry once, then send the user to login with loginUrl(); the "who is
+  looking" check never redirects guests. My posts, Write and Edit use
+  requireUser(). Cached (ISR) loaders and image uploads were kept.
+- Added app/blog/error.tsx and app/authors/error.tsx with Try again and
+  Back to the blog, shown inside the site header.
+
+Verification:
+- Every BLG route of the Milestone 2 list is used by a page. A scripted
+  run through the frontend with a writer, a reader and a guest passed
+  86/86 checks (limits, permissions, paging, search, tags, author page,
+  reports, notifications); the itinerary picker, image removal, the
+  5-image limit, comment paging and comment reports were checked in the
+  browser, also at phone width and with the backend stopped.
+- tsc, ESLint, the 45 frontend tests and next build pass. Test accounts
+  and data were removed afterwards.
+- I reviewed the changes before committing.
+================================================
+Date: 2026-12-09
+Student: Tarek
+Tool: Claude (Claude Code)
+Related Requirement: BLG-01 (blog backend tests)
+
+Prompt:
+Check that my blog backend still passes its tests on the latest develop.
+blog.wiring.spec.ts now hangs; find out why and fix it in my own test file
+without changing anyone else's code.
+
+How the output was used:
+- Cause: ItinerariesModule now imports the flights and airlines modules,
+  whose onModuleInit waits for the database (model init), so the wiring
+  test, which runs on a connection that is never opened, never started.
+- The test no longer loads the whole ItinerariesModule. It registers the
+  Itinerary model a second time itself, so it still checks that the blog
+  and the itineraries can share that model. No application code changed.
+
+Verification:
+- Blog and notifications backend tests: 124/124 (the 20 wiring tests pass
+  again in about 3 seconds); ESLint and Prettier pass.
+- I reviewed the change before committing.
+================================================
+Date: 2026-12-10
+Student: Ziad Khaled
+Tool: Claude (Claude Code)
+Related Requirement: HTL-01 to HTL-06, HTL-08 to HTL-12, HTL-15 (hotel frontend)
+
+Prompt:
+Go through my whole part of the hotels (HTL-01 to HTL-12 and HTL-15) and
+build the missing frontend pages against the real backend. Then pull the
+latest develop, rebase my work on it and follow the UI instructions in
+AGENTS.md (the Contrail look).
+
+How the output was used:
+- Pages: hotel search (/hotels), hotel details with the room picker
+  (/hotels/[id]), the moderator workspace (/account/hotel, /rooms,
+  /calendar, /settings) and the admin create-hotel page
+  (/admin/hotels/new). The room picker hands the chosen rooms to the
+  existing /hotel-bookings/new page.
+- Backend: GET /api/hotels/mine, so a moderator's pages can find their
+  own hotel with its rooms and date ranges (two integration tests).
+- Styled in the Contrail look with a features/hotels/ui.ts modelled on the
+  itinerary pages, a hotel ConfirmDialog for deleting rooms and photos,
+  and room cards that fit a 390 px phone.
+- Fixed a backend bug found in the browser: editing a room (PATCH
+  /api/hotels/{id}/rooms/{roomId}) also cleared the fields that were not
+  sent, so a price edit deactivated the room and the next edit failed
+  with a 500. Only the sent fields are applied now (regression test).
+
+Verification:
+- Ran against an in-memory backend with test accounts in the browser:
+  search, details, booking handoff, policies, adding, blocking and
+  deleting rooms, the room status table and creating a hotel.
+- Hotel backend tests, frontend lint, build and tests pass.
+- I reviewed the changes before committing.
+================================================
+Date: 2026-12-10
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: GEN-14, GEN-15, GEN-16, GEN-17 (home page)
+
+Prompt:
+You are working on the Contrail home page (Next.js 16, React 19, three.js
+WebGPU with R3F). Keep the existing illustrated style: cream paper, navy ink,
+magenta accents, cel shading.
+1. Hero: add a one-line pitch under the title. Make the solid navbar thinner.
+   On plane hover, show a cutaway of the cabin only, with the seats lined up
+   with the plane's windows. Show nothing outside the fuselage, and leave the
+   plane unchanged when it isn't hovered.
+2. "One trip, unfolded" + "Tokyo, day by day": make one scroll-driven sticky
+   scene. The paper itinerary unfolds, pages lift on hover and open on click.
+   The plane lands on the runway, its wind bends the paper along its folds and
+   blows it away, and the journal appears under the plane's nose. Add a slight
+   continuous shake while the plane is close.
+3. Footer: redesign it as a clean boarding pass on the page background.
+   Keep all existing links.
+4. Rebase onto develop and resolve the conflicts. Move the pages teammates
+   finished onto the same page design without breaking them, and update the
+   design and agent docs.
+Work only on the frontend, and run the type check and lint after each change.
+
+How the output was used:
+- HomeStory.tsx, Navbar.tsx: pitch line and a navbar that shrinks once it
+  turns solid.
+- scene/cabinCut.ts: the hover cutaway is limited to the passenger cabin and
+  fitted to the plane's windows; the floor reads as solid below.
+- UnfoldedTrip.tsx/.css, FoldScene.tsx, ItineraryPreview.tsx,
+  TripShowcase.tsx, LiquidSky.tsx, viewShift.ts: the sticky scroll scene
+  (folding pages with 3D pins and string, landing, shake, wind gusts,
+  journal under the nose).
+- PosterFooter.tsx/.css: boarding-pass footer.
+- Merging develop: the AI resolved the conflicts keeping both sides, moved
+  the demo hotel route out of /api, and put the existing sections (hotels,
+  itineraries, flight bookings, checkout, admin, blog) in one shared frame
+  (components/site/SiteShell.tsx) without changing their pages' logic. It
+  also updated AGENTS.md and the design doc to match.
+- Refined over several follow-up prompts in the same session; each change
+  was checked in the browser, and the type check and lint passed.
+================================================
+================================================
+Date: 2026-12-10
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-11, HTL-11, GEN-02
+
+Prompt:
+On the home search panel, stop the return or check-out date from being set
+before the departure or check-in date. Let travellers be adults, children
+and infants instead of adults only, and send them in the format the backend
+search endpoints accept.
+
+How the output was used:
+- TripPanel.tsx: return can't precede departure; check-out is at least one
+  night after check-in.
+- fields.tsx: a travellers picker. Flights send adults, children and
+  infants (at most 9 seats, no more infants than adults); hotels send the
+  total as guests. Pets were left out because no endpoint takes them.
+- Checked in the browser; the type check and lint passed.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-01, GEN-08
+
+Prompt:
+Implement the FLT-01 frontend on a dedicated branch from develop. Follow the
+Contrail design system and existing authentication/API conventions. Provide an
+administrator form to create an airline and an assigned-moderator workspace to
+view and update airline name, code and optional JPG/PNG logo, with accessible
+validation and API error states. Do not change the backend.
+
+How the output was used:
+- Added the administrator airline-creation route and dashboard navigation.
+- Added moderator airline lookup and profile/logo editing without browser token
+  or provider-ID storage.
+- Added a multipart API helper with authenticated session refresh handling.
+
+Verification:
+- Frontend lint and production build were run on this branch.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-02, GEN-06
+
+Prompt:
+On a stacked FLT-02 frontend branch, create a reusable airport selection layer
+backed only by GET /api/airports. Represent the official IATA, city, country and
+IANA time-zone fields accurately and make later flight creation and search forms
+share the same accessible selector. Do not introduce a static substitute list.
+
+How the output was used:
+- Added the shared airport response type and accessible airport selector.
+- Preserved IANA time-zone data for local-time flight experiences.
+
+Verification:
+- The component is type-checked by the production frontend build.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-03, FLT-02, GEN-06
+
+Prompt:
+Add the FLT-03 moderator frontend as the next stacked change. Use the official
+airport selector, collect departure and arrival as airport-local date-times,
+submit the existing POST /api/flights contract, and expose loading, validation
+and server error states using the Contrail visual language.
+
+How the output was used:
+- Added the authenticated schedule-flight route and creation form.
+- Connected successful creation to the new flight's management URL.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-30
+
+Prompt:
+Complete the stacked flight frontend with FLT-30. Present Scheduled, Cancelled
+and Departed status consistently on public and moderator pages, explain whether
+the flight is bookable or editable, and ensure all mutation controls remain
+disabled unless the effective backend status is Scheduled. Document the full
+frontend route coverage and remaining endpoint boundary.
+
+How the output was used:
+- Added a shared accessible status notice to public and moderator flight pages.
+- Finalized frontend requirements coverage and stack documentation.
+
+Verification:
+- Full frontend tests, lint, production build and diff checks were run on the
+  final stacked branch.
+- The disposable real Nest/Mongo browser suite passed 8/8 scenarios, including
+  public flight search, details, API local-time rendering and a 390 px layout.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-28 (Optional)
+
+Prompt:
+Implement optional FLT-28 as a separate stacked frontend change on flight
+booking details. Load outbound or return seat maps, switch the active eligible
+passenger, distinguish free, occupied and assigned seats, prevent infants from
+receiving seats, and submit all selected assignments atomically.
+
+How the output was used:
+- Added responsive passenger and seat-map controls to booking details.
+- Added API loading, conflict, blocked-selection and success feedback.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-15
+
+Prompt:
+Add FLT-15 as a separate stacked search enhancement. Preserve all existing
+criteria while accepting inclusive minimum and maximum prices, reject min above
+max before requesting the API, and support backend sorting by price, duration or
+departure time across pagination.
+
+How the output was used:
+- Added price controls, sorting and query preservation to public flight search.
+- Added focused filter and validation tests.
+
+Verification:
+- Frontend tests, lint and production build were run on this search stack.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-17, GEN-06
+
+Prompt:
+Implement FLT-17 in its own stacked frontend branch. Link selectable search
+cabins to a public details page that shows the airline and flight number,
+airport-local times and IANA zones, duration, current status, every cabin's
+fare, remaining seats and baggage allowance, plus cancellation tiers.
+
+How the output was used:
+- Added the public dynamic flight-details route and search result handoff.
+- Added loading, not-found, API error and non-bookable states.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-12
+
+Prompt:
+Extend FLT-11 in a separate FLT-12 stacked change. Add optional round-trip
+dates, distinct outbound and return result pagination, adult/child/infant
+counts with infant-to-adult validation, and the optional cabin-class filter.
+Send exactly the query format accepted by the backend.
+
+How the output was used:
+- Added round-trip search and typed-passenger query handling.
+- Added outbound/return result sections and focused validation tests.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-11, FLT-02, GEN-06
+
+Prompt:
+Implement the core FLT-11 public frontend as a dedicated stacked change: use
+the official airport list, local departure date and adult seat count to query
+Scheduled flights, render local departure/arrival times, cabin availability,
+pagination and a clear no-results state. Keep the page accessible to guests.
+
+How the output was used:
+- Added the public `/flights` search route, result cards and main navigation.
+- Added query normalization, validation and focused one-way search tests.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-08
+
+Prompt:
+Add the FLT-08 frontend as its own stacked change. Let the assigned airline
+moderator replace the airline extra-baggage policy with a positive per-bag price
+and non-negative passenger limit, using the existing PUT endpoint and consistent
+loading, success and validation feedback.
+
+How the output was used:
+- Added the baggage-policy form to the airline moderator workspace.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-05, GEN-06
+
+Prompt:
+Extend the stacked moderator flight page for FLT-05. Allow only Scheduled
+flights to update their route and airport-local departure/arrival date-times,
+and keep the existing cabin capacity and fare controls. Use the airport IANA
+time-zone contract and surface booking-conflict or notification errors returned
+by the backend without changing backend logic.
+
+How the output was used:
+- Added route and local schedule editing to the flight management workspace.
+- Reused the official airport selector and refreshed server state after saves.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-04
+
+Prompt:
+Implement FLT-04 as a separate stacked frontend change. Give the assigned
+airline moderator a flight inventory page that can add each supported cabin
+class with capacity, positive fare and baggage allowance, and update capacity
+or fare through the existing cabin endpoints. Display backend validation and
+prevent edits when the API reports a non-Scheduled flight.
+
+How the output was used:
+- Added the cabin inventory manager and authenticated flight-management route.
+- Connected successful flight creation directly to its cabin setup page.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+
+Date: 2026-12-11
+Student: Mohammed Fady Rizk
+Tool: ChatGPT
+Related Requirements: ACC-07a, ACC-13, ACC-14, ACC-15, ACC-16, ACC-17
+
+Prompt:
+Review AGENTS.md and the existing Next.js frontend. Provide the complete
+local code for the missing admin accounts, moderator creation, provider
+availability, and booking inspection pages on a feature branch.
+
+How the output was used:
+Adapted Sam's implementation from PR #78 to the existing frontend structure,
+Contrail styles, session helpers, and NestJS API contracts. Added the files
+locally and corrected the feature folder path to match the route imports.
+
+Verification:
+Frontend lint passed, all 51 frontend tests passed, and the production build
+passed after the feature folder path was corrected.
+================================================
+
+Date: 2026-12-11
+Student: Mohammed Fady Rizk
+Tool: ChatGPT
+Related Requirements: GEN-10, GEN-07
+
+Prompt:
+Review the develop branch structure and provide complete, copy-and-paste
+source files for admin report handling, direct content moderation, and
+audit history. Label each file as new or modified.
+
+How the output was used:
+Added the report list, content lookup and review pages, and audit log
+screen locally. Adapted the implementation from PR #79 to use the
+existing admin layout, Contrail styles, session helpers, and NestJS APIs.
+
+Verification:
+All 51 frontend tests passed. The production build passed after adding
+DateFilters.tsx and registered all four admin moderation and audit routes.
+===============================================
+
+Date: 2026-12-11
+Student: Mohammed Fady Rizk
+Tool: ChatGPT
+Related Requirement: BON-01
+
+Prompt:
+Check develop and provide the local frontend files for provider analytics
+using the existing admin interface and backend endpoint.
+
+How the output was used:
+Added the provider analytics page with UTC date and provider-type filters,
+platform totals, and a per-provider table. Reused the existing session
+helpers, Contrail styles, and admin analytics API.
+
+Verification:
+Frontend lint passed. All 51 frontend tests passed. The production build
+passed, including TypeScript checks, and registered /admin/analytics.
+================================================
+
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-06, FLT-09, FLT-19, FLT-21, FLT-22, FLT-23, FLT-25, FLT-26, FLT-29, GEN-01
+
+Prompt:
+Design the flight booking pages, the airline moderator workspace and the
+notifications page in the Contrail look, on a branch from develop: creative,
+clean and well animated rather than copy-paste pages. Then put this 2D
+poster look into the branch, and check which of my requirements are done,
+that the done pages are clean and that they fit a phone.
+
+How the output was used:
+Built My flights (grouped Upcoming, Past and Cancelled), booking details
+with the cancellation preview and confirm dialog, the passengers, review,
+pay and confirmation pages with the e-ticket download, the airline
+workspace (its flights with seat loads, per-flight bookings with CSV
+export, cancel a flight, cancellation tiers) and the notifications page and
+navbar bell. Added a demo data seed (npm run seed:flight-demo) and the two
+backend reads the workspace needed (GET /api/airlines/mine and the
+airline's own flights). Checked that every route of these IDs is used by a
+page. Inked art (ribbons, stamps, manifest clip, envelopes) was generated
+by the student from prompts the tool wrote.
+
+Verification:
+Checked against the real backend in the browser at 1280 and 390 px as a
+traveller and an airline moderator. Frontend type check, lint, the 51
+tests and a production build passed; the backend specs of the touched
+modules passed.
+================================================
+
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22, FLT-19, FLT-21, FLT-28, FLT-23, PAY-01
+
+Prompt:
+Make /flight-bookings/new a 3D journey like the home page: the plane in the
+hero's sky with its trail and wind, the roof open to pick a cabin, a zoom
+into the cabin to pick seats with a passenger pop-up, then down through the
+clouds into an airport hall to a check-out kiosk where the card taps the
+reader, Stripe takes the payment and the boarding pass prints. Over many
+rounds of screenshots the student asked for fixes to the camera moves,
+clouds, fare tags, the seat panel, the kiosk's size and angle, phone
+layouts and the 2D fallback. Also merge develop in without dropping
+anyone's work, link the flight details page to the journey, and treat
+coming Back from the payment page as a declined card.
+
+How the output was used:
+The journey holds the seats (FLT-22) before passenger details (FLT-19) and
+the summary (FLT-21), shows the seat map (FLT-28), pays through the shared
+Stripe checkout (PAY-01) and ends on the confirmation (FLT-23); the booking
+is confirmed only by the backend's verified webhook. The 3D scenes reuse the
+home page's models, load only on the client and fall back to a flat layout
+without WebGL. Hall and apron pictures were generated by the student from
+prompts the tool wrote. develop was merged in with every teammate's change
+kept.
+
+Verification:
+Each round was checked in the browser at desktop and phone sizes, with the
+payment success and failure paths simulated. Type check, lint, the 51
+frontend tests and a production build passed. A real Stripe payment was not
+completed because the frontend and backend test keys belong to different
+Stripe accounts.
+================================================
+
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: GEN-01, GEN-16, FLT-25, FLT-11, FLT-12, FLT-15, FLT-01, FLT-03, FLT-04, FLT-05, FLT-08, FLT-29
+
+Prompt:
+The second row of links under the navbar duplicates it: show those links in
+the main navbar when signed in, fix the solid navbar on the account pages
+and make sure no page has a double sky. Then clean up Safty's flight pages
+and mine in the same poster look; the search filters look very heavy.
+
+How the output was used:
+The navbar asks who is signed in and shows travellers My flights, My stays
+and My trips, moderators their workspace and admins the admin pages; the
+duplicate link rows were removed and every page now has one sky band. The
+flight search became one ticket with light ruled fields and price and
+sorting folded away; results and flight details became flight coupons; the
+airline profile, new flight and edit flight pages share one header and
+one-sheet forms, and the airline's bookings page links to the edit page.
+Query parameters, API calls and validation are unchanged.
+
+Verification:
+Checked in the browser at 1280, 1024 and 390 px as a guest, a traveller and
+an airline moderator (the airline forms with sample data). Type check,
+lint, the 51 frontend tests and a production build passed.
 ================================================

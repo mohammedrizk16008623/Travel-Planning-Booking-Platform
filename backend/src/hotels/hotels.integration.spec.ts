@@ -336,6 +336,32 @@ describe('Hotels and room availability (MongoDB)', () => {
       expect(updated).toMatchObject({ isActive: false, pricePerNight: 120 });
     });
 
+    it('an edit changes only the fields sent (the DTO carries the rest as undefined)', async () => {
+      const id = await hotel();
+      const r1 = await room(id, '101');
+      // The validated DTO instance has every declared field, unsent ones undefined.
+      const priceOnly = {
+        beds: undefined,
+        maxOccupancy: undefined,
+        pricePerNight: 650,
+        isActive: undefined,
+      };
+      const priced = await hotels.updateRoom(id, r1, priceOnly, moderatorId);
+      expect(priced).toMatchObject({ isActive: true, pricePerNight: 650 });
+
+      const deactivated = await hotels.updateRoom(
+        id,
+        r1,
+        { ...priceOnly, pricePerNight: undefined, isActive: false },
+        moderatorId,
+      );
+      expect(deactivated).toMatchObject({
+        isActive: false,
+        pricePerNight: 650,
+      });
+      expect(deactivated.beds).toBeGreaterThan(0);
+    });
+
     it('a room that was ever reserved cannot be deleted; a fresh one can, with its ranges', async () => {
       const id = await hotel();
       const reserved = await room(id, '101');
@@ -602,6 +628,40 @@ describe('Hotels and room availability (MongoDB)', () => {
           otherModeratorId,
         ),
       ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+  });
+
+  describe('moderator dashboard (GET /api/hotels/mine)', () => {
+    it('returns the assigned hotel, every room and only ranges not yet ended', async () => {
+      const id = await hotel();
+      const active = await room(id, '101');
+      const inactive = await room(id, '102');
+      await hotels.updateRoom(id, inactive, { isActive: false }, moderatorId);
+      await open(id, active, 5, 10);
+      await availabilityModel.create({
+        hotelId: new Types.ObjectId(id),
+        roomId: new Types.ObjectId(active),
+        type: AvailabilityRangeType.BOOKABLE,
+        startDate: date(-10),
+        endDate: date(-5),
+      });
+
+      const mine = await hotels.getModeratorHotel(moderatorId);
+      expect(mine._id.toString()).toBe(id);
+      expect(mine).not.toHaveProperty('moderatorId');
+      expect(mine.rooms.map((r) => [r.roomNumber, r.isActive])).toEqual([
+        ['101', true],
+        ['102', false],
+      ]);
+      expect(mine.rooms[0].ranges).toHaveLength(1);
+      expect(mine.rooms[0].ranges[0].startDate).toEqual(date(5));
+    });
+
+    it('404 when no hotel is assigned to the moderator', async () => {
+      await hotel();
+      await expect(
+        hotels.getModeratorHotel(otherModeratorId),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 

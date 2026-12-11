@@ -5,21 +5,29 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { getConnectionToken } from '@nestjs/mongoose';
+import { getConnectionToken, MongooseModule } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 
-import { ItinerariesModule } from '../itineraries/itineraries.module';
+import {
+  Itinerary,
+  ItinerarySchema,
+} from '../itineraries/schemas/itinerary.schema';
 import { BlogModule } from './blog.module';
 
 /**
- * Boots the REAL BlogModule next to the REAL ItinerariesModule (both register
- * the Itinerary model) on a connection that is never opened. Proves that the
- * dependency injection resolves, that every route of the assignment exists,
- * and that guards and validation run before any database access.
+ * Boots the REAL BlogModule on a connection that is never opened, next to a
+ * second registration of the Itinerary model (the itineraries module
+ * registers it too, so both must share it). Proves that the dependency
+ * injection resolves, that every route of the assignment exists, and that
+ * guards and validation run before any database access.
+ *
+ * The whole ItinerariesModule is not loaded: it now pulls in the flights and
+ * airlines modules, whose startup waits for the database, so it would never
+ * start on an unopened connection.
  */
 @Global()
 @Module({
@@ -43,7 +51,9 @@ describe('BlogModule wiring (routes, guards, validation)', () => {
       imports: [
         ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
         UnopenedConnectionModule,
-        ItinerariesModule,
+        MongooseModule.forFeature([
+          { name: Itinerary.name, schema: ItinerarySchema },
+        ]),
         BlogModule,
       ],
     }).compile();

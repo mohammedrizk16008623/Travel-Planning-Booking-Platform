@@ -1,0 +1,484 @@
+/*
+ * Motion and paper shapes shared by the flight-booking pages. Contrail tokens
+ * only (globals.css). Every animation stops for prefers-reduced-motion.
+ */
+
+/* ---- The sky window: a framed bit of the home page's sky ---- */
+.sky-window {
+  position: relative;
+  overflow: clip;
+  border: 1.5px solid var(--color-navy);
+  background: linear-gradient(var(--color-sky-deep), var(--color-sky) 48%, #b7d2ec);
+  box-shadow: 0.5rem 0.5rem 0 var(--color-navy);
+  isolation: isolate;
+}
+
+.sky-cloud {
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  width: var(--w, 16rem);
+  height: auto;
+  opacity: var(--o, 0.85);
+  pointer-events: none;
+  animation: sky-drift var(--t, 90s) linear infinite;
+  animation-delay: var(--d, 0s);
+  will-change: translate;
+}
+
+@keyframes sky-drift {
+  from {
+    translate: calc(100cqw + 2rem) 0;
+  }
+  to {
+    translate: calc(-1 * var(--w, 16rem) - 2rem) 0;
+  }
+}
+
+/* ---- Class names over the 3D plane ---- */
+.cabin-tag {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.cabin-tag-line {
+  position: absolute;
+  left: var(--ax);
+  top: var(--ay);
+  width: var(--len);
+  height: 1.5px;
+  background: var(--color-navy);
+  transform: rotate(var(--ang));
+  transform-origin: 0 50%;
+}
+
+.cabin-tag-dot {
+  position: absolute;
+  left: var(--ax);
+  top: var(--ay);
+  width: 0.55rem;
+  height: 0.55rem;
+  border: 1.5px solid var(--color-navy);
+  border-radius: 999px;
+  background: var(--color-cream-light);
+  translate: -50% -50%;
+}
+
+.cabin-tag-label {
+  position: absolute;
+  left: var(--lx);
+  top: var(--ly);
+  translate: -50% -50%;
+  pointer-events: auto;
+  white-space: nowrap;
+  transition:
+    box-shadow 0.2s,
+    background-color 0.2s,
+    scale 0.25s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.cabin-tag-label[data-on] {
+  scale: 1.08;
+}
+
+/* ---- Pop in: seats, stamps, passes ---- */
+.pop-in {
+  animation: pop-in 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  animation-delay: var(--delay, 0s);
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    scale: 0.4;
+    translate: 0 0.5rem;
+  }
+}
+
+/* Rise in, for blocks entering the page one after another */
+.rise-in {
+  animation: rise-in 0.6s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+  animation-delay: var(--delay, 0s);
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    translate: 0 1.25rem;
+  }
+}
+
+/* ---- A ticket stub: perforated edge and tear notches ---- */
+.stub {
+  position: relative;
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-cream-light);
+  box-shadow: 0.5rem 0.5rem 0 var(--color-magenta);
+  color: var(--color-navy);
+}
+
+.stub-tear {
+  position: relative;
+  height: 0;
+  margin: 1.1rem -1.25rem;
+  border-top: 2px dashed color-mix(in srgb, var(--color-navy) 45%, transparent);
+}
+
+.stub-tear::before,
+.stub-tear::after {
+  content: "";
+  position: absolute;
+  top: -0.75rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1.5px solid var(--color-navy);
+  border-radius: 999px;
+  background: var(--color-cream);
+}
+
+.stub-tear::before {
+  left: -0.8rem;
+  clip-path: inset(0 0 0 50%);
+}
+
+.stub-tear::after {
+  right: -0.8rem;
+  clip-path: inset(0 50% 0 0);
+}
+
+/* ---- The route arc: drawn in, with the plane flying along it ---- */
+.route-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: route-draw 1.6s cubic-bezier(0.6, 0, 0.2, 1) 0.25s forwards;
+}
+
+@keyframes route-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.route-plane {
+  offset-rotate: auto;
+  offset-distance: 0%;
+  animation: route-fly 1.6s cubic-bezier(0.6, 0, 0.2, 1) 0.25s forwards;
+}
+
+@keyframes route-fly {
+  to {
+    offset-distance: 100%;
+  }
+}
+
+/* ---- The split-flap departures board ---- */
+.flap {
+  display: inline-grid;
+  place-items: center;
+  min-width: 0.78em;
+  height: 1.3em;
+  padding: 0 0.06em;
+  background: var(--color-navy);
+  color: var(--color-cream-light);
+  font-family: var(--font-display);
+  font-weight: 800;
+  line-height: 1;
+  position: relative;
+  overflow: hidden;
+}
+
+.flap::after {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 1px;
+  background: color-mix(in srgb, var(--color-cream-light) 22%, transparent);
+}
+
+.flap > span {
+  display: block;
+  animation: flap-turn 0.09s linear var(--turns, 6) backwards;
+  animation-delay: var(--delay, 0s);
+}
+
+.flap[data-done] > span {
+  animation: flap-settle 0.22s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+
+@keyframes flap-turn {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.05);
+  }
+}
+
+@keyframes flap-settle {
+  from {
+    transform: scaleY(0.1);
+  }
+}
+
+/* ---- Airmail border for notifications ---- */
+.airmail {
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-cream-light);
+  position: relative;
+}
+
+.airmail[data-unread]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0.55rem;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--color-magenta) 0 0.55rem,
+    var(--color-cream-light) 0.55rem 0.85rem,
+    var(--color-navy) 0.85rem 1.4rem,
+    var(--color-cream-light) 1.4rem 1.7rem
+  );
+}
+
+/* ---- A rubber stamp, for statuses ---- */
+.stamp {
+  display: inline-block;
+  border: 2px solid currentColor;
+  padding: 0.15rem 0.55rem;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-style: italic;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  rotate: -6deg;
+  animation: stamp-down 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  animation-delay: var(--delay, 0.3s);
+}
+
+@keyframes stamp-down {
+  from {
+    opacity: 0;
+    scale: 2.2;
+    rotate: -14deg;
+  }
+}
+
+/* ---- A seat-fill meter ---- */
+.meter {
+  height: 0.5rem;
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-cream-light);
+  overflow: hidden;
+}
+
+.meter > i {
+  display: block;
+  height: 100%;
+  width: var(--fill, 0%);
+  background: var(--color-navy);
+  transform-origin: left;
+  animation: meter-grow 0.9s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+  animation-delay: var(--delay, 0.2s);
+}
+
+@keyframes meter-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sky-cloud,
+  .pop-in,
+  .rise-in,
+  .route-draw,
+  .route-plane,
+  .flap > span,
+  .stamp,
+  .meter > i {
+    animation: none;
+  }
+  .route-draw {
+    stroke-dashoffset: 0;
+  }
+  .route-plane {
+    offset-distance: 100%;
+  }
+}
+
+/* ---- A passenger's boarding pass, filled in as it is typed ---- */
+.pass-card {
+  min-width: 0;
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-cream-light);
+  box-shadow: 0.5rem 0.5rem 0 var(--color-navy);
+}
+
+.pass-card-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1.25rem;
+  background: var(--color-navy);
+  border-bottom: 3px solid var(--color-magenta);
+}
+
+.pass-card-stub {
+  position: relative;
+  padding: 1.25rem;
+  border-top: 2px dashed color-mix(in srgb, var(--color-navy) 40%, transparent);
+  background: var(--color-cream);
+}
+
+@media (min-width: 48rem) {
+  .pass-card-stub {
+    border-top: 0;
+    border-left: 2px dashed color-mix(in srgb, var(--color-navy) 40%, transparent);
+  }
+}
+
+/* ---- The receipt: prints down out of its slot, torn zigzag edge ---- */
+.receipt {
+  position: relative;
+  padding: 1.4rem 1.25rem 2rem;
+  background: var(--color-cream-light);
+  border-inline: 1.5px solid var(--color-navy);
+  color: var(--color-navy);
+  --zig: 0.7rem;
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--zig)) no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--zig) * 2) var(--zig) repeat-x;
+}
+
+.receipt-rule {
+  margin: 1rem 0;
+  border-top: 2px dashed color-mix(in srgb, var(--color-navy) 40%, transparent);
+}
+
+.print-out {
+  animation: print-out 1.3s steps(14, end) 0.3s both;
+}
+
+@keyframes print-out {
+  from {
+    translate: 0 -100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .print-out {
+    animation: none;
+  }
+}
+
+/* ---- The departures board (My flights) ---- */
+.board {
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-navy);
+  box-shadow: 0.5rem 0.5rem 0 var(--color-magenta);
+  color: var(--color-cream-light);
+}
+
+.board-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem 0.75rem;
+  border-bottom: 1.5px solid color-mix(in srgb, var(--color-cream-light) 20%, transparent);
+}
+
+.board-cols,
+.board-row {
+  display: grid;
+  gap: 0.6rem 1rem;
+  align-items: center;
+  padding: 0.7rem 1.25rem;
+}
+
+.board-cols {
+  display: none;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--color-cream-light) 55%, transparent);
+  padding-block: 0.6rem 0.2rem;
+}
+
+.board-row {
+  grid-template-columns: auto auto 1fr;
+  border-top: 1px solid color-mix(in srgb, var(--color-cream-light) 12%, transparent);
+  transition: background-color 0.2s;
+}
+
+.board-row > :nth-child(4),
+.board-row > :nth-child(5) {
+  grid-column: 1 / -1;
+}
+
+.board-row:hover,
+.board-row:focus-visible {
+  background: color-mix(in srgb, var(--color-cream-light) 7%, transparent);
+  outline: none;
+}
+
+@media (min-width: 48rem) {
+  .board-cols,
+  .board-row {
+    grid-template-columns: 5.5rem 4.5rem 5.5rem minmax(0, 1fr) 11rem;
+  }
+  .board-cols {
+    display: grid;
+  }
+  .board-row > :nth-child(4),
+  .board-row > :nth-child(5) {
+    grid-column: auto;
+  }
+}
+
+/* The board's flaps are cream on a slightly lighter navy than the board */
+.board .flap {
+  background: color-mix(in srgb, var(--color-cream-light) 16%, var(--color-navy));
+  color: var(--color-cream-light);
+  border-radius: 2px;
+}
+
+.board .board-status-act .flap {
+  background: var(--color-magenta);
+}
+
+.board .board-status-off .flap {
+  color: color-mix(in srgb, var(--color-cream-light) 45%, transparent);
+}
+
+/* ---- A picture that floats gently, as if on a breeze ---- */
+.float-y {
+  animation: float-y 6s ease-in-out infinite;
+}
+
+@keyframes float-y {
+  0%,
+  100% {
+    translate: 0 0;
+    rotate: var(--tilt, -4deg);
+  }
+  50% {
+    translate: 0 -0.6rem;
+    rotate: calc(var(--tilt, -4deg) + 2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .float-y {
+    animation: none;
+    rotate: var(--tilt, -4deg);
+  }
+}

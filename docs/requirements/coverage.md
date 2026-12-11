@@ -20,6 +20,16 @@ Status:
 
 Optional bonuses implemented: 11 (see [Optional bonus requirements](#optional-bonus-requirements)).
 
+Milestone 2 frontend tracking is separate from the backend counts above:
+[Sam's authentication and account implementation](frontend-auth.md) includes
+ACC-10 return-to-action navigation and ACC-18 seeded-administrator restrictions.
+
+[Flight booking pages](frontend-flight-bookings.md) cover the frontend of FLT-06, FLT-09, FLT-19, FLT-21 to FLT-23, FLT-25, FLT-26, FLT-29 and GEN-01 (Amr).
+
+[Hotel pages](frontend-hotels.md) cover the frontend of HTL-01 to HTL-06, HTL-08 to HTL-12 and HTL-15 (Ziad Khaled) and of HTL-16 to HTL-24 and HTL-26 (Ahmed Alaa).
+
+[Flight pages](frontend-flights.md) cover Ahmed Maher Elsafty's assigned frontend for FLT-01 to FLT-05, FLT-08, FLT-11, FLT-12, FLT-15, FLT-17, optional FLT-28, FLT-30, GEN-06 and GEN-08.
+
 ## Accounts & Admin
 
 | ID | Actor | Requirement | Endpoints | Status |
@@ -76,7 +86,7 @@ Optional bonuses implemented: 11 (see [Optional bonus requirements](#optional-bo
 | HTL-04 | Hotel Moderator | The system shall allow a hotel moderator to define non-overlapping date ranges when a room is bookable. | `POST /api/hotels/{id}/rooms/{roomId}/availability` | Done |
 | HTL-05 | Hotel Moderator | The system shall allow a hotel moderator to edit a room's beds, occupancy, price and availability. Price changes do not affect existing reservations, and availability cannot be removed for dates with confirmed reservations. | `PATCH /api/hotels/{id}/rooms/{roomId}`<br>`PATCH /api/hotels/{id}/rooms/{roomId}/availability` | Done |
 | HTL-06 | Hotel Moderator | The system shall allow a hotel moderator to block date ranges for a room and to deactivate or delete a room. Blocking, deactivation or deletion is rejected if it overlaps any Confirmed or Pending Payment reservation. Deactivated rooms are excluded from search; deletion is allowed only for rooms that have never been reserved. | `PATCH /api/hotels/{id}/rooms/{roomId}`<br>`DELETE /api/hotels/{id}/rooms/{roomId}`<br>`PATCH /api/hotels/{id}/rooms/{roomId}/availability` | Done |
-| HTL-08 | Hotel Moderator | The system shall allow a hotel moderator to view each room's status for a chosen date range as Available, Booked (with reservation reference) or Blocked. | `GET /api/hotels/{id}/availability` | Done |
+| HTL-08 | Hotel Moderator | The system shall allow a hotel moderator to view each room's status for a chosen date range as Available, Booked (with reservation reference) or Blocked. | `GET /api/hotels/{id}/availability`<br>`GET /api/hotels/mine` (the moderator's own hotel, rooms and date ranges) | Done |
 | HTL-09 | Hotel Moderator | The system shall allow a hotel moderator to set the hotel's standard check-in and check-out times, shown on the hotel page and the booking summary. | `PUT /api/hotels/{id}/policies` | Done |
 | HTL-10 | Hotel Moderator | The system shall allow a hotel moderator to define cancellation tiers, each with a unique days-before-check-in threshold (integer >=0) and a refund percentage (0-100%), applied with the same selection rule as FLT-09. | `PUT /api/hotels/{id}/policies` | Done |
 | HTL-11 | Guest, Registered User | The system shall allow a guest or registered user to search hotels by city or country, check-in date, check-out date, number of guests and number of rooms (default 1). It shall list active hotels that have at least that many rooms free for the whole stay whose combined maximum occupancy covers the guests. Check-out must be after check-in, and check-in cannot be in the past. | `GET /api/hotels/search`<br>`GET /api/itineraries/{id}/hotels` | Done |

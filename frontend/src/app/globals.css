@@ -1,26 +1,461 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Contrail is a light, paper-and-sky design: dark: styles apply only under an
+   explicit .dark class, never from the system setting */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Contrail design tokens (docs/design-direction.md). Colours come from the
+   concept poster: cream paper, magenta trail, navy ink, the daytime sky */
+@theme {
+  --color-cream: #f3e6d3;
+  --color-cream-light: #f8eee1;
+  --color-magenta: #e2287e;
+  --color-magenta-deep: #b8155f;
+  --color-navy: #232a4d;
+  --color-navy-soft: #3a4170;
+  --color-sky: #3f7db8;
+  --color-sky-deep: #2f65a7;
+  --color-lavender: #a9a4c1;
+  --color-lavender-light: #cdc7df;
+  --color-ink: #1b1f36;
+  /* The earth under the home page's runway (Underground.tsx), light to deep
+     (the top one is the painted runway's soil, art/runway.webp);
+     warm tans off the cream, never dark */
+  --color-earth: #e7c2a1;
+  --color-earth-mid: #cdb091;
+  --color-earth-deep: #bd9e80;
+
+  --font-display: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Cream paper everywhere; the sky only behind the home page's story */
+  body {
+    background: var(--color-cream);
+    color: var(--color-ink);
+    font-family: var(--font-body);
+  }
+  body:has(.story) {
+    background: var(--color-sky);
+  }
+  ::selection {
+    background: var(--color-magenta);
+    color: var(--color-cream);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-magenta);
+    outline-offset: 3px;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  /* The poster's slanted button: a cream parallelogram with a navy rule
+     and a hard magenta shadow offset down-right; pressing it closes the gap.
+     Put the label in a <span> so it stands upright */
+  .btn-slant {
+    --shadow: var(--color-magenta);
+    display: inline-flex;
+    align-items: center;
+    padding: 0.85em 1.7em;
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    line-height: 1;
+    text-transform: uppercase;
+    color: var(--color-navy);
+    background: var(--color-cream);
+    border: 1.5px solid var(--color-navy);
+    transform: skewX(-14deg);
+    box-shadow: 0.34em 0.34em 0 var(--shadow);
+    transition:
+      box-shadow 160ms ease,
+      transform 160ms ease;
+  }
+  .btn-slant > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6em;
+    transform: skewX(14deg);
+  }
+  .btn-slant:hover {
+    transform: skewX(-14deg) translate(-0.1em, -0.1em);
+    box-shadow: 0.46em 0.46em 0 var(--shadow);
+  }
+  .btn-slant:active {
+    transform: skewX(-14deg) translate(0.26em, 0.26em);
+    box-shadow: 0.08em 0.08em 0 var(--shadow);
+  }
+  .btn-slant:disabled {
+    cursor: wait;
+    opacity: 0.6;
+  }
+  /* A poster panel: flat cream, a navy ink rule and a hard offset shadow, no
+     rounding or blur. Cards add .panel-lift to swap the shadow to magenta on hover */
+  .panel {
+    background: var(--color-cream-light);
+    border: 1.5px solid var(--color-navy);
+    box-shadow: 0.45rem 0.45rem 0 rgb(35 42 77 / 0.2);
+  }
+  .panel-lift {
+    transition:
+      transform 180ms ease,
+      box-shadow 180ms ease;
+  }
+  .panel-lift:hover,
+  .panel-lift:focus-visible {
+    transform: translate(-0.15rem, -0.15rem);
+    box-shadow: 0.6rem 0.6rem 0 var(--color-magenta);
+  }
+  /* The "explore" coupon under the search bar pops in when a destination is picked */
+  .ticket-extra {
+    animation: ticket-extra 240ms ease-out both;
+  }
+  @keyframes ticket-extra {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ticket-extra {
+      animation: none;
+    }
+  }
+  /* The search panel as a boarding pass (TripPanel.tsx). The stub and the
+     body are two pieces of cream paper, each with a quarter circle cut from
+     the corners where they meet, so together they have a notch punched at
+     each end of the perforation, whatever their heights. The body also has a
+     row of holes punched along its bottom. The ink outline and the magenta
+     sheet behind are drop shadows of the cut shape, so they follow every cut */
+  .ticket {
+    --notch: 0.6rem;
+    filter: drop-shadow(1.5px 0 0 var(--color-navy)) drop-shadow(-1.5px 0 0 var(--color-navy))
+      drop-shadow(0 1.5px 0 var(--color-navy)) drop-shadow(0 -1.5px 0 var(--color-navy))
+      drop-shadow(0.5rem 0.5rem 0 var(--color-magenta));
+  }
+  .ticket-stub,
+  .ticket-body {
+    background: var(--color-cream-light);
+    mask-composite: intersect;
+  }
+  .ticket-stub {
+    border-radius: 0.2rem 0.9rem 0 0;
+    /* The body overlaps it by a pixel: where the two meet on a half pixel,
+       their soft edges would otherwise leave a hairline of the ink outline
+       showing between them when the pass lies straight */
+    margin-bottom: -1px;
+    mask-image:
+      radial-gradient(circle at 0 100%, transparent var(--notch), #000 calc(var(--notch) + 0.5px)),
+      radial-gradient(circle at 100% 100%, transparent var(--notch), #000 calc(var(--notch) + 0.5px));
+  }
+  .ticket-body {
+    border-radius: 0 0 0.9rem 0.9rem;
+    mask-image:
+      radial-gradient(circle at 0 0, transparent var(--notch), #000 calc(var(--notch) + 0.5px)),
+      radial-gradient(circle at 100% 0, transparent var(--notch), #000 calc(var(--notch) + 0.5px)),
+      radial-gradient(circle at 1.5rem calc(100% - 0.7rem), transparent 0.17rem, #000 calc(0.17rem + 0.5px)),
+      radial-gradient(circle at 2.2rem calc(100% - 0.7rem), transparent 0.17rem, #000 calc(0.17rem + 0.5px)),
+      radial-gradient(circle at 2.9rem calc(100% - 0.7rem), transparent 0.17rem, #000 calc(0.17rem + 0.5px)),
+      radial-gradient(circle at 3.6rem calc(100% - 0.7rem), transparent 0.17rem, #000 calc(0.17rem + 0.5px)),
+      radial-gradient(circle at 4.3rem calc(100% - 0.7rem), transparent 0.17rem, #000 calc(0.17rem + 0.5px));
+  }
+  /* The perforation between the notches */
+  .ticket-body::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: calc(var(--notch) + 0.5rem);
+    right: calc(var(--notch) + 0.5rem);
+    border-top: 2px dashed rgb(35 42 77 / 0.35);
+  }
+  /* The search button: a slanted magenta bar ending in three stripes */
+  .ticket-go {
+    background-image: linear-gradient(
+      90deg,
+      transparent calc(100% - 2.6rem),
+      var(--color-cream-light) calc(100% - 2.6rem) calc(100% - 2.2rem),
+      transparent calc(100% - 2.2rem) calc(100% - 1.7rem),
+      var(--color-cream-light) calc(100% - 1.7rem) calc(100% - 1.3rem),
+      transparent calc(100% - 1.3rem) calc(100% - 0.8rem),
+      var(--color-cream-light) calc(100% - 0.8rem) calc(100% - 0.4rem),
+      transparent calc(100% - 0.4rem)
+    );
+  }
+  /* On wide windows the pass lies a little askew, and straightens when the
+     pointer is on it or a field in it has the focus */
+  .ticket-tilt {
+    transition: rotate 260ms ease;
+  }
+  @media (min-aspect-ratio: 5/4) {
+    .ticket-tilt {
+      rotate: -1.6deg;
+    }
+    .ticket-tilt:hover,
+    .ticket-tilt:focus-within {
+      rotate: 0deg;
+    }
+  }
+  /* Stacked windows have no room for the ticket beside the open plane
+     (CabinView.tsx): it steps down out of the way while a cabin is chosen */
+  .trip-panel .ticket-tilt {
+    transition:
+      rotate 260ms ease,
+      transform 420ms cubic-bezier(0.3, 0.9, 0.3, 1),
+      visibility 420ms;
+  }
+  @media not all and (min-aspect-ratio: 5/4) {
+    .trip-panel[data-cabin] {
+      pointer-events: none !important;
+    }
+    .trip-panel[data-cabin] .ticket-tilt {
+      transform: translateY(calc(100% + 1.5rem));
+      visibility: hidden;
+    }
+  }
+  .btn-slant-ghost {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5em;
+    padding: 0.8em 0.4em;
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    border-bottom: 2px solid currentColor;
+  }
+  .btn-slant-ghost:disabled {
+    opacity: 0.5;
+  }
+  /* A plain painted-sky band at the top of a page (pages without the
+     SkyBackdrop, which draws the home page's own sky instead) */
+  .sky-band {
+    background: linear-gradient(var(--color-sky-deep), var(--color-sky) 60%, #8fb6de);
+  }
+  /* The sky behind the story's clouds while they close over the map for the
+     city view (StoryCanvas.tsx), so no gap between them shows the map */
+  .veil-sky {
+    background: linear-gradient(var(--color-sky-deep), var(--color-sky) 45%, #a9c8e8);
+  }
+  /* The open sky under the clouds (StoryCanvas.tsx): paler than the one
+     above them, down to a peach haze on the horizon */
+  .under-sky {
+    background: linear-gradient(#4f86c4, #86b2de 34%, #cfe0ee 56%, #f8e2cd 72%);
+  }
+  /* A scrolling list on the ticket, and the dropdowns' (fields.tsx): a thin
+     magenta bar on a faint track */
+  .ticket-scroll::-webkit-scrollbar {
+    width: 0.65rem;
+  }
+  .ticket-scroll::-webkit-scrollbar-track {
+    margin-block: 0.25rem;
+    border-radius: 99px;
+    border: 0.22rem solid transparent;
+    background: rgb(35 42 77 / 0.12);
+    background-clip: content-box;
+  }
+  .ticket-scroll::-webkit-scrollbar-thumb {
+    border-radius: 99px;
+    border: 0.16rem solid transparent;
+    background: var(--color-magenta);
+    background-clip: content-box;
+  }
+  .ticket-scroll::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-magenta-deep);
+  }
+  .ticket-scroll::-webkit-scrollbar-button {
+    display: none;
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .ticket-scroll {
+      scrollbar-width: thin;
+      scrollbar-color: var(--color-magenta) rgb(35 42 77 / 0.12);
+    }
+  }
+  /* The city view's search fields (CityView.tsx) */
+  .city-input {
+    width: 100%;
+    min-width: 0;
+    background: transparent;
+    font-family: var(--font-display);
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--color-navy);
+    outline: none;
+  }
+  /* MapLibre's credit line, in the site's colours */
+  .city-map .maplibregl-ctrl-attrib {
+    background: color-mix(in srgb, var(--color-cream-light) 88%, transparent);
+    color: var(--color-navy);
+    font-family: var(--font-body);
+    font-size: 0.65rem;
+  }
+  .city-map .maplibregl-ctrl-attrib a {
+    color: var(--color-navy-soft);
+  }
+  .city-map .maplibregl-ctrl-attrib-button {
+    background-color: var(--color-cream-light);
+  }
+}
+
+/* The hero's scroll cue (ScrollCue in HomeStory.tsx). When the page first
+   opens, the little plane comes down its track from well above, its trail
+   growing out behind it, and touches down with a small give; from then on it
+   only bobs gently and the trail breathes. With reduced motion it simply
+   rests there, trail drawn */
+.scroll-cue-trail {
+  /* a point at the old end, full width at the plane */
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  transform-origin: top;
+  animation:
+    cue-trail-in 1.7s cubic-bezier(0.3, 0, 0.2, 1) 0.5s both,
+    cue-trail-idle 3.6s ease-in-out 2.2s infinite;
+}
+.scroll-cue-plane {
+  animation:
+    cue-plane-in 1.7s cubic-bezier(0.3, 0, 0.2, 1) 0.5s both,
+    cue-plane-idle 3.6s ease-in-out 2.2s infinite;
+}
+.scroll-cue-words {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.24em var(--color-cream-light);
+}
+@keyframes cue-trail-in {
+  0% {
+    scale: 1 0;
+  }
+  80%,
+  100% {
+    scale: 1 1;
+  }
+}
+@keyframes cue-plane-in {
+  0% {
+    translate: 0 -5.5rem;
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  80% {
+    translate: 0 0.3rem;
+  }
+  100% {
+    translate: 0 0;
+    opacity: 1;
+  }
+}
+@keyframes cue-plane-idle {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 0.22rem;
+  }
+}
+@keyframes cue-trail-idle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+/* The hero's "next stop" stub (NextStop in HomeStory.tsx): each new city is
+   stamped in, landing a little large and askew, then settling */
+.next-stop-city {
+  animation: stamp-in 230ms ease-out both;
+}
+@keyframes stamp-in {
+  0% {
+    translate: 0 0.16em;
+    opacity: 0.45;
+  }
+  100% {
+    translate: 0 0;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-cue-trail,
+  .scroll-cue-plane,
+  .next-stop-city {
+    animation: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Keep the map's width as opening a detail locks scrolling. */
+html:has(.story) {
+  scrollbar-gutter: stable;
+}
+
+/* The home page's search panel (TripPanel.tsx) comes in from the side it docks
+   on: from the right beside the globe, from below under it on narrow windows.
+   --dock (0..1) is written by the page's scroll handler */
+.story {
+  --dock-x: 0px;
+  --dock-y: calc((1 - var(--dock)) * 40vh);
+}
+.story[data-map-detail] > .sticky {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  --dock: 1;
+}
+@media (min-aspect-ratio: 5/4) {
+  .story {
+    --dock-x: calc((1 - var(--dock)) * 30vw);
+    --dock-y: -50%;
+  }
+}
+
+/* The boarding pass on its way to a printer (Checkout.tsx): only the pass */
+@media screen {
+  #pass-print {
+    display: none;
+  }
+}
+@media print {
+  @page {
+    margin: 1.5cm;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  body > *:not(#pass-print) {
+    display: none !important;
+  }
+  #pass-print {
+    display: flex;
+    justify-content: center;
+  }
+  #pass-print img {
+    width: 9cm;
+    height: auto;
+  }
 }
