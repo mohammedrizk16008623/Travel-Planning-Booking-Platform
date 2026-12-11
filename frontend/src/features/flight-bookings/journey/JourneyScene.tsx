@@ -44,6 +44,9 @@ const PLANE_Z = 1.5;
 // (moved by SHIFT and LIFT, so the plane sits centred and up in the room
 // under the route header)
 const SHIFT = -1.1;
+// The return sits further left still (its nose comes round towards the camera,
+// so its tail swings out to the right)
+const BACK_SHIFT = -0.9;
 const LIFT = 0.65;
 const PATH: Vec3[] = [
   [-36 + SHIFT, -7 + LIFT, PLANE_Z - 3.5],
@@ -193,7 +196,7 @@ function makeRig() {
     outer.visible = false;
     return { outer, body, rest, dir };
   };
-  const sides = [makeSide(PATH, 1), makeSide(PATH.map(([x, y, z]): Vec3 => [2 * middleX - x, y, z]), -1)];
+  const sides = [makeSide(PATH, 1), makeSide(PATH.map(([x, y, z]): Vec3 => [2 * middleX - x + BACK_SHIFT, y, z]), -1)];
   // The turn from the outbound pose to the return one, about the axis that
   // brings the nose round towards the camera (so the tail, and its trail,
   // swing away from it)
