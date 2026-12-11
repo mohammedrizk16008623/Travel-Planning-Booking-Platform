@@ -76,6 +76,21 @@ function session() {
 const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 const items = (page) => (Array.isArray(page) ? page : (page?.items ?? []));
 
+/**
+ * Gives an existing demo account (an @example.test address only, never a real
+ * one) this run's password through the admin reset (ACC-07a). Returns false
+ * when no such account exists.
+ */
+async function resetDemoAccount(admin, user, email) {
+  if (!email.endsWith('@example.test')) return false;
+  const found = await admin('GET', `/admin/accounts?search=${encodeURIComponent(email)}`);
+  const account = (found?.data ?? []).find((a) => a.email === email);
+  if (!account) return false;
+  const { temporaryPassword } = await admin('POST', `/admin/users/${account.id}/reset-password`);
+  await user('POST', '/auth/change-temporary-password', { email, temporaryPassword, newPassword: PASSWORD });
+  return true;
+}
+
 async function main() {
   if (!/^[A-Z0-9]{2}$/.test(CODE)) throw new Error('DEMO_AIRLINE_CODE must be two letters or digits.');
   const { ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
@@ -90,35 +105,42 @@ async function main() {
     console.log(`Reusing airline ${airline.name} (${airline.code}) and its moderator.`);
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 401) throw error;
+  }
 
+  if (!airline) {
     const admin = session();
     await admin('POST', '/auth/login', { email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
-    try {
-      airline = await admin('POST', '/airlines', { name: `Demo Air ${CODE}`, code: CODE });
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
-        throw new Error(
-          `Airline code ${CODE} is taken and its demo moderator could not sign in with DEMO_PASSWORD. ` +
-            'Set DEMO_PASSWORD to the one printed on the first run, or pick another DEMO_AIRLINE_CODE.',
-        );
+    if (await resetDemoAccount(admin, moderator, MODERATOR)) {
+      // An earlier run stopped before it printed the password: the moderator
+      // now has this run's password.
+      await moderator('POST', '/auth/login', { email: MODERATOR, password: PASSWORD });
+      airline = await moderator('GET', '/airlines/mine');
+      console.log(`Reusing airline ${airline.name} (${airline.code}); its moderator now has the password below.`);
+    } else {
+      try {
+        airline = await admin('POST', '/airlines', { name: `Demo Air ${CODE}`, code: CODE });
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409) {
+          throw new Error(`Airline code ${CODE} belongs to another airline. Set DEMO_AIRLINE_CODE in backend/.env to a free two-letter code.`);
+        }
+        throw e;
       }
-      throw e;
+      const temporary = `Temp-${crypto.randomBytes(6).toString('hex')}3`;
+      await admin('POST', '/admin/moderators', {
+        name: `Demo Air ${CODE} moderator`,
+        email: MODERATOR,
+        role: 'airline_moderator',
+        providerId: airline.id,
+        temporaryPassword: temporary,
+      });
+      await moderator('POST', '/auth/change-temporary-password', {
+        email: MODERATOR,
+        temporaryPassword: temporary,
+        newPassword: PASSWORD,
+      });
+      await moderator('POST', '/auth/login', { email: MODERATOR, password: PASSWORD });
+      console.log(`Created airline Demo Air ${CODE} and its moderator.`);
     }
-    const temporary = `Temp-${crypto.randomBytes(6).toString('hex')}3`;
-    await admin('POST', '/admin/moderators', {
-      name: `Demo Air ${CODE} moderator`,
-      email: MODERATOR,
-      role: 'airline_moderator',
-      providerId: airline.id,
-      temporaryPassword: temporary,
-    });
-    await moderator('POST', '/auth/change-temporary-password', {
-      email: MODERATOR,
-      temporaryPassword: temporary,
-      newPassword: PASSWORD,
-    });
-    await moderator('POST', '/auth/login', { email: MODERATOR, password: PASSWORD });
-    console.log(`Created airline Demo Air ${CODE} and its moderator.`);
   }
 
   // Policies: set every run, so they are always the ones the checks expect.
@@ -183,7 +205,13 @@ async function main() {
     try {
       await traveller('POST', '/auth/login', { email: TRAVELLER, password: PASSWORD });
     } catch (loginError) {
-      travellerNote = `already registered, but sign-in failed (${loginError.status}); it may use another password or need email verification`;
+      const admin = session();
+      await admin('POST', '/auth/login', { email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+      if (loginError.status === 401 && (await resetDemoAccount(admin, traveller, TRAVELLER))) {
+        travellerNote = 'ready; its password was reset to the one below';
+      } else {
+        travellerNote = `already registered, but sign-in failed (${loginError.status}); it may use another password or need email verification`;
+      }
     }
   }
 
