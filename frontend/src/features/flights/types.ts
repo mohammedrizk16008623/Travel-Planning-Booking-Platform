@@ -30,3 +30,18 @@ export interface FlightDetails {
   durationMinutes: number; currency: string; cabins: FlightCabin[];
   cancellationPolicy: { tiers: { daysBeforeDeparture: number; refundPercentage: number }[] } | null;
 }
+
+export interface SearchCabin {
+  id: string; cabinClass: CabinClass; price: number; availableSeats: number;
+  adultFare?: number; totalFare?: number;
+}
+export interface FlightSearchItem {
+  id: string; flightNumber: string; departureAirport: string; arrivalAirport: string;
+  departureTimeUtc: string; arrivalTimeUtc: string;
+  departureTimeLocal: LocalFlightTime; arrivalTimeLocal: LocalFlightTime;
+  departureTimeZone: string; arrivalTimeZone: string; currency: string;
+  airline: { id: string; code: string; name: string }; cabins: SearchCabin[];
+}
+export interface FlightSearchPage {
+  items: FlightSearchItem[]; page: number; pageSize: number; total: number; totalPages: number; message?: string;
+}

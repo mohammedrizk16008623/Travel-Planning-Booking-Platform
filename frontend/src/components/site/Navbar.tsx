@@ -14,7 +14,7 @@ const LINKS = [
   { href: "/#plan", label: "Plan" },
   { href: "/itineraries", label: "Trips" },
   { href: "/hotels", label: "Hotels" },
-  { href: "/flight-bookings", label: "Flights" },
+  { href: "/flights", label: "Flights" },
   { href: "/blog", label: "Stories" },
   { href: "/checkout", label: "Checkout" },
 ];

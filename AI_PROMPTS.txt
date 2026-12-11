@@ -2665,6 +2665,24 @@ Verification:
 Date: 2026-12-11
 Student: Ahmed Maher Elsafty
 Tool: OpenAI Codex
+Related Requirement: FLT-11, FLT-02, GEN-06
+
+Prompt:
+Implement the core FLT-11 public frontend as a dedicated stacked change: use
+the official airport list, local departure date and adult seat count to query
+Scheduled flights, render local departure/arrival times, cabin availability,
+pagination and a clear no-results state. Keep the page accessible to guests.
+
+How the output was used:
+- Added the public `/flights` search route, result cards and main navigation.
+- Added query normalization, validation and focused one-way search tests.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
 Related Requirement: FLT-08
 
 Prompt:
