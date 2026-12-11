@@ -29,6 +29,7 @@ import { HoldTimer } from "../components/HoldTimer";
 import { TicketDownload } from "../components/TicketActions";
 import { money } from "../format";
 import type { FlightBookingDetail, FlightConfirmation, FlightTicket } from "../types";
+import { TripCheck } from "./TripCheck";
 import { ui } from "../ui";
 import { SceneGuard } from "./SceneGuard";
 
@@ -431,6 +432,16 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
                         : "Check your trip on the kiosk, then tap Pay by card on its screen."}
             </span>
           </p>
+          {/* FLT-21: the kiosk's screen holds the lead name and total; the
+              whole trip (every leg, passenger and bag) opens here */}
+          {!plain && live && (phase === "review" || phase === "failed") && (
+            <details className="terminal-check">
+              <summary>Check the whole trip</summary>
+              <div className="panel mt-2 max-h-[50vh] overflow-y-auto bg-cream-light p-4 text-left">
+                <TripCheck booking={booking} />
+              </div>
+            </details>
+          )}
           {/* Paid: what to do next */}
           {ticket && !plain && (
             <div className="terminal-actions">
@@ -468,28 +479,11 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
         {plain && (
           <div className="terminal-flat panel bg-cream-light">
             <p className={ui.kicker}>Your trip</p>
-            <p className="font-display text-3xl font-extrabold italic tracking-[-0.03em] text-navy">
-              {first.origin.iata} <span className="text-magenta" aria-hidden>→</span>
-              <span className="sr-only">to</span> {first.destination.iata}
+            <p className="mb-3 text-sm text-navy/70">
+              {flatPass.fromCity} to {flatPass.toCity}
             </p>
-            <p className="text-sm text-navy/70">
-              {flatPass.fromCity} to {flatPass.toCity}, {first.flightNumber}
-            </p>
-            <dl className={`${ui.facts} mt-4`}>
-              <div>
-                <dt className={ui.kicker}>Lead passenger</dt>
-                <dd className="font-bold text-navy">{leadName(names)}</dd>
-              </div>
-              <div>
-                <dt className={ui.kicker}>Cabin</dt>
-                <dd className="font-bold text-navy">{first.cabinClass}</dd>
-              </div>
-              <div>
-                <dt className={ui.kicker}>Seat</dt>
-                <dd className="font-bold text-navy">{flatPass.seat}</dd>
-              </div>
-            </dl>
-            <p className={`${ui.stat} mt-4`}>{total}</p>
+            {/* FLT-21: every leg, passenger, bag and the total */}
+            <TripCheck booking={booking} />
             {error && <p className={`${ui.note} mt-4`}>{error}</p>}
             <div className="mt-5">
               {phase === "review" || phase === "failed" ? (
