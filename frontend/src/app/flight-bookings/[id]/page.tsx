@@ -9,9 +9,9 @@ import { HoldTimer } from "@/features/flight-bookings/components/HoldTimer";
 import { ErrorNote, Loading, TierTable } from "@/features/flight-bookings/components/parts";
 import { RouteHeader, routeOf } from "@/features/flight-bookings/components/RouteHeader";
 import { TicketDownload } from "@/features/flight-bookings/components/TicketActions";
-import { localDay, postcardFor, travellers } from "@/features/flight-bookings/format";
-import { hasDeparted, holdOpen, loadBooking } from "@/features/flight-bookings/server";
-import type { FlightBookingDetail } from "@/features/flight-bookings/types";
+import { localDay, money, postcardFor, travellers } from "@/features/flight-bookings/format";
+import { changeableLegs, hasDeparted, holdOpen, loadBooking } from "@/features/flight-bookings/server";
+import type { FlightBookingDetail, FlightChangeRecord } from "@/features/flight-bookings/types";
 import { ui } from "@/features/flight-bookings/ui";
 import { SeatSelector } from "@/features/flights/SeatSelector";
 import { RefundStatus } from "@/features/refunds/RefundStatus";
@@ -20,7 +20,7 @@ type Params = Promise<{ id: string }>;
 
 export const metadata = { title: "Flight booking" };
 
-/** FLT-25: one booking in full. FLT-26: cancel it. PAY-03: its refund. */
+/** FLT-25: one booking in full. FLT-26: cancel it. FLT-27: change a flight. PAY-03: its refund. */
 export default function FlightBookingDetailsPage({ params }: { params: Params }) {
   return (
     <main className={ui.page}>
@@ -132,13 +132,80 @@ async function FlightBookingDetails({ params }: { params: Params }) {
               <TierTable tiers={booking.policies[0]?.cancellationTiers ?? []} />
             </section>
           )}
+          {booking.status === "Confirmed" && <ChangeDesk booking={booking} />}
           {booking.status === "Confirmed" && !departed && <CancelBooking bookingId={booking.id} />}
           {booking.status === "Confirmed" && departed && <p className={ui.note}>The flight has departed, so the booking can no longer be cancelled.</p>}
         </div>
       </div>
 
+      <Changes changes={booking.changes ?? []} currency={booking.price.currency} />
       <Cancellation booking={booking} />
     </div>
+  );
+}
+
+/** FLT-27 (optional): the way to another flight, or the change waiting for payment. */
+function ChangeDesk({ booking }: { booking: FlightBookingDetail }) {
+  const pending = booking.pendingChange;
+  const legs = changeableLegs(booking).map((leg) => ({ leg, segment: booking.segments[leg === "return" ? 1 : 0] }));
+  if (!pending && legs.length === 0) return null;
+  return (
+    <section className="panel space-y-3 p-5" aria-labelledby="change-title">
+      <h2 id="change-title" className={ui.subtitle}>
+        Change a flight
+      </h2>
+      {pending ? (
+        <p role="status" className={ui.note}>
+          A move from {pending.replaces} to {pending.newFlight.flightNumber} is waiting for {money(pending.amountDue, pending.currency)}. Paying the difference online is not available yet, so the hold lapses on its own at{" "}
+          {new Date(pending.expiresAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} and you keep your flight.
+        </p>
+      ) : (
+        <>
+          <p className={ui.muted}>Same airline and airports, another day or cabin. No change fee; a cheaper flight is refunded.</p>
+          <div className="flex flex-wrap gap-3">
+            {legs.map(({ segment, leg }) => (
+              <Link key={leg} href={`/flight-bookings/${booking.id}/change?leg=${leg}`} className={ui.secondary}>
+                {booking.segments.length === 2 ? `Change ${leg === "return" ? "return" : "outbound"} ${segment.flightNumber}` : `Change ${segment.flightNumber}`}
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** FLT-27: changes already made, newest first, with any refund (PAY-03). */
+function Changes({ changes, currency }: { changes: FlightChangeRecord[]; currency: string }) {
+  if (changes.length === 0) return null;
+  return (
+    <section id="changes" className="space-y-3 scroll-mt-24" aria-labelledby="changes-title">
+      <h2 id="changes-title" className={ui.subtitle}>
+        Flight changes
+      </h2>
+      <ol className="space-y-3">
+        {[...changes].reverse().map((change) => (
+          <li key={change.changedAt} className="panel grid gap-2 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+            <div>
+              <p className="font-display text-base font-bold italic text-navy">
+                {change.from.flightNumber} {change.from.cabinClass} → {change.to.flightNumber} {change.to.cabinClass}
+              </p>
+              <p className="text-xs text-navy/70">
+                {change.leg === "return" ? "Return" : "Outbound"} flight, changed{" "}
+                {new Date(change.changedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}
+              </p>
+            </div>
+            <p className="text-sm font-semibold tabular-nums text-navy sm:text-right">
+              {change.refundAmount > 0
+                ? `${money(change.refundAmount, currency)} refund · ${change.refundStatus}`
+                : change.priceDifference > 0
+                  ? `${money(change.priceDifference, currency)} paid`
+                  : "Same price"}
+            </p>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
