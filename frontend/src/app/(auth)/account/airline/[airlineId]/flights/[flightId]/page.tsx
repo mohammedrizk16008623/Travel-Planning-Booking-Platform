@@ -3,6 +3,7 @@ import { AirlineDesk } from "@/features/flights/AirlineDesk";
 import { FlightCabinManager } from "@/features/flights/FlightCabinManager";
 import { FlightScheduleForm } from "@/features/flights/FlightScheduleForm";
 import { FlightStatusNotice } from "@/features/flights/FlightStatusNotice";
+import { ownAirline } from "@/features/flights/own-airline";
 import type { Airport, FlightDetails } from "@/features/flights/types";
 import { flightUi as ui } from "@/features/flights/ui";
 import { errorMessage } from "@/features/platform/errors";
@@ -15,7 +16,7 @@ async function Content({ params }: { params: Params }) {
   const { airlineId, flightId } = await params;
   await requireUser(`/account/airline/${airlineId}/flights/${flightId}`, ["airline_moderator"]);
   let flight: FlightDetails; let airports: Airport[];
-  try { [flight, airports] = await Promise.all([serverApi<FlightDetails>(`/flights/${encodeURIComponent(flightId)}`), serverApi<Airport[]>("/airports")]); }
+  try { [flight, airports] = await Promise.all([serverApi<FlightDetails>(`/flights/${encodeURIComponent(flightId)}`), serverApi<Airport[]>("/airports"), ownAirline(airlineId)]); }
   catch (error) { return <p className={ui.error}>{errorMessage(error)}</p>; }
   if (flight.airline.id !== airlineId) return <p className={ui.error}>This flight does not belong to the selected airline.</p>;
   return <div className="space-y-8">

@@ -34,7 +34,7 @@ export function FlightCabinManager({ flight }: { flight: FlightDetails }) {
           <form onSubmit={(event) => updateCabin(event, cabin)} className="grid grid-cols-2 items-end gap-x-5 gap-y-4 sm:grid-cols-[minmax(0,1.2fr)_1fr_1fr_auto]">
             <div className="col-span-2 sm:col-span-1">
               <h3 className="font-display text-lg font-extrabold italic text-navy">{cabin.cabinClass}</h3>
-              <p className="text-xs text-navy/60">{cabin.totalSeats - cabin.availableSeats} booked · {cabin.freeBaggageAllowance} free {cabin.freeBaggageAllowance === 1 ? "bag" : "bags"}, {cabin.maxWeightPerBagKg} kg</p>
+              <p className="text-xs text-navy/60">{cabin.totalSeats - cabin.availableSeats} booked or held · {cabin.freeBaggageAllowance} free {cabin.freeBaggageAllowance === 1 ? "bag" : "bags"}, {cabin.maxWeightPerBagKg} kg</p>
             </div>
             <label className={ui.label}>Seats<input disabled={!editable} name="totalSeats" type="number" inputMode="numeric" min={cabin.totalSeats - cabin.availableSeats} defaultValue={cabin.totalSeats} className={ui.input} /></label>
             <label className={ui.label}>Price<input disabled={!editable} name="price" type="number" inputMode="decimal" min="0.01" step="0.01" defaultValue={cabin.price} className={ui.input} /></label>

@@ -3190,3 +3190,19 @@ and applied the hold cutoff before paginating flight search. Author pages
 request current public trips. Added backend regression checks and a browser
 scenario, and documented Vercel sandbox webhooks in the README.
 ================================================
+
+Date: 2026-12-12
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: HTL-06, FLT-01, FLT-05, FLT-08
+
+Prompt:
+Test the airline and hotel moderator pages, since only the traveler side had
+been tested, and fix what breaks.
+
+How the output was used:
+Ran both workspaces in a browser against a throwaway database. Added a way to
+lift a room block, filled the baggage form with the airline's current rules
+and stopped the airline forms from opening for a moderator of another airline.
+Added a backend test for lifting a block.
+================================================

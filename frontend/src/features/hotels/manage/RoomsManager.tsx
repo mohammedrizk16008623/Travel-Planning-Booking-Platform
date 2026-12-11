@@ -146,6 +146,7 @@ function RoomCard({ hotelId, room, currency }: { hotelId: string; room: ManagedR
     if (ok) setConfirm(null);
   }
 
+  const unblock = (rangeId: string) => status.run(() => api(`/hotels/${hotelId}/rooms/${room._id}/availability/${rangeId}`, { method: "DELETE" }), "Dates unblocked.");
   const activate = () => status.run(() => api(`/hotels/${hotelId}/rooms/${room._id}`, { method: "PATCH", body: { isActive: true } }), "Room is active again.");
 
   return (
@@ -188,7 +189,12 @@ function RoomCard({ hotelId, room, currency }: { hotelId: string; room: ManagedR
           <h4 className={ui.label}>Blocked dates</h4>
           {blocked.length === 0
             ? <p className={ui.muted}>None.</p>
-            : <ul className="mt-1 space-y-1 text-sm">{blocked.map((r) => <li key={r._id}>{shortDate(r.startDate)} → {shortDate(r.endDate)}{r.reason ? ` · ${r.reason}` : ""}</li>)}</ul>}
+            : <ul className="mt-1 space-y-1 text-sm">{blocked.map((r) => (
+              <li key={r._id} className="flex flex-wrap items-center gap-x-3">
+                <span>{shortDate(r.startDate)} → {shortDate(r.endDate)}{r.reason ? ` · ${r.reason}` : ""}</span>
+                <button type="button" onClick={() => unblock(r._id)} disabled={status.busy} className={ui.ghost} aria-label={`Unblock ${shortDate(r.startDate)} to ${shortDate(r.endDate)}`}>Unblock</button>
+              </li>
+            ))}</ul>}
         </div>
       </div>
 
