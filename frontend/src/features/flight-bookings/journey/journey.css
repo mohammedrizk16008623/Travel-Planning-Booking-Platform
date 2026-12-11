@@ -769,15 +769,14 @@ nav:has(~ #main-content .journey-stage) {
     var(--color-lavender-light);
 }
 
-/* The kiosk, close by: the bottom of the view cuts it off, as the edge of
-   your sight would */
+/* The kiosk, close by, the whole machine standing on the floor */
 .terminal-kiosk {
   position: absolute;
   z-index: 1;
-  top: 7%;
-  bottom: 0;
-  right: max(1.5rem, 7vw);
-  width: min(24rem, 31vw);
+  top: 4%;
+  bottom: 1%;
+  right: max(0.5rem, 3vw);
+  width: min(34rem, 38vw);
 }
 /* The check-out card, on the floor's side of the hall */
 .terminal-desk {

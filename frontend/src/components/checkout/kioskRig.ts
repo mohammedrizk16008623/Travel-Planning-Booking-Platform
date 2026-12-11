@@ -28,6 +28,10 @@ export type KioskLink = {
   readerEl?: HTMLElement | null;
   /** How far the page has been scrolled through the section: 0 at the screen, 1 down at the slot */
   scrolled: () => number;
+  /** Show the whole machine from a little to its left, standing in a room,
+   * instead of following the page between its screen and its slot (the
+   * flight booking's terminal hall) */
+  whole?: boolean;
   onStage: (stage: ScreenState) => void;
   onCloser: (closer: boolean) => void;
   /** The view has come down to the slot, or gone back up to the screen */
@@ -72,6 +76,13 @@ const AT_SCREEN = {
   /** How much of the world the window's height takes in */
   tall: (aspect: number) => Math.max(SCREEN.h / 0.64, SCREEN.w / (0.88 * aspect)),
 };
+// Or the whole machine, from a little to its left and above (KioskLink.whole)
+const WHOLE = {
+  at: new THREE.Vector3(0, 0.88, 0.1),
+  from: new THREE.Vector3(-0.62, 0.2, 1).normalize(),
+  tall: (aspect: number) => Math.max(1.95, 1.45 / aspect),
+};
+const WHOLE_SCREEN = { x: 0, y: 0, w: SCREEN_PX.w, h: SCREEN_PX.h };
 // Then lower and further off: the slot and the pass hanging from it
 const AT_SLOT = {
   at: new THREE.Vector3(0, 0.53, 0.2),
@@ -218,6 +229,13 @@ export function makeKioskRig(model: THREE.Object3D) {
     if (!camera) return;
     const { width: W, height: H } = size;
     const aspect = W / H;
+    if (link?.whole) {
+      camera.position.copy(WHOLE.at).addScaledVector(WHOLE.from, WHOLE.tall(aspect) / PER);
+      camera.lookAt(WHOLE.at);
+      camera.setViewOffset(W, H, 0, pan, W, H);
+      camera.updateMatrixWorld();
+      return;
+    }
     const e = THREE.MathUtils.smootherstep(down, 0, 1);
     const [near, far] = [AT_SCREEN.tall(aspect) / PER, AT_SLOT.tall(aspect) / PER];
     focus.lerpVectors(AT_SCREEN.at, AT_SLOT.at, e);
@@ -247,8 +265,10 @@ export function makeKioskRig(model: THREE.Object3D) {
     if (!el) return;
     el.style.display = on ? "block" : "none";
     if (!on) return;
-    const [x0, y0] = onGlass(box.x, box.y);
-    const [x1, y1] = onGlass(box.x + box.w, box.y + box.h);
+    // (All four corners: from the side, the box is not square on to the view)
+    const corners = [onGlass(box.x, box.y), onGlass(box.x + box.w, box.y), onGlass(box.x, box.y + box.h), onGlass(box.x + box.w, box.y + box.h)];
+    const [x0, y0] = [Math.min(...corners.map((c) => c[0])), Math.min(...corners.map((c) => c[1]))];
+    const [x1, y1] = [Math.max(...corners.map((c) => c[0])), Math.max(...corners.map((c) => c[1]))];
     el.style.width = `${(x1 - x0).toFixed(1)}px`;
     el.style.height = `${(y1 - y0).toFixed(1)}px`;
     el.style.transform = `translate(${x0.toFixed(1)}px, ${y0.toFixed(1)}px)`;
@@ -324,7 +344,8 @@ export function makeKioskRig(model: THREE.Object3D) {
       crt.mesh.updateWorldMatrix(true, false);
       const atForm = l.stage === "idle" && down < 0.04;
       overPicture(l.nameEl, SCREEN_FIELDS.name, atForm);
-      overPicture(l.payEl, SCREEN_FIELDS.pay, atForm);
+      // (Seen whole, the screen is small: the whole of it pays)
+      overPicture(l.payEl, l.whole ? WHOLE_SCREEN : SCREEN_FIELDS.pay, atForm);
       if (l.readerEl) {
         reader.mesh.updateWorldMatrix(true, false);
         const corner = (x: number, y: number) => {

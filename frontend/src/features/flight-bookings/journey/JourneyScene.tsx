@@ -8,9 +8,10 @@
 // out to as long as its rows need (seatDeck.ts: the cabin model's own seats
 // laid out from the real seat map), and the camera glides down over it. When
 // the seats are done the cabin folds back as it was, the camera comes back
-// out and the roof closes. Then the terminal's wall comes up round the view:
-// the page pulls back from its window, the sky shrinking into it, and the
-// plane flies on past the glass. Everything moves from refs read every frame.
+// out and the roof closes. Then the terminal's glass wall comes up round the
+// view: the page pulls back from it, the sky staying as it is, far off, and
+// the plane flying on away from the glass, small over the airport, until it
+// has gone. Everything moves from refs read every frame.
 import { useFrame, useThree } from "@react-three/fiber";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { Suspense, useEffect, useMemo, type RefObject } from "react";
@@ -112,18 +113,17 @@ const backOut = (t: number) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) **
  * out to, how far the others shrink, and how far each is from it */
 type FoldPlan = { chosen: number; open: number; shrink: number; rank: number[] };
 const PULL = 1.1;
-// Once the roof has closed and the terminal's wall is up, the plane flies on
-// past its window: speeding up to its cruise over `ramp` seconds (cruise in
-// world units a second), then gone from the window by `end`
-const DRIFT = { ramp: 2.4, cruise: 1.25, end: 16 };
-/** How much the sky shrinks as the hall pulls back from its glass: 1 shrinks
- * it with the glass; more leaves the plane small and far off, as seen from
- * inside a terminal */
-const DEPTH = 1.8;
-/** Where the plane ends up in the glass (shares of its width from the side
- * it flies away from, and of its height): low over the terminal's roof,
- * with the whole glass to fly across */
-const SPOT = { x: 0.3, y: 0.72 };
+// Once the roof has closed and the terminal's glass is up, the plane flies on
+// away from it: speeding up to its cruise over `ramp` seconds (cruise in
+// world units a second, as seen at its size then), and given up on by `end`
+const DRIFT = { ramp: 2.4, cruise: 1.25, end: 90 };
+/** How small the plane gets as the hall pulls back from its glass, far off
+ * over the airport */
+const AWAY = 0.085;
+/** Where the plane is carried to in the glass (shares of its width from
+ * the side it flies away from, and of its height): low over the terminal's
+ * roof, with the whole glass to fly across */
+const SPOT = { x: 0.24, y: 0.7 };
 // The turn between the outbound and the return (seconds)
 const TURN = 1.4;
 
@@ -165,10 +165,10 @@ type Move = {
   clock: number;
   still: boolean;
   yaw: number;
-  /** The plane flying on past the terminal's window: seconds since the
-   * window came up, or -1 */
+  /** The plane flying on away from the terminal's glass: seconds since the
+   * roof closed, counted once the glass is up, or -1 */
   leaving: number;
-  /** How far the room was zoomed in on the window when it came up */
+  /** How far the hall was zoomed in on its glass when it came up */
   zoomFrom: number;
   pan: number;
   panTo: number;
@@ -445,34 +445,34 @@ function makeRig() {
     camera.updateProjectionMatrix();
   };
 
-  // The terminal's glass, as the hall pulls back from it: the view shrinks
-  // with it (DEPTH), round the glass's middle at first, carrying the plane
-  // to its SPOT in the glass, so it has the glass to fly across. Where in
-  // the stage, and how big, the view is drawn (pixels)
-  const glass = { x: 0, y: 0, k: 1 };
-  /** Where the plane was in the view when the window came up (pixels) */
-  let planeFrame: { x: number; y: number } | null = null;
-  const inWindow = (dir: number, plane: { x: number; y: number }) => {
+  // The plane flying off as the hall pulls back from its glass: where its
+  // middle was when the glass came up, how far it has flown on since (world
+  // units), and whether it has gone from the window
+  const away = { from: null as THREE.Vector3 | null, onward: 0, out: false };
+  const spot = new THREE.Vector3();
+  const mid = new THREE.Vector3();
+  /** How far the hall has pulled back from its glass, 0..1 (1 straight
+   * away when it came up without the pull, after a reload) */
+  const pulled = () => {
     const s = m.current;
     const el = link.current.windowEl;
-    if (!el || !stageEl || !el.offsetWidth) return null;
-    const r = el.getBoundingClientRect();
-    const c = stageEl.getBoundingClientRect();
-    // How far the room is zoomed in now; the first look says from how far
-    const zoom = Math.max(r.width / el.offsetWidth, 1);
+    if (!el || !el.offsetWidth) return 0;
+    const zoom = Math.max(el.getBoundingClientRect().width / el.offsetWidth, 1);
     if (!s.zoomFrom) s.zoomFrom = zoom;
     const from = s.zoomFrom;
     const done = from > 1.001 ? THREE.MathUtils.clamp((from - zoom) / (from - 1), 0, 1) : 1;
-    const e = THREE.MathUtils.smootherstep(done, 0, 1);
-    const cx = r.left + r.width / 2 - c.left;
-    const cy = r.top + r.height / 2 - c.top;
-    const k = Math.pow(zoom / from, DEPTH);
-    const tx = r.left - c.left + r.width * (dir > 0 ? SPOT.x : 1 - SPOT.x);
-    const ty = r.top - c.top + r.height * SPOT.y;
-    glass.k = k;
-    glass.x = THREE.MathUtils.lerp(cx - cx * k, tx - plane.x * k, e);
-    glass.y = THREE.MathUtils.lerp(cy - cy * k, ty - plane.y * k, e);
-    return glass;
+    return THREE.MathUtils.smootherstep(done, 0, 1);
+  };
+  /** The plane's SPOT in the glass, in the world at the depth of `at` */
+  const spotAt = (at: THREE.Vector3, dir: number, W: number, H: number) => {
+    const el = link.current.windowEl;
+    if (!el || !stageEl) return spot.copy(at);
+    const r = el.getBoundingClientRect();
+    const c = stageEl.getBoundingClientRect();
+    const x = r.left - c.left + r.width * (dir > 0 ? SPOT.x : 1 - SPOT.x);
+    const y = r.top - c.top + r.height * SPOT.y;
+    const z = v.copy(at).project(camera).z;
+    return spot.set((x / W) * 2 - 1, 1 - (y / H) * 2, z).unproject(camera);
   };
 
   const frame = (delta: number) => {
@@ -542,6 +542,7 @@ function makeRig() {
         s.shown = l.scene === "away" ? "away" : "cabin";
         s.leaving = -1;
         s.zoomFrom = 0;
+        away.out = false;
         s.clock = 0;
         s.phase = "arrive";
         s.t = 0;
@@ -584,7 +585,7 @@ function makeRig() {
     const dir = cur.dir;
     const fit = Math.min(1, aspect / 1.45);
     const o = cur.outer;
-    sides.forEach((p) => (p.outer.visible = p === cur && !(s.leaving >= DRIFT.end)));
+    sides.forEach((p) => (p.outer.visible = p === cur && !away.out));
     // The trails stay with the plane until it leaves for good, then stay
     // behind and fade; the speed lines come in once it has come in
     const here = s.leaving < 0;
@@ -598,21 +599,36 @@ function makeRig() {
     o.scale.setScalar(fit);
     o.position.set(dir * off, 0, 0);
     o.quaternion.identity();
-    if (s.leaving >= 0) {
-      // Waiting for the wall (the window) to come up, then on along its nose
-      if (l.windowEl && s.leaving < DRIFT.end) {
-        s.leaving += dt;
-        if (s.leaving >= DRIFT.end) l.onFlown();
-      }
-      const d = Math.min(s.leaving, DRIFT.end);
-      const gone = d < DRIFT.ramp ? (DRIFT.cruise * d * d) / (2 * DRIFT.ramp) : DRIFT.cruise * (d - DRIFT.ramp / 2);
+    // How big the plane is now, against its size in flight
+    let small = 1;
+    if (s.leaving >= 0 && !away.out) {
+      // Waiting for the glass to come up; then, as the hall pulls back, off
+      // into the distance to its SPOT, flying on along its nose
+      if (l.windowEl) s.leaving += dt;
+      const e = pulled();
+      small = THREE.MathUtils.lerp(1, AWAY, e);
+      o.scale.setScalar(fit * small);
+      o.updateMatrixWorld(true);
+      cur.body.localToWorld(mid.copy(MIDDLE));
+      away.from ??= mid.clone();
+      const speed = DRIFT.cruise * Math.min(s.leaving / DRIFT.ramp, 1);
+      away.onward += speed * dt * Math.max(small, AWAY * 4);
+      // (spotAt uses v, so the heading comes after it)
+      const target = spotAt(away.from, dir, W, H);
       v.set(-1, 0, 0).applyQuaternion(cur.rest.quaternion).setZ(0).normalize();
       if (Math.sign(v.x) !== dir) v.set(dir, 0, 0);
-      o.position.addScaledVector(v, gone);
+      spot.lerpVectors(away.from, target, e).addScaledVector(v, away.onward);
+      o.position.add(spot.sub(mid));
+      // Gone once past the far side of the stage, or given up on
+      o.updateMatrixWorld(true);
+      cur.body.localToWorld(mid.copy(MIDDLE)).project(camera);
+      if ((e > 0.99 && mid.x * dir > 1.15) || s.leaving > DRIFT.end) {
+        away.out = true;
+      }
     }
     if (!s.still) {
-      o.position.x += SHAKE * 0.4 * (Math.sin(t * 1.1 + 1.3) * 0.7 + Math.sin(t * 5.3) * 0.3);
-      o.position.y += SHAKE * (Math.sin(t * 1.7) * 0.55 + Math.sin(t * 4.1 + 0.7) * 0.3 + Math.sin(t * 9.7 + 2) * 0.15);
+      o.position.x += small * SHAKE * 0.4 * (Math.sin(t * 1.1 + 1.3) * 0.7 + Math.sin(t * 5.3) * 0.3);
+      o.position.y += small * SHAKE * (Math.sin(t * 1.7) * 0.55 + Math.sin(t * 4.1 + 0.7) * 0.3 + Math.sin(t * 9.7 + 2) * 0.15);
       axis.set(Math.sin(t * 0.9), 0.3 * Math.sin(t * 1.3 + 2), 1).normalize();
       o.quaternion.premultiply(knock.setFromAxisAngle(axis, SHAKE_TURN * (Math.sin(t * 2.3 + 0.4) * 0.6 + Math.sin(t * 6.1) * 0.4)));
     }
@@ -738,12 +754,13 @@ function makeRig() {
         // round the view, and the plane flies on past its window
         roof = 1 - ease(Math.min(s.t / (PULL * cut), 1));
         if (s.t >= PULL * cut) {
-          s.leaving = s.still ? DRIFT.end : 0;
+          s.leaving = 0;
           s.zoomFrom = 0;
-          planeFrame = null;
+          away.from = null;
+          away.onward = 0;
+          away.out = s.still;
           s.phase = "rest";
           l.onArrived("away");
-          if (s.still) l.onFlown();
         }
         break;
       }
@@ -784,18 +801,7 @@ function makeRig() {
     camera.position.copy(pos);
     camera.lookAt(at);
     const inset = l.inset * k;
-    let pic: typeof glass | null = null;
-    if (s.leaving >= 0 && l.windowEl) {
-      if (!planeFrame) {
-        camera.clearViewOffset();
-        camera.updateMatrixWorld();
-        cur.body.localToWorld(v.copy(MIDDLE)).project(camera);
-        planeFrame = { x: ((v.x + 1) / 2) * W, y: ((1 - v.y) / 2) * H };
-      }
-      pic = inWindow(dir, planeFrame);
-    }
     if (inset > 0.5) camera.setViewOffset(W, H, inset / 2, 0, W, H);
-    else if (pic) camera.setViewOffset(W * pic.k, H * pic.k, -pic.x, -pic.y, W, H);
     else camera.clearViewOffset();
     camera.updateMatrixWorld();
     if (d) {

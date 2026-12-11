@@ -142,8 +142,6 @@ function Journey3D({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [arrived, setArrived] = useState<Scene | null>(null);
-  // The plane has flown on out of the terminal's window: the sky can stop
-  const [flown, setFlown] = useState(false);
 
   // Seats and passengers
   const types = useMemo(() => passengerTypes(counts), [counts]);
@@ -212,7 +210,6 @@ function Journey3D({
     inset: 0,
     onArrived: () => {},
     windowEl: null,
-    onFlown: () => {},
   });
 
   const map = maps[seatLeg];
@@ -459,7 +456,6 @@ function Journey3D({
       onSeatHover: (seat: string | null) => setSeatHover(seat),
       inset: step === "seats" ? PANEL + 24 : 0,
       onArrived: (scene: Scene) => setArrived(scene),
-      onFlown: () => setFlown(true),
     } satisfies Partial<JourneyLink>);
   });
 
@@ -479,7 +475,7 @@ function Journey3D({
     <div className="journey">
       <section ref={stage} className="journey-stage relative overflow-clip" aria-label="Your booking, on the plane">
         <div ref={host} className="absolute inset-0 select-none">
-          <JourneyScene link={link} host={host} paused={kioskReady && (flown || reloaded)} />
+          <JourneyScene link={link} host={host} paused={false} />
         </div>
 
         {/* 1. The cabin, on the plane */}

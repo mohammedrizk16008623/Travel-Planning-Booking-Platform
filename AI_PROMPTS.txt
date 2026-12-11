@@ -2903,3 +2903,28 @@ How the output was used:
   the plane is carried to a spot low over the terminal's roof.
 - Checked on a temporary local preview page with a made-up booking (deleted).
 ================================================
+
+================================================
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22, PAY-01
+
+Prompt:
+(With a screenshot) The kiosk looks 2D, the sky above the hall does not
+match the window, the plane freezes, only a few clouds around it, the
+airport picture is low quality. Give image prompts, then rework it.
+
+How the output was used:
+- JourneyScene: the sky is no longer shrunk into the glass (it stays full,
+  with all its clouds, matching the sky above the hall); the plane itself
+  shrinks into the distance, is carried low over the terminal and flies on
+  until it leaves the window. The scene keeps running on the kiosk step.
+- kioskRig.ts (shared checkout scene): optional `whole` view showing the
+  whole machine in 3D from its left; pay buttons are placed by all four
+  projected corners; in the whole view the whole screen is the pay button.
+  The hotel checkout is unchanged.
+- Image prompts for a terminal interior and an apron panorama given to the
+  student; the images themselves are still to come.
+- Checked on a temporary local preview page with a made-up booking (deleted).
+================================================

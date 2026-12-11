@@ -141,8 +141,8 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
     l.onStage = setStage;
     l.onLive = () => setLive(true);
     l.payEl = payButton.current;
-    // Its screen, until the pass prints; then down to the slot it comes out of
-    l.scrolled = () => (l.stage === "printing" || l.stage === "take" || l.stage === "done" ? 0.55 : 0);
+    // The whole machine, standing in the hall: its screen and its slot both in view
+    l.whole = true;
   }, []);
 
   // The room comes in as if the view had been the sky through its window all
