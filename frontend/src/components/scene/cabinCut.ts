@@ -9,6 +9,8 @@
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import {
+  cameraPosition,
+  clamp,
   color,
   dot,
   exp,
@@ -50,6 +52,10 @@ export type TopView = {
    * floor, and an extra scale upwards; optionally how much of its furniture
    * is left (1 all of it, 0 dissolved away, the floor and walls staying). None by default: as built */
   fold?: { at: ArrayLike<number>; scale: ArrayLike<number>; tall: ArrayLike<number>; size?: ArrayLike<number> } | null;
+  /** 0 the chosen class's outline up over the seats, 1 its side nearer the
+   * camera down on the floor just outside the window seats (for a low view
+   * across the seats, so it does not cross them); 0 by default */
+  low?: number;
 };
 
 /** The cabin, end to end, in spans that can each be squeezed or stretched
@@ -65,6 +71,8 @@ const SPANS_BUILT: { id: CabinId | null; from: number; to: number }[] = [
 export const CABIN_SPANS = SPANS_BUILT.map((span) => ({ ...span, from: span.from - CX, to: span.to - CX }));
 /** The cabin floor's top (model y), what folded furniture stands on */
 const CABIN_FLOOR = -0.75;
+// How far out the chosen class's outline runs on the floor beside the window seats (TopView.low)
+const PICK_LOW_EDGE = 1.88;
 
 let cabinFile: Promise<GLTF> | null = null;
 export const loadCabin = () => (cabinFile ??= new GLTFLoader().loadAsync(CABIN_MODEL));
@@ -444,6 +452,7 @@ export function makeCutaway(mode: CutMode) {
   const scatter = fract(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189));
   const kept = stays.and(scatter.lessThan(left));
   const pickedOn = uniform(0);
+  const pickLow = uniform(0);
 
   // In the cabin's own axes, so it stays lit from the viewer's side as it turns
   const light = uniform(new THREE.Vector3(-0.25, 0.75, -0.6).normalize());
@@ -637,16 +646,22 @@ export function makeCutaway(mode: CutMode) {
     outlineOf(walled, false);
     if (mode === "top") {
       // The chosen class's outline, gliding from one to the next
-      const p = new THREE.PlaneGeometry(26, 6);
+      const p = new THREE.PlaneGeometry(26, 6, 1, 60);
       p.rotateX(-Math.PI / 2);
       p.translate(0.4, 1.0, 0);
       geoms.push(p);
       const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: false });
       m.name = "cabin-pick";
+      // With `low`, the half nearer the camera slopes down to the floor, its
+      // edge moved out past the window seats
+      const near = toModel.mul(vec4(cameraPosition, 1)).z.sign();
+      const out = clamp(positionLocal.z.mul(near).div(PICK_LOW_EDGE), 0, 1);
+      m.positionNode = positionLocal.sub(vec3(0, pickLow.mul(out).mul(1.0 - CABIN_FLOOR - 0.03), 0));
       const mid = picked.x.add(picked.y).mul(0.5);
       const wide = picked.y.sub(picked.x).mul(0.5);
+      const half = select(q.z.mul(near).greaterThan(0), mix(float(1.62), float(PICK_LOW_EDGE), pickLow), float(1.62));
       const c = q.x.sub(mid).abs().sub(wide).add(0.42);
-      const e = q.z.abs().sub(1.62).add(0.42);
+      const e = q.z.abs().sub(half).add(0.42);
       const d = c.max(0).mul(c.max(0)).add(e.max(0).mul(e.max(0))).sqrt().add(c.max(e).min(0)).sub(0.42);
       const line = d.abs();
       const aa = fwidth(d).max(0.0001);
@@ -761,6 +776,7 @@ export function makeCutaway(mode: CutMode) {
     state.pickB += (pb - state.pickB) * glide;
     picked.value.set(state.pickA, state.pickB);
     pickedOn.value = THREE.MathUtils.smoothstep(view.open, 0.72, 1);
+    pickLow.value = view.low ?? 0;
     return shown;
   };
 

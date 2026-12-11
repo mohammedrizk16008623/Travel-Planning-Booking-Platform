@@ -2831,3 +2831,24 @@ How the output was used:
   ("12A", "Window") or a dashed empty one, and a status line; the back link
   moved into the sheet's action zone.
 ================================================
+
+================================================
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22
+
+Prompt:
+Seat step panel tweaks (one ticket split into back and on buttons, seat
+box only once a seat is picked, a clear "Add details" button), and lower
+the chosen class's pink outline in the seat view so it does not cover the
+window seats.
+
+How the output was used:
+- Seat step: the back and on buttons as one split ticket; the seat box
+  shows only with a seat; missing details as an outlined button.
+- cabinCut.ts (shared home scene): optional TopView.low; at 1 the outline's
+  side nearer the camera slopes down to the floor just past the window
+  seats. The home page passes none and is unchanged; the journey sets it
+  as the camera goes down to the seats.
+================================================

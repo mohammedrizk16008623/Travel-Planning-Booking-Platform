@@ -745,6 +745,8 @@ function makeRig() {
       lifted: d ? d.zone : null,
       wide: roofWide,
       fold: foldOn ? folded : null,
+      // Looking across the seats, the outline's near side drops to the floor
+      low: roofWide,
     });
 
     // Class names by their cabins, just off the fuselage, one side then the
