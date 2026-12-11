@@ -803,6 +803,40 @@ nav:has(~ #main-content .journey-stage) {
   }
 }
 
+/* No 3D here: the kiosk as a flat panel beside the title (under it on a
+   phone), on the plain sky */
+.terminal-hall[data-flat] {
+  display: grid;
+  align-content: center;
+  gap: 2rem;
+  height: auto;
+  min-height: var(--hall-h);
+  padding: 2rem max(1.25rem, 5vw);
+  background: var(--color-sky);
+}
+.terminal-hall[data-flat] .terminal-title {
+  position: static;
+  width: auto;
+}
+.terminal-hall[data-flat] .terminal-line {
+  opacity: 1;
+  scale: 1;
+  translate: 0 0;
+}
+.terminal-flat {
+  width: 100%;
+  max-width: 30rem;
+  padding: 1.25rem;
+}
+@media (min-width: 48rem) {
+  .terminal-hall[data-flat] {
+    grid-template-columns: minmax(0, 34rem) minmax(0, 30rem);
+    justify-content: center;
+    align-items: center;
+    column-gap: 4rem;
+  }
+}
+
 /* The card, slid into the kiosk's reader. Its box is the reader on screen. */
 .pay-card {
   position: absolute;

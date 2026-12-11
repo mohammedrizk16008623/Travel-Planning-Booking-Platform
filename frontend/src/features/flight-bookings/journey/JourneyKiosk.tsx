@@ -30,6 +30,7 @@ import { TicketDownload } from "../components/TicketActions";
 import { money } from "../format";
 import type { FlightBookingDetail, FlightConfirmation, FlightTicket } from "../types";
 import { ui } from "../ui";
+import { SceneGuard } from "./SceneGuard";
 
 const KioskScene = dynamic(() => import("@/components/checkout/KioskScene"), { ssr: false });
 
@@ -89,16 +90,20 @@ function beep() {
 }
 
 /** Where the kiosk stands, as shares of the hall: on a wide screen close
- * up on the right, its screen the biggest thing in view and its foot below
- * the window, seen from just over the screen and a little from its right,
- * the glass and the plane landing outside off to the left; on a phone in
- * the middle */
+ * up right of the middle, its screen the biggest thing in view and its foot
+ * below the window, seen from just over the screen and a little from its
+ * right, the glass and the plane landing outside off to the left (on a
+ * narrower window smaller, so the whole screen shows, clear of the title);
+ * on a phone in the middle */
 const STAND = {
-  wide: { base: 1.9, tall: 1.75, x: 0.72, eye: 1.25, turn: 18 },
-  narrow: { base: 0.9, tall: 0.6, x: 0.5, eye: 1.0, turn: 10 },
+  wide: { base: 1.9, tall: 1.75, x: 0.58, eye: 1.25, turn: 18, span: 0.52, clear: 0.38 },
+  narrow: { base: 0.9, tall: 0.6, x: 0.5, eye: 1.0, turn: 10, span: 0.94 },
 };
 
 const WIDE = "(min-width: 48rem)";
+// With no 3D here (or with ?flat in the address, to try it), or once the
+// hall has not come in after this long (ms), the kiosk is a flat panel
+const FLAT_AFTER = 12_000;
 const wideNow = (change: () => void) => {
   const m = window.matchMedia(WIDE);
   m.addEventListener("change", change);
@@ -170,9 +175,12 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState(false);
+  const [flat, setFlat] = useState<false | "late" | "off">(false);
+  const plain = flat === "off" || (flat === "late" && !live);
   const names = booking.passengers.map((p) => `${p.firstName} ${p.lastName}`.trim());
   const total = money(booking.price.totalPrice, booking.price.currency);
   const first = booking.segments[0];
+  const flatPass = passFrom(first, leadName(names), booking.bookingReference ?? "PENDING", "");
 
   const link = useRef<KioskLink>({
     stage: resumePayment ? "paying" : "idle",
@@ -248,6 +256,19 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
     const show = setTimeout(() => setTitled(true), 2200);
     return () => clearTimeout(show);
   }, [live, titled]);
+
+  // No 3D here, or the hall slow to come: the flat kiosk
+  useEffect(() => {
+    if (live) return;
+    const canvas = document.createElement("canvas");
+    const off = new URLSearchParams(window.location.search).has("flat") || !("gpu" in navigator || canvas.getContext("webgl2"));
+    const late = setTimeout(() => setFlat(off ? "off" : "late"), off ? 0 : FLAT_AFTER);
+    return () => clearTimeout(late);
+  }, [live]);
+  // On the flat kiosk, the passes come into view once they are in
+  useEffect(() => {
+    if (plain && ticket && done.current) done.current.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [plain, ticket]);
 
   // Paid and confirmed: the real pass goes to the printer, with a beep
   const confirmed = useCallback(async () => {
@@ -341,14 +362,14 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
   const paying = phase === "card" || phase === "stripe" || phase === "waiting";
   const form =
     session && stripePromise && phase === "stripe" ? (
-      <Elements stripe={stripePromise} options={{ clientSecret: session.clientSecret, appearance: wide ? ON_SCREEN : ON_PAPER }}>
-        <CardForm paymentId={session.paymentId} total={total} onScreen={wide} onSent={sent} onCancel={cancel} />
+      <Elements stripe={stripePromise} options={{ clientSecret: session.clientSecret, appearance: wide && !plain ? ON_SCREEN : ON_PAPER }}>
+        <CardForm paymentId={session.paymentId} total={total} onScreen={wide && !plain} onSent={sent} onCancel={cancel} />
       </Elements>
     ) : null;
 
   return (
     <div>
-      <section className="terminal-hall" aria-label="Check-out kiosk">
+      <section className="terminal-hall" aria-label="Check-out kiosk" data-flat={plain ? "" : undefined}>
         {/* The sky's part of the window, for the plane's scene: the hall's
             scene keeps it where its camera sees the sky */}
         <div ref={glass} className="hall-sky" aria-hidden />
@@ -356,7 +377,11 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
         {/* The hall itself, the airport outside its glass and the kiosk in front of it */}
         <div className="terminal-kiosk">
           <div ref={host} className="absolute inset-0 touch-pan-y select-none">
-            <KioskScene link={link} host={host} paused={false} plane />
+            {flat !== "off" && (
+              <SceneGuard onFail={() => setFlat("off")}>
+                <KioskScene link={link} host={host} paused={false} plane />
+              </SceneGuard>
+            )}
           </div>
           {/* The screen's PAY BY CARD is drawn on it (passArt.ts); this is the
               real button, unseen, which the scene keeps over that picture */}
@@ -375,7 +400,7 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
           />
           {/* Stripe's card form, over its frame on the screen */}
           <div ref={cardBox} className="terminal-card" style={{ visibility: "hidden" }}>
-            {wide && form}
+            {wide && !plain && form}
           </div>
           {/* The card, sliding into the kiosk's reader */}
           <div
@@ -392,7 +417,7 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
         </div>
 
         {/* What the hall is for, in its own space over the glass */}
-        <div className="terminal-title" data-away={paying || !titled ? "" : undefined}>
+        <div className="terminal-title" data-away={!plain && (paying || !titled) ? "" : undefined}>
           <p className="terminal-kicker">{printed || phase === "printed" ? "Payment OK" : "Check-out"}</p>
           <h2>{printed || phase === "printed" ? "You're going." : (
               <>
@@ -402,16 +427,63 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
           </h2>
           <p className="terminal-line">
             <span>
-            {!live
+            {!live && !plain
               ? "Bringing the kiosk over…"
               : printed || phase === "printed"
                 ? "Take your boarding pass from the kiosk. The e-ticket is below."
                 : phase === "failed"
                   ? "Tap Pay by card on the kiosk's screen to try another card."
-                  : "Check your trip on the kiosk, then tap Pay by card on its screen."}
+                  : plain
+                    ? "Check your trip, then tap Pay by card."
+                    : "Check your trip on the kiosk, then tap Pay by card on its screen."}
             </span>
           </p>
         </div>
+
+        {/* No 3D here: the kiosk's screen as a flat panel, with a real button */}
+        {plain && (
+          <div className="terminal-flat panel bg-cream-light">
+            <p className={ui.kicker}>Your trip</p>
+            <p className="font-display text-3xl font-extrabold italic tracking-[-0.03em] text-navy">
+              {first.origin.iata} <span className="text-magenta" aria-hidden>→</span>
+              <span className="sr-only">to</span> {first.destination.iata}
+            </p>
+            <p className="text-sm text-navy/70">
+              {flatPass.fromCity} to {flatPass.toCity}, {first.flightNumber}
+            </p>
+            <dl className={`${ui.facts} mt-4`}>
+              <div>
+                <dt className={ui.kicker}>Lead passenger</dt>
+                <dd className="font-bold text-navy">{leadName(names)}</dd>
+              </div>
+              <div>
+                <dt className={ui.kicker}>Cabin</dt>
+                <dd className="font-bold text-navy">{first.cabinClass}</dd>
+              </div>
+              <div>
+                <dt className={ui.kicker}>Seat</dt>
+                <dd className="font-bold text-navy">{flatPass.seat}</dd>
+              </div>
+            </dl>
+            <p className={`${ui.stat} mt-4`}>{total}</p>
+            {error && <p className={`${ui.note} mt-4`}>{error}</p>}
+            <div className="mt-5">
+              {phase === "review" || phase === "failed" ? (
+                <button type="button" className="btn-slant" disabled={busy} onClick={pay}>
+                  <span>{busy ? "Opening…" : phase === "failed" ? "Try another card" : "Pay by card"}</span>
+                </button>
+              ) : phase === "card" ? (
+                <p className="text-sm font-bold text-navy">Opening the card form…</p>
+              ) : phase === "stripe" ? (
+                form
+              ) : phase === "waiting" ? (
+                <p className="text-sm font-bold text-navy">Contacting the bank…</p>
+              ) : (
+                <p className="text-sm font-bold text-navy">Payment OK. Your boarding passes are below.</p>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* What the screen shows, for a screen reader */}
         <div className="sr-only">
@@ -428,7 +500,7 @@ export function JourneyKiosk({ booking, resumePayment, zoom, windowRef }: Props)
       </section>
 
       {/* On a phone, the card form under the kiosk */}
-      {!wide && form && <div className="panel mx-4 my-6 bg-cream-light p-4">{form}</div>}
+      {!wide && !plain && form && <div className="panel mx-4 my-6 bg-cream-light p-4">{form}</div>}
 
       {ticket && (
         <div ref={done} className="relative mx-auto w-full max-w-6xl scroll-mt-28 space-y-10 bg-cream px-4 py-12 sm:px-8">

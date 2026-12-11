@@ -8,9 +8,9 @@
 // out to as long as its rows need (seatDeck.ts: the cabin model's own seats
 // laid out from the real seat map), and the camera glides down over it. When
 // the seats are done the cabin folds back as it was, the camera comes back
-// out and the roof closes. Then it comes in to land: it levels off, lowers
-// its gear and sinks out of the sky through the clouds below, which part
-// left and right for it, and the terminal's glass wall comes up round the
+// out and the roof closes. Then it comes in to land: it levels off and
+// glides down out of the sky into the clouds below (its gear stays up until
+// the landing outside the hall), and the terminal's glass wall comes up round the
 // view, the sky far off through it with only its high clouds (the hall's own
 // scene lands the plane on the runway outside). Everything moves from refs
 // read every frame.
@@ -117,8 +117,8 @@ type FoldPlan = { chosen: number; open: number; shrink: number; rank: number[] }
 const PULL = 1.1;
 // Coming down through the clouds to land, as the roof closes (seconds from
 // then), the way the home page's camera sinks into its cloud deck: the plane
-// levels off (turned `view` to show a little of its belly) and lowers its
-// gear; the camera sinks with it, so the sky's cloud horizon comes up
+// levels off (turned `view` to show a little of its belly, gear still up);
+// the camera sinks with it, so the sky's cloud horizon comes up
 // (`horizon`, frame heights, and the sea swelling by `sea`), every cloud
 // rises up the frame (`clouds`) and the low ones, under the frame's `low`
 // line, blow apart to the sides; the near deck comes up from under the frame
@@ -130,7 +130,6 @@ const PULL = 1.1;
 // on (`deckOn`), and the hall is there
 const DESCEND = {
   level: [0.15, 1.4],
-  gear: [0.5, 1.7],
   sink: [0.2, 3.2],
   part: [0.4, 2.4],
   fall: [1.2, 3.1],
@@ -633,7 +632,8 @@ function makeRig() {
     const landing = s.shown !== "away" ? -1 : s.phase === "pull" ? s.t / (s.still ? 0.01 : 1) : DESCEND.end;
     const level = landing < 0 ? 0 : win(landing, DESCEND.level);
     if (level > 0) cur.body.quaternion.slerp(levelQ, level);
-    plane.gear.current = landing < 0 ? 0 : win(landing, DESCEND.gear);
+    // (Its wheels stay up up here: they come down for the landing outside the hall)
+    plane.gear.current = 0;
     lowApart.current = landing >= 0 ? win(landing, DESCEND.part) : s.still ? 0 : THREE.MathUtils.damp(lowApart.current, 0, 2, dt);
     // (After a reload the hall is up already: nothing left to see land)
     if (landing >= 0 && s.phase === "pull" && l.windowEl) {

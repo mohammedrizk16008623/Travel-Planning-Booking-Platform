@@ -39,8 +39,11 @@ export type KioskLink = {
   whole?: boolean;
   /** Where the machine stands in the window, as shares of its size: its
    * base's height and its own height, its middle across; the eye height it
-   * is seen from (metres), and how far round to its right (degrees) */
-  stand?: { base: number; tall: number; x: number; eye: number; turn: number };
+   * is seen from (metres), and how far round to its right (degrees).
+   * Optional: at most `span` of the window's width for the machine (on a
+   * narrower window it stands smaller, its top where it was), and the share
+   * of the width at the left it keeps `clear` of (for words over the glass) */
+  stand?: { base: number; tall: number; x: number; eye: number; turn: number; span?: number; clear?: number };
   /** 0 in the sky, 1 come out of it to the machine (eased by the scene) */
   near?: number;
   /** In the room: a plane lands on the runway outside as the view comes out
@@ -140,6 +143,25 @@ const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 type Stand = NonNullable<KioskLink["stand"]>;
 const STAND: Stand = { base: 0.93, tall: 0.8, x: 0.72, eye: 0.9, turn: 15 };
+// How wide the machine looks for its height as the room stands it (a share
+// of the window's height, measured on screen), for Stand.span
+const MACHINE_WIDE = 0.46;
+const fitted: Stand = { ...STAND };
+/** The stand, made smaller and moved across so the machine fits Stand.span
+ * and Stand.clear (unchanged without them) */
+function fitStand(st: Stand, aspect: number): Stand {
+  if (st.span === undefined && st.clear === undefined) return st;
+  const span = st.span ?? 1;
+  const across = (MACHINE_WIDE * st.tall) / aspect;
+  const tall = across > span ? (st.tall * span) / across : st.tall;
+  const half = Math.min(across, span) / 2;
+  fitted.tall = tall;
+  fitted.base = st.base - st.tall + tall;
+  fitted.x = Math.min(Math.max(st.x, (st.clear ?? 0) + half), 0.98 - half);
+  fitted.eye = st.eye;
+  fitted.turn = st.turn;
+  return fitted;
+}
 type Pose = { pos: THREE.Vector3; yaw: number; pitch: number; vp: THREE.Vector2 };
 const makePose = (): Pose => ({ pos: new THREE.Vector3(), yaw: 0, pitch: 0, vp: new THREE.Vector2(0.5, 0.5) });
 function blend(a: Pose, b: Pose, k: number) {
@@ -152,7 +174,8 @@ function blend(a: Pose, b: Pose, k: number) {
  * at eye height, the horizon there; its distance from the machine's height
  * in the window, turned `turn` round to its right, and the view swung left
  * by as much as puts the machine `x` across */
-function restPose(st: Stand, aspect: number, out: Pose) {
+function restPose(stand: Stand, aspect: number, out: Pose) {
+  const st = fitStand(stand, aspect);
   out.vp.set(0.5, st.base - (st.eye * st.tall) / BODY_TALL);
   const depth = BODY_TALL / (st.tall * HALL_PER);
   const lat = (st.x - 0.5) * aspect * HALL_PER * depth;

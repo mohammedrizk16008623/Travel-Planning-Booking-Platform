@@ -3088,3 +3088,32 @@ How the output was used:
 - Checked on the local preview page at 1920x945 and a phone width. The real
   Stripe payment was not run here.
 ================================================
+
+================================================
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22, PAY-01, FLT-23
+
+Prompt:
+Push the kiosk further left, it feels too far right. The screens matter, so
+make sure they show whole over the background at small resolutions. Make
+sure the normal UI and the 3D fallback look fine, especially on mobile. No
+landing gear out over the clouds, only when it lands.
+
+How the output was used:
+- The kiosk stands further left on wide screens. On narrower windows it
+  stands smaller so its whole screen shows and keeps clear of the title
+  (optional `span` and `clear` on the kiosk's stand in
+  components/checkout/kioskRig.ts; the hotel checkout does not pass them).
+- The plane keeps its wheels up in the sky; they come down only for the
+  landing outside the hall.
+- If the device has no WebGPU or WebGL2, or the hall has not appeared after
+  12 seconds, the kiosk step shows a flat panel with the trip, the total and
+  a real Pay by card button, and the card form inside it. `?flat` in the
+  address forces it for testing. A 3D scene that throws no longer takes the
+  page down (journey/SceneGuard.tsx).
+- Checked on the local preview page at 1920x945, 1280x720, 793x894 and a
+  phone, with the forced WebGL2 fallback (`?webgl`) and `?flat`. The real
+  Stripe payment was not run here.
+================================================

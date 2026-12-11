@@ -33,6 +33,7 @@ import { ui } from "../ui";
 import "./journey.css";
 import { JourneyKiosk } from "./JourneyKiosk";
 import { RouteChart } from "./RouteChart";
+import { SceneGuard } from "./SceneGuard";
 import { draftProblems, emptyDraft, PassengerCard, PoliciesCard, type Draft } from "./PassengerCard";
 import type { JourneyLink, Leg, Scene, SeatMap, SeatShow } from "./types";
 
@@ -475,7 +476,9 @@ function Journey3D({
     <div className="journey">
       <section ref={stage} className="journey-stage relative overflow-clip" aria-label="Your booking, on the plane">
         <div ref={host} className="absolute inset-0 select-none">
-          <JourneyScene link={link} host={host} paused={false} />
+          <SceneGuard>
+            <JourneyScene link={link} host={host} paused={false} />
+          </SceneGuard>
         </div>
 
         {/* 1. The cabin, on the plane */}
