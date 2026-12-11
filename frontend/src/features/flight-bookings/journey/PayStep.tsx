@@ -94,6 +94,13 @@ export function PayStep({ booking }: { booking: FlightBookingDetail }) {
       .then((created) => {
         if (!created.clientSecret || !created.paymentId) throw new Error("Incomplete payment information was returned.");
         openedPayments.set(booking.id, created.paymentId);
+        // PAY-01: keep the id in the address too, so a hard reload resumes
+        // this payment instead of asking for a second one (refused with 409)
+        const url = new URL(window.location.href);
+        if (url.searchParams.get("payment_id") !== created.paymentId) {
+          url.searchParams.set("payment_id", created.paymentId);
+          window.history.replaceState(window.history.state, "", url);
+        }
         setSession(created);
       })
       .catch((cause) => setError(errorMessage(cause)));
