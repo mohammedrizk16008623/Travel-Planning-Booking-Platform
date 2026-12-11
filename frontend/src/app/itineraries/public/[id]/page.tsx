@@ -93,7 +93,7 @@ async function PublicItineraryView({ params }: { params: Params }) {
           )}
           {saved !== null && <FavouriteButton type="itinerary" id={itinerary.id} saved={saved} />}
           {/* GEN-09: anyone signed in, but the author, can report the trip */}
-          {user && !mine && <ReportButton contentType="itinerary" contentId={itinerary.id} />}
+          {user?.role === "user" && !mine && <ReportButton contentType="itinerary" contentId={itinerary.id} />}
         </div>
       </section>
 
