@@ -2683,6 +2683,24 @@ Verification:
 Date: 2026-12-11
 Student: Ahmed Maher Elsafty
 Tool: OpenAI Codex
+Related Requirement: FLT-17, GEN-06
+
+Prompt:
+Implement FLT-17 in its own stacked frontend branch. Link selectable search
+cabins to a public details page that shows the airline and flight number,
+airport-local times and IANA zones, duration, current status, every cabin's
+fare, remaining seats and baggage allowance, plus cancellation tiers.
+
+How the output was used:
+- Added the public dynamic flight-details route and search result handoff.
+- Added loading, not-found, API error and non-bookable states.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
 Related Requirement: FLT-12
 
 Prompt:
