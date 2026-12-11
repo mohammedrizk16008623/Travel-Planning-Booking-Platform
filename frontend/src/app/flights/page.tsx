@@ -6,8 +6,9 @@ import type { Airport, FlightSearchResponse } from "@/features/flights/types";
 import { flightUi as ui } from "@/features/flights/ui";
 import { errorMessage } from "@/features/platform/errors";
 import { serverApi } from "@/features/platform/server";
+import { PageLoading } from "@/components/site/PageLoading";
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
-export default function FlightsPage({ searchParams }: { searchParams: SearchParams }) { return <main className={ui.page}><Suspense fallback={<p role="status" className={ui.muted}>Loading flight search…</p>}><Content searchParams={searchParams} /></Suspense></main>; }
+export default function FlightsPage({ searchParams }: { searchParams: SearchParams }) { return <main className={ui.page}><Suspense fallback={<PageLoading label="Loading flight search…" />}><Content searchParams={searchParams} /></Suspense></main>; }
 async function Content({ searchParams }: { searchParams: SearchParams }) {
   const search = normalizeFlightSearch(await searchParams); let airports: Airport[];
   try { airports = await serverApi<Airport[]>("/airports"); } catch (error) { return <p className={ui.error}>{errorMessage(error)}</p>; }

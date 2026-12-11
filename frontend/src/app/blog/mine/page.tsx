@@ -17,6 +17,7 @@ import type { PostStatus } from "@/features/blog/types";
 import { ui } from "@/features/blog/ui";
 import { isRegisteredUser } from "@/features/blog/viewer";
 import { requireUser } from "@/features/platform/server";
+import { PageLoading } from "@/components/site/PageLoading";
 
 export const metadata: Metadata = { title: "My posts" };
 
@@ -28,7 +29,7 @@ export default function MyPostsPage({ searchParams }: PageProps<"/blog/mine">) {
     <main className={ui.page}>
       {/* "Write a post" is in the blog menu above every blog page. */}
       <h1 className={`${ui.h1} mb-6`}>My posts</h1>
-      <Suspense fallback={<div className={`${ui.skeleton} h-64 w-full`} aria-busy="true" />}>
+      <Suspense fallback={<PageLoading label="Loading your posts" />}>
         <MyPosts searchParams={searchParams} />
       </Suspense>
     </main>

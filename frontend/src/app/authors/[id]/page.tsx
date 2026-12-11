@@ -8,6 +8,7 @@ import { Pagination } from "@/features/blog/components/Pagination";
 import { PostCard } from "@/features/blog/components/PostCard";
 import { formatDate, isObjectId } from "@/features/blog/format";
 import { ui } from "@/features/blog/ui";
+import { PageLoading } from "@/components/site/PageLoading";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -18,7 +19,7 @@ type SearchParams = Record<string, string | string[] | undefined>;
 export default function AuthorPage({ params, searchParams }: PageProps<"/authors/[id]">) {
   return (
     <main className={ui.page}>
-      <Suspense fallback={<div className={`${ui.skeleton} h-64 w-full`} aria-busy="true" />}>
+      <Suspense fallback={<PageLoading label="Loading the author" />}>
         <AuthorContent params={params} searchParams={searchParams} />
       </Suspense>
     </main>

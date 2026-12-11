@@ -1,11 +1,8 @@
 import { ui } from "../ui";
+import { PageLoading } from "@/components/site/PageLoading";
 
 export function Loading({ label = "Loading…" }: { label?: string }) {
-  return (
-    <p role="status" className={`${ui.label} py-10`}>
-      {label}
-    </p>
-  );
+  return <PageLoading label={label} />;
 }
 
 export function Problem({ message }: { message: string }) {

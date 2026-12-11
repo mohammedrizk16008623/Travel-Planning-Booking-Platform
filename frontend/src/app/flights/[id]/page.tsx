@@ -11,12 +11,13 @@ import { flightUi as ui } from "@/features/flights/ui";
 import { FlightStatusNotice } from "@/features/flights/FlightStatusNotice";
 import { ApiError, errorMessage } from "@/features/platform/errors";
 import { serverApi } from "@/features/platform/server";
+import { PageLoading } from "@/components/site/PageLoading";
 
 type Params = Promise<{ id: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export default function FlightDetailsPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
-  return <main className={ui.page}><Suspense fallback={<p role="status">Loading flight details…</p>}><Details params={params} searchParams={searchParams} /></Suspense></main>;
+  return <main className={ui.page}><Suspense fallback={<PageLoading label="Loading flight details…" />}><Details params={params} searchParams={searchParams} /></Suspense></main>;
 }
 
 async function Details({ params, searchParams }: { params: Params; searchParams: SearchParams }) {

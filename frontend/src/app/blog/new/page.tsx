@@ -6,6 +6,7 @@ import { PostEditor } from "@/features/blog/components/PostEditor";
 import { ui } from "@/features/blog/ui";
 import { isRegisteredUser } from "@/features/blog/viewer";
 import { requireUser } from "@/features/platform/server";
+import { PageLoading } from "@/components/site/PageLoading";
 
 export const metadata: Metadata = { title: "Write a post" };
 
@@ -14,7 +15,7 @@ export default function NewPostPage() {
   return (
     <main className={ui.pageNarrow}>
       <h1 className={`${ui.h1} mb-6`}>Write a post</h1>
-      <Suspense fallback={<div className={`${ui.skeleton} h-96 w-full`} aria-busy="true" />}>
+      <Suspense fallback={<PageLoading label="Loading the editor" />}>
         <NewPostForm />
       </Suspense>
     </main>

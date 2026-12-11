@@ -12,6 +12,7 @@ import { SortSelect } from "@/features/blog/components/SortSelect";
 import { isPostSort } from "@/features/blog/sorts";
 import type { PostSort } from "@/features/blog/types";
 import { ui } from "@/features/blog/ui";
+import { PageLoading } from "@/components/site/PageLoading";
 
 export const metadata: Metadata = {
   title: "Travel blog",
@@ -162,13 +163,5 @@ async function SearchAndResults({
 }
 
 function ResultsSkeleton() {
-  return (
-    <div className="flex flex-col gap-4" aria-busy="true">
-      <div className={`${ui.skeleton} h-10 w-full`} />
-      {[0, 1, 2].map((i) => (
-        <div key={i} className={`${ui.skeleton} h-28 w-full`} />
-      ))}
-      <span className="sr-only">Loading posts…</span>
-    </div>
-  );
+  return <PageLoading label="Loading posts" />;
 }
