@@ -8,6 +8,8 @@ export interface NormalizedFlightSearch {
   departureAirport: string; arrivalAirport: string; departureDate: string; returnDate: string;
   adults: number; children: number; infants: number; cabinClass: CabinClass | ""; page: number; returnPage: number;
   minPrice: string; maxPrice: string; sortBy: "price" | "duration" | "departureTime";
+  /** FLT-12: the outbound fare picked on a round-trip search, kept while the return is chosen */
+  outbound: string; outboundCabin: CabinClass | "";
 }
 export function normalizeFlightSearch(params: FlightSearchParams): NormalizedFlightSearch {
   const rawCabin = (first(params.cabinClass) ?? first(params.cabin) ?? "").trim();
@@ -18,6 +20,7 @@ export function normalizeFlightSearch(params: FlightSearchParams): NormalizedFli
     adults: integer(first(params.adults), 1, 1), children: integer(first(params.children), 0, 0), infants: integer(first(params.infants), 0, 0), cabinClass: cabinAliases[rawCabin.toLowerCase()] ?? "",
     page: integer(first(params.page), 1, 1), returnPage: integer(first(params.returnPage), 1, 1),
     minPrice: (first(params.minPrice) ?? "").trim(), maxPrice: (first(params.maxPrice) ?? "").trim(), sortBy: sort === "price" || sort === "duration" ? sort : "departureTime",
+    outbound: (first(params.outbound) ?? "").trim(), outboundCabin: cabinAliases[(first(params.outboundCabin) ?? "").trim().toLowerCase()] ?? "",
   };
 }
 export function validateFlightSearch(search: NormalizedFlightSearch): string[] {
@@ -34,6 +37,8 @@ export function backendSearchQuery(search: NormalizedFlightSearch): string {
 }
 export function publicSearchQuery(search: NormalizedFlightSearch, overrides: Partial<Record<"page" | "returnPage", number>> = {}): string {
   const query = new URLSearchParams({ from: search.departureAirport, to: search.arrivalAirport, depart: search.departureDate, adults: String(search.adults), children: String(search.children), infants: String(search.infants), sortBy: search.sortBy, page: String(overrides.page ?? search.page) });
-  if (search.returnDate) { query.set("return", search.returnDate); query.set("returnPage", String(overrides.returnPage ?? search.returnPage)); } if (search.cabinClass) query.set("cabin", search.cabinClass); if (search.minPrice) query.set("minPrice", search.minPrice); if (search.maxPrice) query.set("maxPrice", search.maxPrice); return query.toString();
+  if (search.returnDate) { query.set("return", search.returnDate); query.set("returnPage", String(overrides.returnPage ?? search.returnPage)); } if (search.cabinClass) query.set("cabin", search.cabinClass); if (search.minPrice) query.set("minPrice", search.minPrice); if (search.maxPrice) query.set("maxPrice", search.maxPrice);
+  if (search.returnDate && search.outbound && search.outboundCabin) { query.set("outbound", search.outbound); query.set("outboundCabin", search.outboundCabin); }
+  return query.toString();
 }
 export function formatDuration(minutes: number): string { const total = Math.max(0, Math.round(minutes)); const hours = Math.floor(total / 60); return hours ? `${hours}h ${total % 60}m` : `${total}m`; }
