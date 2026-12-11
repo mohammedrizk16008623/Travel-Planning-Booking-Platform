@@ -4,13 +4,14 @@ import type { NormalizedFlightSearch } from "./search";
 import { formatDuration, publicSearchQuery } from "./search";
 import { flightUi as ui } from "./ui";
 
-export function SearchResults({ page, search }: { page: FlightSearchPage; search: NormalizedFlightSearch }) {
-  if (!page.items.length) return <section className={`${ui.card} text-center`}><h2 className={ui.subtitle}>No flights found</h2><p className={ui.muted}>Try another date or route.</p></section>;
-  return <section className="space-y-5"><div><p className={ui.eyebrow}>{page.total} matching flights</p><h2 className={ui.subtitle}>Available flights</h2></div>
+export function SearchResults({ page, search, leg, title }: { page: FlightSearchPage; search: NormalizedFlightSearch; leg: "outbound" | "return"; title: string }) {
+  if (!page.items.length) return <section className={`${ui.card} text-center`}><h2 className={ui.subtitle}>No {title.toLowerCase()} found</h2><p className={ui.muted}>Try another date or route.</p></section>;
+  const current = leg === "outbound" ? search.page : search.returnPage;
+  return <section className="space-y-5"><div><p className={ui.eyebrow}>{page.total} matching flights</p><h2 className={ui.subtitle}>{title}</h2></div>
     {page.items.map((flight) => <article key={flight.id} className="panel grid gap-5 p-5 lg:grid-cols-[1fr_auto]">
       <div><p className={ui.eyebrow}>{flight.airline.name} - {flight.flightNumber}</p><h3 className={ui.subtitle}>{flight.departureAirport} to {flight.arrivalAirport}</h3><p className={ui.muted}>{flight.departureTimeLocal.date} {flight.departureTimeLocal.time} to {flight.arrivalTimeLocal.date} {flight.arrivalTimeLocal.time} ({formatDuration((Date.parse(flight.arrivalTimeUtc) - Date.parse(flight.departureTimeUtc)) / 60000)})</p></div>
       <div className="min-w-60 space-y-2">{flight.cabins.map((cabin) => <div key={cabin.id} className="flex justify-between gap-4 border-b border-navy/20 py-2"><span>{cabin.cabinClass}<small className="block">{cabin.availableSeats} seats</small></span><strong>{cabin.totalFare ?? cabin.price} {flight.currency}</strong></div>)}</div>
     </article>)}
-    <nav className="flex justify-between">{page.page > 1 ? <Link className="btn-slant-ghost" href={`/flights?${publicSearchQuery(search, page.page - 1)}`}>Previous</Link> : <span />}{page.page < page.totalPages ? <Link className="btn-slant-ghost" href={`/flights?${publicSearchQuery(search, page.page + 1)}`}>Next</Link> : null}</nav>
+    <nav className="flex justify-between">{current > 1 ? <Link className="btn-slant-ghost" href={`/flights?${publicSearchQuery(search, leg === "outbound" ? { page: current - 1 } : { returnPage: current - 1 })}`}>Previous</Link> : <span />}{current < page.totalPages ? <Link className="btn-slant-ghost" href={`/flights?${publicSearchQuery(search, leg === "outbound" ? { page: current + 1 } : { returnPage: current + 1 })}`}>Next</Link> : null}</nav>
   </section>;
 }

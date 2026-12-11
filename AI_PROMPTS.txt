@@ -2665,6 +2665,24 @@ Verification:
 Date: 2026-12-11
 Student: Ahmed Maher Elsafty
 Tool: OpenAI Codex
+Related Requirement: FLT-12
+
+Prompt:
+Extend FLT-11 in a separate FLT-12 stacked change. Add optional round-trip
+dates, distinct outbound and return result pagination, adult/child/infant
+counts with infant-to-adult validation, and the optional cabin-class filter.
+Send exactly the query format accepted by the backend.
+
+How the output was used:
+- Added round-trip search and typed-passenger query handling.
+- Added outbound/return result sections and focused validation tests.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
 Related Requirement: FLT-11, FLT-02, GEN-06
 
 Prompt:
