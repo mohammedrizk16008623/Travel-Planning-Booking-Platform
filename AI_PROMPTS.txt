@@ -3491,3 +3491,28 @@ Verification:
 Checked the links on a real flight in the browser. Type check, lint, the 51
 frontend tests and a production build passed.
 ================================================
+
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: PAY-01, FLT-22
+
+Prompt:
+The navbar over the check-out hall shows a different sky, and the pay page
+shows only a greyed Pay button with no card form.
+
+How the output was used:
+- The hall's 3D view now runs up under the navbar, so the navbar sits over
+  the hall's own sky. The camera still frames the room on the part below
+  the navbar (an optional KioskLink.top in the shared kiosk rig).
+- The pay page now says why Stripe's card form did not open instead of
+  showing an empty box: Stripe's own load error (with a plain note when the
+  frontend's publishable key and the server's secret key are from different
+  Stripe accounts), a blocked js.stripe.com, or a form that never came up,
+  with a link to the check-out page as a fallback.
+
+Verification:
+Checked the hall in the browser with and without a navbar-high strip. The
+publishable key loads Stripe's form on its own. Type check, lint, the 51
+frontend tests and a production build passed.
+================================================

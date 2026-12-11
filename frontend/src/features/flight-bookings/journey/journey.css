@@ -646,8 +646,7 @@ nav:has(~ #main-content .journey-stage) {
   position: relative;
   z-index: 15;
   overflow: clip;
-  margin-top: var(--lift);
-  min-height: calc(var(--stage-h) - var(--lift));
+  min-height: var(--stage-h);
 }
 /* Loading while the plane comes down: there, but unseen, and out of the
    page's flow so the page does not grow under the sky */
@@ -656,10 +655,14 @@ nav:has(~ #main-content .journey-stage) {
   inset: 0 0 auto;
   visibility: hidden;
 }
+/* It runs up under the navbar (the stage does), so the navbar is over the
+   hall's own sky; its scene frames the room below the padding (KioskLink.top) */
 .terminal-hall {
   --hall-h: max(36rem, calc(var(--stage-h) - var(--lift)));
   position: relative;
-  height: var(--hall-h);
+  box-sizing: border-box;
+  height: calc(var(--hall-h) + var(--lift));
+  padding-top: var(--lift);
 }
 /* The sky's part of the window, for the plane's scene; the hall's scene
    keeps it over the sky seen through the glass */
@@ -682,7 +685,7 @@ nav:has(~ #main-content .journey-stage) {
   position: absolute;
   z-index: 2;
   left: max(1.25rem, 5vw);
-  top: clamp(1.5rem, 9%, 6rem);
+  top: calc(var(--lift) + clamp(1.5rem, 9%, 6rem));
   width: min(31rem, 40%);
   pointer-events: none;
   color: var(--color-cream-light);
@@ -773,7 +776,7 @@ nav:has(~ #main-content .journey-stage) {
   .terminal-title {
     left: 1.25rem;
     right: 1.25rem;
-    top: 1.25rem;
+    top: calc(var(--lift) + 1.25rem);
     width: auto;
   }
   .terminal-title h2 {
@@ -808,8 +811,8 @@ nav:has(~ #main-content .journey-stage) {
   align-content: center;
   gap: 2rem;
   height: auto;
-  min-height: var(--hall-h);
-  padding: 2rem max(1.25rem, 5vw);
+  min-height: calc(var(--hall-h) + var(--lift));
+  padding: calc(var(--lift) + 2rem) max(1.25rem, 5vw) 2rem;
   background: var(--color-sky);
 }
 .terminal-hall[data-flat] .terminal-title {

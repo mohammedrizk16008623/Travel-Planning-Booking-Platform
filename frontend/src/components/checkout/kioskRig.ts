@@ -44,6 +44,10 @@ export type KioskLink = {
    * narrower window it stands smaller, its top where it was), and the share
    * of the width at the left it keeps `clear` of (for words over the glass) */
   stand?: { base: number; tall: number; x: number; eye: number; turn: number; span?: number; clear?: number };
+  /** In the room: pixels at the top of the window that sit under the
+   * site's navbar. The scene draws there too, but frames the room on what
+   * is below them, as if the window started under the navbar */
+  top?: number;
   /** 0 in the sky, 1 come out of it to the machine (eased by the scene) */
   near?: number;
   /** In the room: a plane lands on the runway outside as the view comes out
@@ -490,6 +494,8 @@ export function makeKioskRig(model: THREE.Object3D) {
   let pan = 0;
   let camera: THREE.PerspectiveCamera | null = null;
   let size = { width: 1, height: 1 };
+  /** The window's width over the height the room is framed in (KioskLink.top) */
+  const framed = (l: KioskLink | null | undefined) => size.width / Math.max(1, size.height - (l?.whole ? (l.top ?? 0) : 0));
   /** How far the view has come out of the sky to the machine
    * (KioskLink.near, over HALL.reveal seconds), and closed in on its screen
    * (KioskLink.look) */
@@ -520,6 +526,9 @@ export function makeKioskRig(model: THREE.Object3D) {
     const { width: W, height: H } = size;
     const aspect = W / H;
     if (link?.whole) {
+      const top = link.top ?? 0;
+      const Hf = H - top;
+      const aspect = framed(link);
       if (camera.fov !== HALL.fov) {
         camera.fov = HALL.fov;
         camera.far = HALL.far;
@@ -555,7 +564,9 @@ export function makeKioskRig(model: THREE.Object3D) {
       camera.position.copy(at.pos);
       camera.quaternion.setFromEuler(turn.set(at.pitch, at.yaw, 0));
       vp.copy(at.vp);
-      camera.setViewOffset(W, H, (0.5 - vp.x) * W, (0.5 - vp.y) * H + pan, W, H);
+      // Framed on the window below the navbar; the view runs on up under it
+      camera.aspect = aspect;
+      camera.setViewOffset(W, Hf, (0.5 - vp.x) * W, (0.5 - vp.y) * Hf + pan - top, W, H);
       camera.updateMatrixWorld();
       return;
     }
@@ -612,8 +623,8 @@ export function makeKioskRig(model: THREE.Object3D) {
    * far into the window as LAND.at from where the view comes to rest */
   const placePlane = (l: KioskLink) => {
     if (!room || landing < 0) return;
-    restPose(l.stand ?? STAND, size.width / size.height, rest);
-    const across = (LAND.at - 0.5) * (size.width / size.height) * HALL_PER;
+    restPose(l.stand ?? STAND, framed(l), rest);
+    const across = (LAND.at - 0.5) * framed(l) * HALL_PER;
     const [dx, dz] = [across * Math.cos(rest.yaw) - Math.sin(rest.yaw), -across * Math.sin(rest.yaw) - Math.cos(rest.yaw)];
     const line = ROOM.wall - (OUT.runway[0] + OUT.runway[1]) / 2;
     const stop = rest.pos.x + (dx * (line - rest.pos.z)) / dz;

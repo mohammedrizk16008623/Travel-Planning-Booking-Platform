@@ -142,6 +142,7 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
   const router = useRouter();
   const host = useRef<HTMLDivElement>(null);
   const glass = useRef<HTMLDivElement | null>(null);
+  const hall = useRef<HTMLElement>(null);
   const payButton = useRef<HTMLButtonElement>(null);
   const done = useRef<HTMLDivElement>(null);
   const wide = useSyncExternalStore(
@@ -215,6 +216,18 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
     l.near = near ? 1 : 0;
     l.look = !wide && near && phase !== "printed";
   }, [wide, phase, near]);
+
+  // The hall runs up under the navbar (its padding, journey.css), so the
+  // navbar shows the hall's own sky; the camera frames the room below it
+  useEffect(() => {
+    const el = hall.current;
+    if (!el) return;
+    const measure = () => (link.current.top = parseFloat(getComputedStyle(el).paddingTop) || 0);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
 
   // What went wrong, on the kiosk's screen too
   useEffect(() => {
@@ -314,7 +327,7 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
 
   return (
     <div>
-      <section className="terminal-hall" aria-label="Check-out kiosk" data-flat={plain ? "" : undefined}>
+      <section ref={hall} className="terminal-hall" aria-label="Check-out kiosk" data-flat={plain ? "" : undefined}>
         {/* The sky's part of the window, for the plane's scene: the hall's
             scene keeps it where its camera sees the sky */}
         <div ref={glass} className="hall-sky" aria-hidden />

@@ -31,6 +31,16 @@ const APPEARANCE = {
   variables: { colorPrimary: "#2D3A73", colorText: "#2D3A73", borderRadius: "0px", fontFamily: "Manrope, system-ui, sans-serif" },
 };
 
+/** How long Stripe's form may take to come up before the page says so */
+const FORM_WAIT_MS = 12000;
+
+/** Why Stripe's form did not come up, in words the traveller can act on */
+function loadProblem(message?: string) {
+  if (message && /no such payment_?intent|similar object exists/i.test(message))
+    return "The card form could not open this payment: the site's Stripe publishable key belongs to a different Stripe account (or mode) than the server's secret key. Use the matching pk_test key in frontend/.env.local and restart the dev server.";
+  return message ?? "Stripe's card form did not load.";
+}
+
 /** Back to the kiosk, with the payment's id when there is one */
 function kioskUrl(bookingId: string, paymentId?: string) {
   const q = new URLSearchParams({ booking: bookingId });
@@ -42,6 +52,19 @@ export function PayStep({ booking }: { booking: FlightBookingDetail }) {
   const [session, setSession] = useState<PaymentSession | null>(null);
   const [error, setError] = useState<string | null>(null);
   const opened = useRef(false);
+
+  // Stripe's script itself (js.stripe.com): a blocker can stop it
+  useEffect(() => {
+    if (!stripePromise) return;
+    let on = true;
+    stripePromise.then(
+      (stripe) => on && !stripe && setError("Stripe's script did not load."),
+      () => on && setError("Stripe's script (js.stripe.com) could not load. An ad or tracker blocker may be stopping it: allow it for this site and reload."),
+    );
+    return () => {
+      on = false;
+    };
+  }, []);
   const total = money(booking.price.totalPrice, booking.price.currency);
   const first = booking.segments[0];
   const back = booking.segments[1];
@@ -122,6 +145,17 @@ function CardForm({ bookingId, paymentId, total }: { bookingId: string; paymentI
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [broken, setBroken] = useState<string | null>(null);
+
+  // Still nothing after a while: say so rather than show an empty box
+  useEffect(() => {
+    if (ready || broken) return;
+    const late = setTimeout(
+      () => setBroken("Stripe's card form is taking too long. Check the connection (and any blocker for js.stripe.com), then reload."),
+      FORM_WAIT_MS,
+    );
+    return () => clearTimeout(late);
+  }, [ready, broken]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -148,7 +182,24 @@ function CardForm({ bookingId, paymentId, total }: { bookingId: string; paymentI
 
   return (
     <form onSubmit={submit} className="space-y-5">
-      <PaymentElement onReady={() => setReady(true)} options={{ layout: "tabs" }} />
+      <PaymentElement
+        onReady={() => {
+          setReady(true);
+          setBroken(null);
+        }}
+        onLoadError={(event) => setBroken(loadProblem(event.error.message))}
+        options={{ layout: "tabs" }}
+      />
+      {broken && !ready && (
+        <div className="space-y-3">
+          <p role="alert" className={ui.error}>
+            {broken}
+          </p>
+          <Link href={`/checkout/flight/${bookingId}/payment`} className={ui.ghost}>
+            Or pay on the check-out page
+          </Link>
+        </div>
+      )}
       {error && (
         <p role="alert" className={ui.error}>
           {error}
