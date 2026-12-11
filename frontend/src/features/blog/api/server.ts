@@ -1,9 +1,8 @@
 /**
  * Blog data loaded on the server (Server Components).
  *
- * - Public data (a published post, an author page) is loaded as a guest and
- *   cached with `use cache`, so those pages are served statically and
- *   refreshed in the background (ISR, project description section 9).
+ * - Published posts use ISR. Author pages read public trips on each request
+ *   because an owner can change visibility independently of the blog.
  * - Personal data (my posts, a post I am editing) forwards the visitor's
  *   login cookie and is never cached.
  */
@@ -25,10 +24,8 @@ import { blogTags } from "./tags";
 /** Where the NestJS backend runs (server side only). */
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:3000";
 
-async function getJson<T>(path: string, cookieHeader?: string): Promise<T> {
-  const response = await fetch(`${BACKEND_URL}/api${path}`, {
-    headers: cookieHeader ? { cookie: cookieHeader } : undefined,
-  });
+async function getJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${BACKEND_URL}/api${path}`, init);
   if (!response.ok) {
     throw await toApiError(response);
   }
@@ -72,12 +69,10 @@ export async function getAuthorPage(
   postsPage = 1,
   itinerariesPage = 1,
 ): Promise<AuthorPage | null> {
-  "use cache";
-  cacheLife("minutes");
-  cacheTag(blogTags.author(id), blogTags.all);
   try {
     return await getJson<AuthorPage>(
       `/authors/${id}${query({ postsPage, itinerariesPage })}`,
+      { cache: "no-store" },
     );
   } catch (error) {
     if (error instanceof ApiError && (error.isNotFound || error.status === 400)) {
@@ -111,11 +106,11 @@ export async function listMyPosts(
 ): Promise<Page<MyPostSummary>> {
   return getJson<Page<MyPostSummary>>(
     `/posts/mine${query({ page, status })}`,
-    await loginCookie(),
+    { headers: { cookie: await loginCookie() } },
   );
 }
 
 /** A post as the logged-in user sees it (drafts included for the author). */
 export async function getPostAsViewer(id: string): Promise<PostDetail> {
-  return getJson<PostDetail>(`/posts/${id}`, await loginCookie());
+  return getJson<PostDetail>(`/posts/${id}`, { headers: { cookie: await loginCookie() } });
 }

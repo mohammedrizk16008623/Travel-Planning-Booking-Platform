@@ -50,6 +50,9 @@ export class FlightBookingPayments {
   ): Promise<PayableBooking | null> {
     const booking = await this.findForUser(bookingId, userId);
     if (!booking) return null;
+    if (booking.status === FlightBookingStatus.PENDING_PAYMENT) {
+      await this.bookings.assertActiveAirlines(booking.segments);
+    }
     // Same conversion and currency check as hotel bookings (PAY-01).
     const currency = normalizeBookingCurrency(booking.currency);
     const payable: PayableBooking = {

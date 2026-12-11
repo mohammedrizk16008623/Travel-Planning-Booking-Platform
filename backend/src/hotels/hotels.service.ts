@@ -663,9 +663,7 @@ export class HotelsService {
         .session(session)
         .lean();
 
-      // HTL-05: availability cannot be removed for dates with Confirmed
-      // reservations: every night of a Confirmed reservation inside a
-      // replaced range must still be bookable afterwards.
+      // Keep every night covered for confirmed stays and unexpired holds.
       const remaining = await this.availabilityModel
         .find({
           roomId: _id,
@@ -676,16 +674,17 @@ export class HotelsService {
         .lean();
       const after = [...remaining, { startDate, endDate }];
       for (const range of replacedRanges) {
-        const confirmed = await this.roomAvailability.overlappingReservations(
-          [_id],
-          range.startDate,
-          range.endDate,
-          { holds: false, session },
-        );
-        for (const booking of confirmed) {
+        const reservations =
+          await this.roomAvailability.overlappingReservations(
+            [_id],
+            range.startDate,
+            range.endDate,
+            { session },
+          );
+        for (const booking of reservations) {
           if (!coversStay(after, booking.checkInDate, booking.checkOutDate)) {
             throw new ConflictException(
-              'Cannot update availability because existing Confirmed reservations fall outside the new bookable window (HTL-05).',
+              'The new dates must cover every night of confirmed reservations and active payment holds.',
             );
           }
         }

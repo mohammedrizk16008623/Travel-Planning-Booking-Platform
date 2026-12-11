@@ -102,6 +102,7 @@ export function fakeCatalog() {
     return Promise.resolve();
   });
   const port: FlightCatalogPort = {
+    airlinesActive: () => Promise.resolve(true),
     findFlightForBooking: jest.fn((id: string) =>
       Promise.resolve(flights.get(id) ?? null),
     ),

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model, Types } from 'mongoose';
 
@@ -100,12 +100,13 @@ export class FlightScheduleBookingsReader implements FlightScheduleBookingReader
     const bookings = await this.bookingModel
       .find({
         flightIds: flightId,
-        status: {
-          $in: [
-            FlightBookingStatus.PENDING_PAYMENT,
-            FlightBookingStatus.CONFIRMED,
-          ],
-        },
+        $or: [
+          { status: FlightBookingStatus.CONFIRMED },
+          {
+            status: FlightBookingStatus.PENDING_PAYMENT,
+            holdExpiresAt: { $gt: new Date() },
+          },
+        ],
       })
       .select('segments')
       .session(session)
@@ -119,6 +120,14 @@ export class FlightScheduleBookingsReader implements FlightScheduleBookingReader
             ? { ...segment, ...times }
             : segment,
         );
+        // Throw before bulkWrite so the enclosing schedule transaction
+        // rolls back the flight edit and sends no change notifications.
+        const [outbound, inbound] = segments;
+        if (inbound && inbound.departureTime <= outbound.arrivalTime) {
+          throw new ConflictException(
+            'This change would leave a return flight departing before or at the outbound arrival. Choose different times.',
+          );
+        }
         return {
           updateOne: {
             filter: { _id: booking._id },

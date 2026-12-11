@@ -89,6 +89,12 @@ export interface FlightForBooking {
 }
 
 export interface FlightCatalogPort {
+  /** ACC-15: a confirmation session also serializes the check with deactivation. */
+  airlinesActive(
+    airlineIds: string[],
+    session?: ClientSession,
+  ): Promise<boolean>;
+
   /** null when no flight has this id. */
   findFlightForBooking(flightId: string): Promise<FlightForBooking | null>;
 

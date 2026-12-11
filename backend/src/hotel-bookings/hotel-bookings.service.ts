@@ -316,8 +316,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
    * PAY-01: Confirm a hotel booking using an authenticated
    * Stripe webhook's PaymentIntent ID.
    *
-   * A single conditional MongoDB update decides whether
-   * confirmation or expiry wins.
+   * Coordinate confirmation with concurrent provider deactivation (ACC-15).
    */
   async confirmPaymentForStripe(
     bookingId: string,
@@ -331,24 +330,56 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
 
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
-        const now = new Date();
+        const confirmed = await this.bookingModel.db.transaction(
+          async (session) => {
+            const pending = {
+              _id,
+              status: HotelBookingStatus.PENDING_PAYMENT,
+              holdExpiresAt: { $gt: new Date() },
+              stripePaymentIntentId: { $exists: false },
+            };
+            const hold = await this.bookingModel
+              .findOne(pending)
+              .select('hotelId')
+              .session(session)
+              .lean()
+              .exec();
+            if (!hold) return null;
 
-        const confirmed = await this.bookingModel.findOneAndUpdate(
-          {
-            _id,
-            status: HotelBookingStatus.PENDING_PAYMENT,
-            holdExpiresAt: { $gt: now },
-            stripePaymentIntentId: { $exists: false },
+            // A write forces a retry if the admin deactivates the hotel
+            // concurrently. Leave its public profile and policy dates alone.
+            const active = await this.hotelModel.updateOne(
+              { _id: hold.hotelId, isActive: true },
+              { $inc: { __v: 1 } },
+              { session, timestamps: false },
+            );
+            const now = new Date();
+            if (!active.matchedCount) {
+              await this.bookingModel.updateOne(
+                pending,
+                {
+                  $set: {
+                    status: HotelBookingStatus.EXPIRED,
+                    holdExpiresAt: now,
+                  },
+                },
+                { session },
+              );
+              return null;
+            }
+            return this.bookingModel.findOneAndUpdate(
+              { ...pending, holdExpiresAt: { $gt: now } },
+              {
+                $set: {
+                  status: HotelBookingStatus.CONFIRMED,
+                  stripePaymentIntentId,
+                  bookingReference: this.generateReference(),
+                  confirmedAt: now,
+                },
+              },
+              { new: true, session },
+            );
           },
-          {
-            $set: {
-              status: HotelBookingStatus.CONFIRMED,
-              stripePaymentIntentId,
-              bookingReference: this.generateReference(),
-              confirmedAt: now,
-            },
-          },
-          { new: true },
         );
 
         if (confirmed) {
