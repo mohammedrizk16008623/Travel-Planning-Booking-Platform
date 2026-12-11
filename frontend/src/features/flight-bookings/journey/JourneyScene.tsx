@@ -41,16 +41,18 @@ const EYE = new THREE.Vector3(0, 0, 12);
 const PLANE_Z = 1.5;
 // The trail sweeps up from low on the left into the tail, staying in front
 // of the nearest cloud layer (z -4) so no cloud cuts across it
-// (raised by LIFT, so the plane sits up in the room under the route header)
-const LIFT = 0.8;
+// (moved by SHIFT and LIFT, so the plane sits centred and up in the room
+// under the route header)
+const SHIFT = -1.1;
+const LIFT = 0.65;
 const PATH: Vec3[] = [
-  [-36, -7 + LIFT, PLANE_Z - 3.5],
-  [-22, -4.4 + LIFT, PLANE_Z - 2],
-  [-12.5, -2.3 + LIFT, PLANE_Z - 0.6],
-  [-6.2, -1.6 + LIFT, PLANE_Z],
-  [-2.6, -1.5 + LIFT, PLANE_Z],
+  [-36 + SHIFT, -7 + LIFT, PLANE_Z - 3.5],
+  [-22 + SHIFT, -4.4 + LIFT, PLANE_Z - 2],
+  [-12.5 + SHIFT, -2.3 + LIFT, PLANE_Z - 0.6],
+  [-6.2 + SHIFT, -1.6 + LIFT, PLANE_Z],
+  [-2.6 + SHIFT, -1.5 + LIFT, PLANE_Z],
 ];
-const POSE: FlightOptions = { scale: 0.2, yaw: -0.1, bank: 0, view: -0.72 };
+const POSE: FlightOptions = { scale: 0.215, yaw: -0.1, bank: 0, view: -0.72 };
 // Model metres: the middle of the plane, and the fin's tip
 const MIDDLE = new THREE.Vector3(2.4, 0, 0);
 // Where the trail leaves the plane: just inside the tail cone's tip (which
@@ -223,8 +225,15 @@ function makeRig() {
     return { local: local.clone(), outer, inner, points: PATH.map(([x, y, z]): Vec3 => [x + d.x, y + d.y, z + d.z]) };
   };
   const pins = [pinAt(TAIL_CONE), pinAt(FIN_TIP), ...ENGINES.map(pinAt)];
-  // The speed lines turn round about the plane's middle, later still
+  // The speed lines turn round about the plane's middle, later still. The
+  // return pose is not the outbound's mirror image (the turn brings the nose
+  // round towards the camera), so as they swing round they also tip, in the
+  // screen's plane, by `tip`: from the outbound nose's mirror image onto the
+  // return's nose, so they still stream along the plane
   const streaks = pinAt(MIDDLE);
+  const nose0 = new THREE.Vector3(-1, 0, 0).applyQuaternion(sides[0].rest.quaternion);
+  const nose1 = new THREE.Vector3(-1, 0, 0).applyQuaternion(sides[1].rest.quaternion);
+  const tip = THREE.MathUtils.euclideanModulo(Math.atan2(nose1.y, nose1.x) - Math.atan2(nose0.y, -nose0.x) + Math.PI, 2 * Math.PI) - Math.PI;
   const trailFade = { current: 0 };
   const washFade = { current: 0 };
   const skyTurn = { current: 0 };
@@ -564,6 +573,7 @@ function makeRig() {
       pin(p, head.trails, (0.008 + 0.06 * wide) * Math.sin(t * 1.5 + i * 0.4) + (0.004 + 0.02 * wide) * Math.sin(t * 3.7 + 1)),
     );
     pin(streaks, head.wind, 0);
+    streaks.outer.quaternion.premultiply(knock.setFromAxisAngle(zAxis, tip * head.wind));
 
     // Shots: the hero's frame, or looking down over the seats from the side
     // of the plane the camera was on
