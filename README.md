@@ -108,3 +108,14 @@ npm run dev -- -p 3001
 ```
 
 Port 3001 keeps it clear of the API on port 3000.
+
+Card payments need Stripe's publishable key on the frontend. Create `frontend/.env.local` (git-ignored) with:
+
+```bash
+# The pk_test_ key from the same Stripe account and mode as STRIPE_SECRET_KEY
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=
+# Optional: where the frontend server reaches the API (default http://localhost:3000)
+BACKEND_URL=
+```
+
+Restart `npm run dev` after changing it. Without the key the card form is not shown and the booking pages say so.
