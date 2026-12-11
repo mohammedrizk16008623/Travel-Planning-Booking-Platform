@@ -17,7 +17,6 @@ const LINKS = [
   { href: "/admin/reports", label: "Reports" },
   { href: "/admin/audit-logs", label: "Audit logs" },
   { href: "/admin/analytics", label: "Analytics" },
-  { href: "/account", label: "My account" },
 ] as const;
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

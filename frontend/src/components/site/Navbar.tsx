@@ -12,7 +12,11 @@ import { useEffect, useState } from "react";
 
 import { NotificationBell } from "@/features/notifications/NotificationBell";
 
-const LINKS = [
+import { ownLinks, useNavUser, type NavLink } from "./navSession";
+
+// For guests. Signed in, the bar trades Trips and the demo Checkout for the
+// person's own places (navSession.ts), so no page needs a second row of them
+const LINKS: NavLink[] = [
   { href: "/#plan", label: "Plan" },
   { href: "/itineraries", label: "Trips" },
   { href: "/hotels", label: "Hotels" },
@@ -20,11 +24,16 @@ const LINKS = [
   { href: "/blog", label: "Stories" },
   { href: "/checkout", label: "Checkout" },
 ];
+const SIGNED_IN = LINKS.filter((l) => l.href !== "/itineraries" && l.href !== "/checkout");
 
 export default function Navbar({ darkAfter = 0.24 }: { darkAfter?: number }) {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const pink = scrolled || open;
+  const user = useNavUser();
+  const links = user ? SIGNED_IN : LINKS;
+  const own = user ? ownLinks(user.role) : [];
+  const account = user ? { href: "/account", label: "Account" } : { href: "/login", label: "Sign in" };
 
   useEffect(() => {
     let frame = 0;
@@ -32,7 +41,9 @@ export default function Navbar({ darkAfter = 0.24 }: { darkAfter?: number }) {
     let plan: HTMLElement | null = null;
     let planTop = 0;
     const locate = () => {
-      sky = document.querySelector("[data-nav-sky]") ?? document.getElementById("checkout");
+      // The first sky that is drawn: a frame's band hides itself under a
+      // page that brings its own full sky (features/platform/frame.css)
+      sky = [...document.querySelectorAll("[data-nav-sky]")].find((el) => el.getClientRects().length > 0) ?? document.getElementById("checkout");
       plan = sky ? null : document.getElementById("plan");
       planTop = plan ? Math.max(1, plan.offsetTop) : 0;
       return plan;
@@ -103,8 +114,8 @@ export default function Navbar({ darkAfter = 0.24 }: { darkAfter?: number }) {
           <path d="M0 10.5 H150 L168 1.5 H400" fill="none" stroke="currentColor" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
         </svg>
 
-        <ul className="ml-auto hidden items-center gap-6 lg:flex xl:gap-10">
-          {LINKS.map((l) => (
+        <ul className={`ml-auto hidden items-center lg:flex ${own.length > 1 ? "gap-4 xl:gap-7" : "gap-6 xl:gap-10"}`}>
+          {links.map((l) => (
             <li key={l.href}>
               <a
                 href={l.href}
@@ -116,20 +127,34 @@ export default function Navbar({ darkAfter = 0.24 }: { darkAfter?: number }) {
               </a>
             </li>
           ))}
+          {own.length > 0 && <li aria-hidden className={`h-4 w-px ${pink ? "bg-cream-light/60" : "bg-cream/60"}`} />}
+          {own.map((l) => (
+            <li key={l.href}>
+              <Link
+                href={l.href}
+                className={`whitespace-nowrap font-display text-sm font-bold uppercase italic tracking-[0.1em] transition-colors ${ink} ${
+                  pink ? "hover:text-navy" : "hover:text-magenta"
+                }`}
+              >
+                {l.label}
+              </Link>
+            </li>
+          ))}
           {/* GEN-01: unread notifications; renders nothing for guests */}
           <li>
             <NotificationBell ink={ink} hover={pink ? "hover:text-navy" : "hover:text-magenta"} />
           </li>
           <li>
             <Link
-              href="/login"
-              className={`rounded-full border px-4 py-1.5 font-display text-sm font-semibold transition-colors ${
+              href={account.href}
+              // Hidden, but holding its place, until the session is known
+              className={`${user === undefined ? "invisible " : ""}whitespace-nowrap rounded-full border px-4 py-1.5 font-display text-sm font-semibold transition-colors ${
                 pink
                   ? "border-cream-light/85 bg-cream-light/10 text-cream-light hover:border-cream-light hover:bg-cream-light hover:text-navy"
                   : "border-cream/60 text-cream hover:border-cream hover:bg-cream hover:text-navy"
               }`}
             >
-              Sign in
+              {account.label}
             </Link>
           </li>
         </ul>
@@ -155,7 +180,7 @@ export default function Navbar({ darkAfter = 0.24 }: { darkAfter?: number }) {
       {open && (
         <div id="mobile-menu" className="border-b-[1.5px] border-navy bg-cream-light px-5 pb-6 pt-2 lg:hidden">
           <ul className="flex flex-col">
-            {LINKS.map((l) => (
+            {links.map((l) => (
               <li key={l.href}>
                 <a
                   href={l.href}
@@ -166,11 +191,25 @@ export default function Navbar({ darkAfter = 0.24 }: { darkAfter?: number }) {
                 </a>
               </li>
             ))}
-            <li className="pt-3">
-              <Link href="/login" className="btn-slant text-sm" onClick={() => setOpen(false)}>
-                <span>Sign in</span>
-              </Link>
-            </li>
+            {own.length > 0 && <li aria-hidden className="my-2 border-t-[1.5px] border-navy/20" />}
+            {own.map((l) => (
+              <li key={l.href}>
+                <Link
+                  href={l.href}
+                  onClick={() => setOpen(false)}
+                  className="block py-3 font-display text-lg font-extrabold uppercase italic tracking-wide text-navy"
+                >
+                  {l.label}
+                </Link>
+              </li>
+            ))}
+            {user !== undefined && (
+              <li className="pt-3">
+                <Link href={account.href} className="btn-slant text-sm" onClick={() => setOpen(false)}>
+                  <span>{account.label}</span>
+                </Link>
+              </li>
+            )}
           </ul>
         </div>
       )}

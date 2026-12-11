@@ -3576,3 +3576,27 @@ notifications page, with its border art, was committed as one change.
 Verification:
 Every page checked at 390 px wide in the browser; lint and type check passed.
 ================================================
+
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: GEN-01, GEN-16, FLT-25
+
+Prompt:
+The second row of links under the navbar duplicates it: the main navbar
+should show those links when signed in. Fix the solid navbar on the account
+pages, and make sure no page has a double sky behind the navbar.
+
+How the output was used:
+The navbar asks who is signed in (GET /api/auth/me) and shows travellers My
+flights, My stays and My trips, moderators their workspace and admins the
+admin pages, with Account in place of Sign in; the phone menu shows the same.
+The duplicate link rows under the navbar on flights, flight bookings, hotels
+and notifications were removed. The account and airline pages now sit on the
+same band of sky as the rest of the site; the band hides itself on the
+sign-in pages, which have their own full sky, so there is only one sky.
+
+Verification:
+Checked in the browser at 1280, 1024 and 390 px as a guest, a traveller and
+an airline moderator. Type check, lint and the 51 frontend tests passed.
+================================================
