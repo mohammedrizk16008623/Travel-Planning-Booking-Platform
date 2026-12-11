@@ -9,7 +9,7 @@ GIU Software Project I — Travel Planning and Booking Platform
 
 - Node.js 20 or newer, with npm
 - A MongoDB Atlas database (the team connection string)
-- A Stripe account in test mode, plus the [Stripe CLI](https://docs.stripe.com/stripe-cli) for payment webhooks
+- A Stripe sandbox or test account. Local webhook forwarding can use the [Stripe CLI](https://docs.stripe.com/stripe-cli) or an HTTPS tunnel.
 - Optional: an SMTP account for email verification (ACC-02) and password recovery (ACC-07)
 - Optional: an SMTP inbox for notification emails (GEN-01-B), e.g. a local Mailpit at `smtp://127.0.0.1:1025`; outside production every email goes to `SMTP_TEST_INBOX` (see `backend/README.md`)
 
@@ -66,6 +66,17 @@ Logging in in Swagger UI:
 The cookies are `secure`. Browsers accept them on `http://localhost` but not on a plain-HTTP LAN address.
 
 ## Payments (Stripe test mode)
+
+### On Vercel without the Stripe CLI
+
+1. Deploy the NestJS backend and Next.js frontend as separate projects. Use a stable, public HTTPS domain for the API. Verify that `https://YOUR-API-DOMAIN/api/airports` returns JSON without a Vercel login. Keep the backend's MongoDB and JWT configuration from setup.
+2. In the same [Stripe sandbox](https://docs.stripe.com/keys), open [Workbench → Webhooks](https://dashboard.stripe.com/webhooks). Add a destination for **your account**, with **Snapshot** payloads and a **Webhook endpoint** at `https://YOUR-API-DOMAIN/api/payments/webhook`. Subscribe to `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled`, `refund.created`, `refund.updated` and `refund.failed`.
+3. Set [Vercel environment variables](https://vercel.com/docs/environment-variables) in the environment you will deploy. On the **backend**, set `STRIPE_SECRET_KEY` to the sandbox secret key and `STRIPE_WEBHOOK_SECRET` to the signing secret revealed for **this destination**. On the **frontend**, set `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` to the matching publishable key and `BACKEND_URL` to `https://YOUR-API-DOMAIN` without a trailing slash or `/api`. Keep both secrets server-side.
+4. Redeploy both projects. Start a fresh booking through the deployed frontend and complete checkout with a [Stripe test payment method](https://docs.stripe.com/testing). In Workbench, check the delivery of `payment_intent.succeeded` for that booking's PaymentIntent. Expect HTTP 2xx and a Confirmed booking. A synthetic event for an unrelated intent cannot confirm a booking.
+
+If checkout keeps waiting, inspect the [webhook deliveries](https://docs.stripe.com/webhooks). Verify the signing secret for HTTP 400, deployment access for 401/403 and the backend URL for 404. For server errors check the backend function logs. Check the original payment before retrying. A local frontend can use this same deployed API by setting `BACKEND_URL` and restarting Next.js. A separate localhost API needs its own forwarding setup.
+
+### With a local API
 
 Forward Stripe webhooks to the local API. Keep this running in a second terminal:
 

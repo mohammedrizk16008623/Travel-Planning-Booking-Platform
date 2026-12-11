@@ -539,6 +539,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
   async getPayable(userId: string, bookingId: string) {
     const booking = await this.findOwned(userId, bookingId);
     this.assertHoldActive(booking);
+    await this.assertActiveAirlines(booking.segments);
     if (!booking.detailsSubmittedAt || !booking.policiesAcceptedAt) {
       throw new BadRequestException(
         'Submit the passenger details and accept the airline policies before paying.',
@@ -553,6 +554,13 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
         .map((s) => s.flightNumber)
         .join(' / ')}`,
     };
+  }
+
+  async assertActiveAirlines(segments: BookedSegment[]) {
+    const ids = segments.map((leg) => leg.airlineId.toString());
+    if (!(await this.requireCatalog().airlinesActive(ids))) {
+      throw new ConflictException('An airline on this booking is inactive.');
+    }
   }
 
   /**
@@ -608,6 +616,24 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       try {
         const keys = cabinKeys(booking);
         const confirmed = await this.withCabinLocks(keys, async (session) => {
+          const ids = booking.segments.map((leg) => leg.airlineId.toString());
+          if (!(await this.requireCatalog().airlinesActive(ids, session))) {
+            // A payment was already in flight. Release only the pending
+            // hold and let the payment adapter refund the charge.
+            const expired = await this.bookingModel.updateOne(
+              { _id, status: FlightBookingStatus.PENDING_PAYMENT },
+              {
+                $set: {
+                  status: FlightBookingStatus.EXPIRED,
+                  holdExpiresAt: new Date(),
+                },
+              },
+              { session },
+            );
+            if (expired.modifiedCount)
+              await this.syncSeatCounters(keys, session);
+            return null;
+          }
           const updated = await this.bookingModel
             .findOneAndUpdate(
               {

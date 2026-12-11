@@ -14,6 +14,7 @@ import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model, Types, mongo } from 'mongoose';
 import type { ClientSession, QueryFilter } from 'mongoose';
 import type { AirlineCancellationPolicy } from '../airlines/schemas/cancellation-policy.schema';
+import { HOLD_MINUTES } from '../flight-bookings/flight-bookings.constants';
 import { PLATFORM_CURRENCY } from '../itineraries/common/platform-currency';
 import { ITINERARY_AIRPORT_MODEL } from '../itineraries/schemas/reference-data.schema';
 import type { RefAirport } from '../itineraries/schemas/reference-data.schema';
@@ -210,7 +211,9 @@ export class FlightsService implements OnModuleInit {
       query.departureAirport,
       query.arrivalAirport,
     );
-    const now = new Date(Date.now());
+    // FLT-22: the entire hold must fit before departure. Apply this before
+    // computing round-trip bounds, totals, sorting and pagination.
+    const cutoff = new Date(Date.now() + HOLD_MINUTES * 60_000);
     const outbound: FlightSearchLeg = {
       departureAirport: query.departureAirport,
       arrivalAirport: query.arrivalAirport,
@@ -234,7 +237,7 @@ export class FlightsService implements OnModuleInit {
         outbound,
         inbound,
         timeZones,
-        now,
+        cutoff,
         passengers,
       );
     }
@@ -244,7 +247,7 @@ export class FlightsService implements OnModuleInit {
     const page = await this.searchLeg(
       outbound,
       timeZones,
-      now,
+      cutoff,
       typedPassengers,
     );
     return typedPassengers ? { ...page, passengers: typedPassengers } : page;
@@ -254,13 +257,15 @@ export class FlightsService implements OnModuleInit {
     outbound: FlightSearchLeg,
     inbound: FlightSearchLeg,
     timeZones: FlightTimeZones,
-    now: Date,
+    cutoff: Date,
     passengers: SearchPassengers,
   ) {
     const [outboundBounds, inboundBounds] = await Promise.all(
       [outbound, inbound].map(async (leg) => {
         const [bounds] = await this.flights
-          .aggregate<FlightSearchBounds>(flightSearchBoundsPipeline(leg, now))
+          .aggregate<FlightSearchBounds>(
+            flightSearchBoundsPipeline(leg, cutoff),
+          )
           .exec();
         return bounds;
       }),
@@ -293,7 +298,7 @@ export class FlightsService implements OnModuleInit {
       this.searchLeg(
         outbound,
         timeZones,
-        now,
+        cutoff,
         passengers,
         inboundBounds.latestDeparture,
       ),

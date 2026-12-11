@@ -28,9 +28,8 @@ export const INFANT_FARE_SHARE = 0.1;
 
 /**
  * FLIGHT_CATALOG_PORT over the team's real flights, airlines and airports
- * (FLT-01 .. FLT-05, FLT-08). Reads them; the only writes are FLT-06
- * (mark a flight Cancelled) and the seat counters that flight search and
- * cabin edits rely on (cabin bookedSeats / heldSeats, flight hasBookings).
+ * (FLT-01 .. FLT-05, FLT-08). Also maintains seat counters, cancels
+ * flights and coordinates confirmation with airline deactivation.
  */
 @Injectable()
 export class FlightsCatalogAdapter implements FlightCatalogPort {
@@ -42,6 +41,23 @@ export class FlightsCatalogAdapter implements FlightCatalogPort {
     @InjectModel(ITINERARY_CITY_MODEL)
     private readonly cities: Model<RefCity>,
   ) {}
+
+  async airlinesActive(airlineIds: string[], session?: ClientSession) {
+    const ids = [...new Set(airlineIds)];
+    if (!ids.length) return false;
+    const filter = { _id: { $in: ids }, isActive: true };
+    if (!session)
+      return (await this.airlines.countDocuments(filter)) === ids.length;
+
+    // MongoDB snapshot reads alone can race an admin edit. Write the
+    // version in the confirmation transaction without changing profile dates.
+    const result = await this.airlines.updateMany(
+      filter,
+      { $inc: { __v: 1 } },
+      { session, timestamps: false },
+    );
+    return result.matchedCount === ids.length;
+  }
 
   async findFlightForBooking(
     flightId: string,

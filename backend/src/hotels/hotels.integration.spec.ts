@@ -491,6 +491,32 @@ describe('Hotels and room availability (MongoDB)', () => {
       expect(await col('roomavailabilities').countDocuments()).toBe(1);
     });
 
+    it('protects every night of a pending reservation until the hold expires', async () => {
+      const id = await hotel();
+      const r = await room(id, '101');
+      await open(id, r, 1, 30);
+      const held = await booking(id, r, 10, 12, 'Pending Payment', {
+        holdExpiresAt: new Date(Date.now() + 60_000),
+      });
+      const shorten = () =>
+        hotels.updateRoomAvailability(
+          id,
+          r,
+          {
+            type: AvailabilityRangeType.BOOKABLE,
+            startDate: day(1),
+            endDate: day(11),
+          },
+          moderatorId,
+        );
+      await expect(shorten()).rejects.toBeInstanceOf(ConflictException);
+      await col('hotelbookings').updateOne(
+        { _id: held },
+        { $set: { holdExpiresAt: new Date(Date.now() - 1) } },
+      );
+      await expect(shorten()).resolves.toBeDefined();
+    });
+
     it('a reservation spanning two adjacent ranges stays covered when one is replaced', async () => {
       const id = await hotel();
       const r = await room(id, '101');

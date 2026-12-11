@@ -75,7 +75,7 @@ export function AddRoomForm({ hotelId, currency }: { hotelId: string; currency: 
 type RangeAction = "open" | "replace" | "block";
 const RANGE_ACTIONS: { value: RangeAction; label: string; help: string }[] = [
   { value: "open", label: "Open new dates", help: "Adds bookable dates. They can't overlap the room's other bookable dates." },
-  { value: "replace", label: "Change bookable dates", help: "Replaces the bookable dates that overlap these ones. Dates of confirmed stays must stay bookable." },
+  { value: "replace", label: "Change bookable dates", help: "Replaces overlapping dates. Keep all nights covered for confirmed stays and active payment holds." },
   { value: "block", label: "Block dates", help: "Guests can't book these nights. Rejected if a confirmed or pending reservation overlaps them." },
 ];
 

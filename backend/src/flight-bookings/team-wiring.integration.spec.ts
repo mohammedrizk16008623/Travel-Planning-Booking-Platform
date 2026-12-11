@@ -699,6 +699,94 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
     });
   });
 
+  it('ACC-15: deactivation blocks checkout, retries and a late successful charge', async () => {
+    const held = await hold(1, 0);
+    await bookings.submitDetails(user.toString(), {
+      bookingId: held.id,
+      passengers: [passengers[0]],
+      acceptPolicies: true,
+    });
+    await payments.getPayableBooking(held.id, user.toString(), true);
+    const airlines = moduleRef.get<Model<Airline>>(getModelToken(Airline.name));
+    const airlineId = (await flights.findById(flightId).orFail()).airlineId;
+    await airlines.updateOne({ _id: airlineId }, { $set: { isActive: false } });
+    try {
+      for (const lock of [false, true]) {
+        await expect(
+          payments.getPayableBooking(held.id, user.toString(), lock),
+        ).rejects.toThrow(/inactive/i);
+      }
+      await expect(
+        payments.confirmPaidBookingAtomically(held.id, 'pi_inactive'),
+      ).resolves.toBe('expired');
+      expect(await cabin()).toMatchObject({ bookedSeats: 0, heldSeats: 0 });
+    } finally {
+      await airlines.updateOne(
+        { _id: airlineId },
+        { $set: { isActive: true } },
+      );
+    }
+  });
+
+  it.each([false, true])(
+    'FLT-05: protects both legs from incompatible edits (paid=%s)',
+    async (paid) => {
+      const outbound = await flights.findById(flightId).orFail();
+      const back = await flights.create({
+        airlineId: outbound.airlineId,
+        flightNumber: paid ? 'MS902' : 'MS903',
+        departureAirport: 'CDG',
+        arrivalAirport: 'CAI',
+        departureTimeUtc: new Date(departure.getTime() + 8 * 3600_000),
+        arrivalTimeUtc: new Date(departure.getTime() + 13 * 3600_000),
+        departureLocalDate: departure.toISOString().slice(0, 10),
+        cabins: outbound.cabins,
+      });
+      const held = await bookings.createHold(user.toString(), {
+        segments: [flightId, back._id.toString()].map((id) => ({
+          flightId: id,
+          cabinClass: CabinClass.ECONOMY,
+        })),
+        passengers: { adults: 1, children: 0, infants: 0 },
+      });
+      if (paid) {
+        await bookings.submitDetails(user.toString(), {
+          bookingId: held.id,
+          passengers: [passengers[0]],
+          acceptPolicies: true,
+        });
+        await bookings.confirmPayment(held.id, 'pi_before_schedule_edit');
+      }
+      const edit = (
+        id: Types.ObjectId,
+        departureTime: Date,
+        arrivalTime: Date,
+      ) =>
+        bookingModel.db.transaction((session) =>
+          schedule.rescheduleBookings(
+            id,
+            { departureTime, arrivalTime },
+            session,
+          ),
+        );
+      await expect(
+        edit(outbound._id, departure, back.departureTimeUtc),
+      ).rejects.toBeInstanceOf(ConflictException);
+      await expect(
+        edit(back._id, departure, back.arrivalTimeUtc),
+      ).rejects.toBeInstanceOf(ConflictException);
+      if (!paid) {
+        await bookingModel.updateOne(
+          { _id: held.id },
+          { holdExpiresAt: new Date(0) },
+        );
+        await expect(
+          edit(outbound._id, departure, back.departureTimeUtc),
+        ).resolves.toBeUndefined();
+      }
+    },
+  );
+
   it('a cancelled flight or a deactivated airline is not bookable', async () => {
     await flights.updateOne(
       { _id: flightId },

@@ -14,7 +14,7 @@ type SearchParams = Record<string, string | string[] | undefined>;
 
 /**
  * BLG-12: a public author page — name, join date, published posts and public
- * itineraries. Static with background refresh (ISR, section 9).
+ * itineraries. Recheck visibility on every visit (ITN-20).
  */
 export default function AuthorPage({ params, searchParams }: PageProps<"/authors/[id]">) {
   return (
