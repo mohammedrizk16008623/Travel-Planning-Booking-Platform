@@ -1,10 +1,13 @@
+import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import "@/features/flight-bookings/components/motion.css";
+import "@/features/flight-bookings/components/poster2d.css";
 import { CancelFlight } from "@/features/flight-bookings/airline/CancelFlight";
 import { ExportPassengers } from "@/features/flight-bookings/airline/ExportPassengers";
 import { AirlineTabs } from "@/features/flight-bookings/airline/workspace";
-import { Empty, ErrorNote, Loading, Pager, StatusBadge } from "@/features/flight-bookings/components/parts";
+import { ErrorNote, Loading, Pager, StatusBadge } from "@/features/flight-bookings/components/parts";
 import { localClock, localDay, money } from "@/features/flight-bookings/format";
 import type { AirlineFlightBookings, FlightBookingStatus } from "@/features/flight-bookings/types";
 import { ui } from "@/features/flight-bookings/ui";
@@ -55,105 +58,159 @@ async function FlightBookings({ params, searchParams }: { params: Params; search
   const scheduled = flight.status === "Scheduled";
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <p className={ui.kicker}>Airline moderator workspace · {flight.airline.name}</p>
-        <h1 className={ui.title}>
-          {flight.flightNumber} <span className="text-navy/50">{flight.origin} → {flight.destination}</span>
-        </h1>
-        <p className="mt-2 flex flex-wrap items-center gap-3 text-navy/75">
-          <StatusBadge status={flight.status} />
-          {localDay(flight.departureLocal.date)}, {localClock(flight.departureLocal)}
-        </p>
+    <div className="flex flex-col gap-7">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link href="/account/airline" className={ui.ghost}>
+          Back to flights
+        </Link>
+        <p className="text-sm font-semibold text-navy/70">{flight.airline.name}</p>
       </div>
-      <AirlineTabs active="" />
-      <Link href="/account/airline" className={ui.ghost}>
-        Back to flights
-      </Link>
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="Seats remaining">
-        {data.seats.map((s) => (
-          <div key={s.cabinClass} className={ui.card}>
-            <p className={ui.label}>{s.cabinClass}</p>
-            <p className={ui.stat}>
-              {s.left} <span className="text-base font-bold not-italic text-navy/60">of {s.capacity} left</span>
+      <header className="dossier-sheet ribbon-pause rise-in">
+        <div aria-hidden className="ribbon-tarmac border-b-[1.5px] border-navy" />
+        <div className="flex flex-wrap items-end justify-between gap-4 p-5 sm:p-7">
+          <div className="space-y-2">
+            <h1 className="font-display text-3xl font-extrabold italic leading-none tracking-[-0.04em] text-navy sm:text-5xl">
+              {flight.flightNumber}{" "}
+              <span className="text-navy/60">
+                {flight.origin} → {flight.destination}
+              </span>
+            </h1>
+            <p className="text-sm font-semibold tabular-nums text-navy/80">
+              {localDay(flight.departureLocal.date)} · {localClock(flight.departureLocal)}
             </p>
-            <div className="mt-3 h-2 border border-navy bg-cream-light" aria-hidden>
-              <div className="h-full bg-navy" style={{ width: `${s.capacity ? (s.taken / s.capacity) * 100 : 0}%` }} />
-            </div>
-            <p className="mt-1 text-xs text-navy/60">{s.taken} booked or held</p>
           </div>
-        ))}
+          <div className="flex items-center gap-4">
+            <span className={`stamp ${scheduled ? "text-navy" : "text-navy/55"}`}>{flight.status}</span>
+            <Image src="/art/flights/manifest-clip.webp" alt="" width={520} height={512} className="hidden size-16 shrink-0 sm:block" />
+          </div>
+        </div>
+      </header>
+
+      <AirlineTabs active="" />
+
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="Seats remaining by cabin">
+        {data.seats.map((s, idx) => {
+          const pct = s.capacity ? Math.round((s.taken / s.capacity) * 100) : 0;
+          const hot = pct >= 85;
+          return (
+            <div key={s.cabinClass} className="panel flex flex-col justify-between p-4">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="text-xs font-bold text-navy/70">{s.cabinClass}</p>
+                <span className={`text-xs font-bold tabular-nums ${hot ? "text-magenta-deep" : "text-navy/65"}`}>
+                  {pct}% full
+                </span>
+              </div>
+              <p className="mt-2 font-display text-3xl font-extrabold italic leading-none tracking-[-0.03em] tabular-nums text-navy">
+                {s.left}{" "}
+                <span className="font-body text-sm font-semibold not-italic text-navy/65">of {s.capacity} left</span>
+              </p>
+              <div className={`meter mt-3 ${hot ? "meter-hot" : ""}`} aria-hidden>
+                <i style={{ ["--fill" as string]: `${pct}%`, ["--delay" as string]: `${0.1 + idx * 0.06}s` }} />
+              </div>
+              <p className="mt-1.5 text-xs tabular-nums text-navy/65">{s.taken} booked or held</p>
+            </div>
+          );
+        })}
       </section>
 
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <nav aria-label="Booking status" className="flex flex-wrap gap-2">
-          {FILTERS.map((f) => (
-            <Link key={f.id} href={`${here}?status=${f.id}`} aria-current={f.id === filter.id ? "page" : undefined} className={f.id === filter.id ? ui.active : ui.secondary}>
-              {f.label}
-            </Link>
-          ))}
-        </nav>
-        <ExportPassengers flightId={flight.id} flightNumber={flight.flightNumber} />
-      </div>
-
-      {data.items.length === 0 ? (
-        <Empty title="No bookings here">
-          <p className={ui.muted}>{filter.status ? `No ${filter.label.toLowerCase()} bookings on this flight.` : "Nobody has booked this flight yet."}</p>
-        </Empty>
-      ) : (
-        <div className="panel overflow-x-auto p-2 sm:p-4">
-          <table className={`${ui.table} min-w-[46rem]`}>
-            <thead>
-              <tr>
-                <th className={ui.th}>Reference</th>
-                <th className={ui.th}>Passengers</th>
-                <th className={ui.th}>Cabin</th>
-                <th className={`${ui.th} text-right`}>Seats</th>
-                <th className={ui.th}>Status</th>
-                <th className={`${ui.th} text-right`}>This flight</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.map((b) => (
-                <tr key={b.id}>
-                  <td className={`${ui.td} font-display font-extrabold italic`}>{b.bookingReference ?? "On hold"}</td>
-                  <td className={ui.td}>
-                    <ul className="space-y-0.5">
-                      {b.passengers.map((p, i) => (
-                        <li key={i}>
-                          {p.firstName} {p.lastName}
-                          <span className="text-xs text-navy/60">
-                            {p.type !== "adult" ? ` · ${p.type}` : ""}
-                            {p.extraBags ? ` · +${p.extraBags} bag${p.extraBags === 1 ? "" : "s"}` : ""}
-                          </span>
-                        </li>
-                      ))}
-                      {b.passengers.length === 0 && <li className="text-navy/50">Not entered yet</li>}
-                    </ul>
-                  </td>
-                  <td className={ui.td}>{b.cabinClass ?? "None"}</td>
-                  <td className={`${ui.td} text-right`}>{b.seats}</td>
-                  <td className={ui.td}>
-                    <StatusBadge status={b.status} />
-                    {b.cancelledBy && <p className="mt-1 text-xs text-navy/60">by the {b.cancelledBy === "airline" ? "airline" : "traveller"}</p>}
-                  </td>
-                  <td className={`${ui.td} text-right`}>{money(b.amountForThisFlight, b.currency)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <section className="space-y-0" aria-label="Passenger manifest">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <nav aria-label="Booking status" className="gate-tabs px-1">
+            {FILTERS.map((f) => (
+              <Link
+                key={f.id}
+                href={`${here}?status=${f.id}`}
+                aria-current={f.id === filter.id ? "page" : undefined}
+                className="gate-tab"
+              >
+                {f.label}
+              </Link>
+            ))}
+          </nav>
+          <div className="pb-2">
+            <ExportPassengers flightId={flight.id} flightNumber={flight.flightNumber} />
+          </div>
         </div>
-      )}
+
+        {data.items.length === 0 ? (
+          <section className="panel flex flex-col items-start gap-5 p-6 sm:flex-row sm:items-center sm:p-8">
+            <Image src="/art/flights/manifest-clip.webp" alt="" width={520} height={512} className="size-24 shrink-0" />
+            <div className="space-y-2">
+              <h2 className={ui.subtitle}>No bookings here</h2>
+              <p className={ui.muted}>{filter.status ? `No ${filter.label.toLowerCase()} bookings on this flight.` : "Nobody has booked this flight yet."}</p>
+            </div>
+          </section>
+        ) : (
+          <div className="manifest-sheet overflow-x-auto">
+            <table className={`${ui.table} min-w-[46rem]`}>
+              <thead className="bg-cream">
+                <tr>
+                  <th className="border-b-[1.5px] border-navy px-4 py-3 text-xs font-bold text-navy/75">Reference</th>
+                  <th className="border-b-[1.5px] border-navy px-4 py-3 text-xs font-bold text-navy/75">Passengers</th>
+                  <th className="border-b-[1.5px] border-navy px-4 py-3 text-xs font-bold text-navy/75">Cabin</th>
+                  <th className="border-b-[1.5px] border-navy px-4 py-3 text-right text-xs font-bold text-navy/75">Seats</th>
+                  <th className="border-b-[1.5px] border-navy px-4 py-3 text-xs font-bold text-navy/75">Status</th>
+                  <th className="border-b-[1.5px] border-navy px-4 py-3 text-right text-xs font-bold text-navy/75">This flight</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.items.map((b) => (
+                  <tr key={b.id} className="manifest-row">
+                    <td className="border-b border-navy/15 px-4 py-3 align-top font-display font-extrabold italic tracking-wide text-navy">
+                      {b.bookingReference ?? "On hold"}
+                    </td>
+                    <td className="border-b border-navy/15 px-4 py-3 align-top">
+                      <ul className="space-y-0.5">
+                        {b.passengers.map((p, i) => (
+                          <li key={i} className="text-sm text-navy">
+                            <span className="font-semibold">
+                              {p.firstName} {p.lastName}
+                            </span>
+                            <span className="text-xs text-navy/65">
+                              {p.type !== "adult" ? ` · ${p.type}` : ""}
+                              {p.extraBags ? ` · +${p.extraBags} bag${p.extraBags === 1 ? "" : "s"}` : ""}
+                            </span>
+                          </li>
+                        ))}
+                        {b.passengers.length === 0 && <li className="text-sm text-navy/55">Not entered yet</li>}
+                      </ul>
+                    </td>
+                    <td className="border-b border-navy/15 px-4 py-3 align-top text-sm text-navy">{b.cabinClass ?? "None"}</td>
+                    <td className="border-b border-navy/15 px-4 py-3 text-right align-top text-sm font-semibold tabular-nums text-navy">{b.seats}</td>
+                    <td className="border-b border-navy/15 px-4 py-3 align-top">
+                      <StatusBadge status={b.status} />
+                      {b.cancelledBy && (
+                        <p className="mt-1 text-xs text-navy/65">by the {b.cancelledBy === "airline" ? "airline" : "traveller"}</p>
+                      )}
+                    </td>
+                    <td className="border-b border-navy/15 px-4 py-3 text-right align-top text-sm font-semibold tabular-nums text-navy">
+                      {money(b.amountForThisFlight, b.currency)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
       <Pager meta={data.meta} label="Booking pages" href={(p) => `${here}?status=${filter.id}&page=${p}`} />
 
       {scheduled && (
-        <section className="panel space-y-3 p-5" aria-labelledby="cancel-flight">
-          <h2 id="cancel-flight" className={ui.subtitle}>
-            Cancel this flight
-          </h2>
-          <p className={ui.muted}>Confirmed bookings are cancelled with a full refund and every passenger is told why.</p>
-          <CancelFlight flightId={flight.id} flightNumber={flight.flightNumber} />
+        <section className="caution-desk" aria-labelledby="cancel-flight">
+          <div aria-hidden className="ribbon-caution border-b-[1.5px] border-navy" />
+          <div className="space-y-4 p-5 sm:p-6">
+            <div className="space-y-1">
+              <h2 id="cancel-flight" className={ui.subtitle}>
+                Cancel this flight
+              </h2>
+              <p className={ui.muted}>
+                Confirmed bookings are cancelled with a 100% refund, pending holds are released, and every passenger receives an in-app notice.
+              </p>
+            </div>
+            <CancelFlight flightId={flight.id} flightNumber={flight.flightNumber} />
+          </div>
         </section>
       )}
     </div>

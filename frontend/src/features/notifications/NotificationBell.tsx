@@ -1,5 +1,7 @@
 "use client";
 
+import "@/features/flight-bookings/components/poster2d.css";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -56,7 +58,7 @@ export function NotificationBell({ ink, hover }: { ink: string; hover: string })
   return (
     <Link
       href="/notifications"
-      className={`relative grid size-10 place-items-center transition-colors ${ink} ${hover}`}
+      className={`bell-chime relative grid size-10 place-items-center transition-colors ${ink} ${hover}`}
       aria-label={count ? `Notifications, ${count} unread` : "Notifications"}
     >
       <svg aria-hidden viewBox="0 0 24 24" className="size-[1.35rem]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
@@ -64,7 +66,7 @@ export function NotificationBell({ ink, hover }: { ink: string; hover: string })
         <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
       </svg>
       {count > 0 && (
-        <span className="absolute -right-0.5 top-0.5 grid min-w-5 place-items-center border-[1.5px] border-navy bg-cream-light px-1 font-display text-[0.65rem] font-extrabold not-italic leading-4 text-navy shadow-[2px_2px_0_var(--color-navy)]">
+        <span className="absolute -right-0.5 top-0.5 grid min-w-5 place-items-center border-[1.5px] border-navy bg-cream-light px-1 font-display text-[0.65rem] font-extrabold not-italic leading-4 tabular-nums text-navy shadow-[2px_2px_0_var(--color-magenta)]">
           {count > 99 ? "99+" : count}
         </span>
       )}

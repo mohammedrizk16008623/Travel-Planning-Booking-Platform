@@ -1,13 +1,15 @@
+import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import "@/features/flight-bookings/components/poster2d.css";
 import { Legs, Passengers, Receipt } from "@/features/flight-bookings/components/BookingSummary";
 import { CancelBooking } from "@/features/flight-bookings/components/CancelBooking";
 import { HoldTimer } from "@/features/flight-bookings/components/HoldTimer";
 import { ErrorNote, Loading, TierTable } from "@/features/flight-bookings/components/parts";
 import { RouteHeader, routeOf } from "@/features/flight-bookings/components/RouteHeader";
 import { TicketDownload } from "@/features/flight-bookings/components/TicketActions";
-import { localDay, travellers } from "@/features/flight-bookings/format";
+import { localDay, postcardFor, travellers } from "@/features/flight-bookings/format";
 import { hasDeparted, holdOpen, loadBooking } from "@/features/flight-bookings/server";
 import type { FlightBookingDetail } from "@/features/flight-bookings/types";
 import { ui } from "@/features/flight-bookings/ui";
@@ -34,8 +36,8 @@ const STAMP: Record<string, string> = {
   "Pending Payment": "text-magenta-deep",
   Confirmed: "text-navy",
   Completed: "text-navy/70",
-  Cancelled: "text-navy/50",
-  Expired: "text-navy/50",
+  Cancelled: "text-navy/55",
+  Expired: "text-navy/55",
 };
 
 const BACK: Record<string, string> = {
@@ -55,6 +57,7 @@ async function FlightBookingDetails({ params }: { params: Params }) {
   const open = holdOpen(booking);
   const departed = hasDeparted(booking);
   const paid = booking.status === "Confirmed" || booking.status === "Completed";
+  const destCard = postcardFor(first.destination.iata);
 
   return (
     <div className="space-y-8">
@@ -62,38 +65,47 @@ async function FlightBookingDetails({ params }: { params: Params }) {
         Back to my flights
       </Link>
 
-      <header className="space-y-6">
-        <RouteHeader {...routeOf(booking.segments)} />
-        <div className="grid gap-5 border-t-[1.5px] border-navy pt-5 lg:grid-cols-[1fr_auto] lg:items-center">
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-            <span className={`stamp ${STAMP[booking.status] ?? "text-navy"}`}>{booking.status}</span>
-            <div>
-              <p className={ui.kicker}>
-                {booking.tripType === "round-trip" ? "Round trip" : "One way"} · {travellers(booking.passengerCounts)}
-              </p>
-              <h1 className="font-display text-2xl font-extrabold italic tracking-[-0.03em] text-navy">
-                {booking.bookingReference ? (
-                  <>
-                    Booking <span className="tracking-[0.06em]">{booking.bookingReference}</span>
-                  </>
-                ) : (
-                  `${first.origin.city ?? first.origin.iata} to ${first.destination.city ?? first.destination.iata}`
-                )}
-              </h1>
-              <p className="text-sm text-navy/60">
-                {localDay(first.departureLocal.date)}
-                {booking.segments.length === 2 && ` to ${localDay(last.departureLocal.date)}`}
-              </p>
+      <header className="dossier-sheet ribbon-pause rise-in">
+        <div aria-hidden className="ribbon-baggage border-b-[1.5px] border-navy" />
+        <div className="space-y-6 p-5 sm:p-7">
+          <RouteHeader {...routeOf(booking.segments)} />
+          <div className="grid gap-5 border-t-[1.5px] border-dashed border-navy/40 pt-5 lg:grid-cols-[1fr_auto] lg:items-center">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+              <span className={`stamp ${STAMP[booking.status] ?? "text-navy"}`}>{booking.status}</span>
+              <div>
+                <h1 className="font-display text-2xl font-extrabold italic tracking-[-0.03em] text-navy sm:text-3xl">
+                  {booking.bookingReference ? (
+                    <>
+                      Booking <span className="tracking-[0.06em]">{booking.bookingReference}</span>
+                    </>
+                  ) : (
+                    `${first.origin.city ?? first.origin.iata} to ${first.destination.city ?? first.destination.iata}`
+                  )}
+                </h1>
+                <p className="mt-1 text-sm text-navy/75">
+                  {booking.tripType === "round-trip" ? "Round trip" : "One way"} · {travellers(booking.passengerCounts)} · {localDay(first.departureLocal.date)}
+                  {booking.segments.length === 2 && ` to ${localDay(last.departureLocal.date)}`}
+                </p>
+              </div>
+              {destCard && (
+                <Image
+                  src={destCard}
+                  alt=""
+                  width={180}
+                  height={117}
+                  className="ml-auto hidden h-14 w-auto rotate-2 border-[1.5px] border-navy object-cover shadow-[0.2rem_0.2rem_0_var(--color-navy)] sm:block lg:ml-2"
+                />
+              )}
             </div>
+            {paid && booking.bookingReference && (
+              <div className="flex flex-wrap items-center gap-3">
+                <Link href={`/flight-bookings/${booking.id}/confirmation`} className={ui.secondary}>
+                  Boarding passes
+                </Link>
+                <TicketDownload bookingId={booking.id} reference={booking.bookingReference} primary={false} />
+              </div>
+            )}
           </div>
-          {paid && booking.bookingReference && (
-            <div className="flex flex-wrap items-center gap-3">
-              <Link href={`/flight-bookings/${booking.id}/confirmation`} className={ui.secondary}>
-                Boarding passes
-              </Link>
-              <TicketDownload bookingId={booking.id} reference={booking.bookingReference} primary={false} />
-            </div>
-          )}
         </div>
       </header>
 
@@ -116,7 +128,7 @@ async function FlightBookingDetails({ params }: { params: Params }) {
               <h2 id="refund-rules" className={ui.subtitle}>
                 Refund rules
               </h2>
-              <p className="text-xs text-navy/60">Counted from the first departure, as accepted when booking.</p>
+              <p className="text-xs text-navy/70">Counted from the first departure, as accepted when booking.</p>
               <TierTable tiers={booking.policies[0]?.cancellationTiers ?? []} />
             </section>
           )}
@@ -136,13 +148,16 @@ function PendingPanel({ booking, open }: { booking: FlightBookingDetail; open: b
     ? { href: `/flight-bookings/${booking.id}/review`, label: "Review and pay" }
     : { href: `/flight-bookings/${booking.id}/passengers`, label: "Add the passengers" };
   return (
-    <section className="panel space-y-4 p-5" aria-label="Finish booking">
-      <HoldTimer expiresAt={booking.holdExpiresAt!} />
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className={ui.muted}>{booking.detailsSubmittedAt ? "Passengers are in. Pay before the hold runs out." : "Add who is flying to keep these seats."}</p>
-        <Link href={next.href} className={ui.primary}>
-          <span>{next.label}</span>
-        </Link>
+    <section className="caution-desk" aria-label="Finish booking">
+      <div aria-hidden className="ribbon-caution border-b-[1.5px] border-navy" />
+      <div className="space-y-4 p-5">
+        <HoldTimer expiresAt={booking.holdExpiresAt!} />
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <p className={ui.muted}>{booking.detailsSubmittedAt ? "Passengers are in. Pay before the hold runs out." : "Add who is flying to keep these seats."}</p>
+          <Link href={next.href} className={ui.primary}>
+            <span>{next.label}</span>
+          </Link>
+        </div>
       </div>
     </section>
   );
@@ -153,18 +168,21 @@ function Cancellation({ booking }: { booking: FlightBookingDetail }) {
   if (!cancellation) return null;
   return (
     <section className="space-y-4" aria-labelledby="cancellation-title">
-      <div className="panel space-y-2 p-5">
-        <h2 id="cancellation-title" className={ui.subtitle}>
-          {cancellation.cancelledBy === "airline" ? "The airline cancelled this flight" : "You cancelled this booking"}
-        </h2>
-        {cancellation.cancelledAt && (
-          <p className="text-sm text-navy">
-            On{" "}
-            {new Date(cancellation.cancelledAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}
-          </p>
-        )}
-        {cancellation.reason && <p className="text-sm text-navy">Reason: {cancellation.reason}</p>}
-        <p className="text-sm text-navy">Refund: {cancellation.refundPercentage}% of the amount paid</p>
+      <div className="caution-desk">
+        <div aria-hidden className="ribbon-caution border-b-[1.5px] border-navy" />
+        <div className="space-y-2 p-5">
+          <h2 id="cancellation-title" className={ui.subtitle}>
+            {cancellation.cancelledBy === "airline" ? "The airline cancelled this flight" : "You cancelled this booking"}
+          </h2>
+          {cancellation.cancelledAt && (
+            <p className="text-sm text-navy">
+              On{" "}
+              {new Date(cancellation.cancelledAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}
+            </p>
+          )}
+          {cancellation.reason && <p className="text-sm text-navy">Reason: {cancellation.reason}</p>}
+          <p className="text-sm font-semibold tabular-nums text-navy">Refund: {cancellation.refundPercentage}% of the amount paid</p>
+        </div>
       </div>
 
       {/* PAY-03: refund status (payments feature) */}

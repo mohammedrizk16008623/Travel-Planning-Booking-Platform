@@ -29,7 +29,10 @@ export function ExportPassengers({ flightId, flightNumber }: { flightId: string;
           }
         }}
       >
-        {busy ? "Exporting…" : "Export passengers (CSV)"}
+        <svg aria-hidden viewBox="0 0 20 20" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M10 3v10m0 0l-3.5-3.5M10 13l3.5-3.5M4 16h12" />
+        </svg>
+        <span>{busy ? "Exporting…" : "Export CSV"}</span>
       </button>
       {error && <p role="alert" className={ui.error}>{error}</p>}
     </div>

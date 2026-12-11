@@ -3559,3 +3559,20 @@ Verification:
 Checked in the browser at 390 px. Type check, lint and the 51 frontend
 tests passed.
 ================================================
+
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-25, FLT-26, FLT-06, FLT-09, FLT-29, GEN-01
+
+Prompt:
+Put the 2D look into the branch.
+
+How the output was used:
+The flat poster restyle of My flights, booking details, cancellation, the
+airline workspace (flights, manifest, CSV export, refund tiers) and the
+notifications page, with its border art, was committed as one change.
+
+Verification:
+Every page checked at 390 px wide in the browser; lint and type check passed.
+================================================

@@ -1,6 +1,7 @@
 "use client";
 
 import "@/features/flight-bookings/components/motion.css";
+import "@/features/flight-bookings/components/poster2d.css";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -79,8 +80,8 @@ export function NotificationList({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-semibold text-navy">
-          {unreadCount ? `${unreadCount} unread` : "All caught up"}
+        <p className="text-sm font-semibold tabular-nums text-navy">
+          {unreadCount ? `${unreadCount} unread in your tray` : "All caught up"}
         </p>
         <button
           type="button"
@@ -101,7 +102,7 @@ export function NotificationList({
         </p>
       )}
 
-      <ul className="space-y-3">
+      <ul className="space-y-3.5">
         {items.map((n, index) => {
           const href = notificationLink(n);
           const read = () =>
@@ -112,30 +113,21 @@ export function NotificationList({
             <li
               key={n.id}
               data-unread={n.read ? undefined : ""}
-              className={`airmail rise-in grid grid-cols-[minmax(0,1fr)_auto] gap-4 p-5 pl-7 transition-shadow ${n.read ? "shadow-[0.25rem_0.25rem_0_color-mix(in_srgb,var(--color-navy)_35%,transparent)]" : "shadow-[0.35rem_0.35rem_0_var(--color-navy)]"}`}
-              style={{ ["--delay" as string]: `${Math.min(index, 8) * 0.06}s` }}
+              className="dispatch-envelope rise-in grid grid-cols-[minmax(0,1fr)_auto] gap-4 p-5 pl-7"
+              style={{ ["--delay" as string]: `${Math.min(index, 8) * 0.055}s` }}
             >
               <div className="min-w-0">
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <p className={ui.label}>
-                    {notificationTopic(n.type)} ·{" "}
-                    {WHEN.format(new Date(n.createdAt))}
-                  </p>
-                  {!n.read && (
-                    <span
-                      className={`${ui.badge} border-[1.5px] border-magenta text-magenta-deep`}
-                    >
-                      New
-                    </span>
-                  )}
-                </div>
+                <p className="text-xs font-bold text-navy/65">
+                  {notificationTopic(n.type)} · {WHEN.format(new Date(n.createdAt))}
+                  {!n.read && <span className="ml-2 text-magenta-deep">Unread</span>}
+                </p>
                 <h2
-                  className={`mt-1 font-display text-lg italic tracking-[-0.02em] text-navy ${n.read ? "font-bold" : "font-extrabold"}`}
+                  className={`mt-1.5 font-display text-lg italic tracking-[-0.02em] text-navy ${n.read ? "font-bold" : "font-extrabold"}`}
                 >
                   {n.title}
                 </h2>
-                <p className="mt-1 text-sm text-navy/80">{n.message}</p>
-                <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+                <p className="mt-1.5 max-w-[62ch] text-sm leading-6 text-navy/80">{n.message}</p>
+                <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-navy/15 pt-3">
                   {href && (
                     <Link
                       href={href}
@@ -216,7 +208,7 @@ function Postmark({
   return (
     <div
       aria-hidden
-      className={`hidden items-center gap-1 self-start sm:flex ${fresh ? "text-navy" : "text-navy/40"}`}
+      className={`hidden items-center gap-1 self-center pr-2 sm:flex ${fresh ? "text-navy" : "text-navy/35"}`}
     >
       <svg viewBox="0 0 40 30" className="h-8 w-10">
         {[6, 13, 20].map((y) => (
@@ -229,15 +221,19 @@ function Postmark({
           />
         ))}
       </svg>
-      <div className="grid size-[4.5rem] -rotate-12 place-items-center rounded-full border-2 border-current text-center">
+      <div
+        className={`grid size-[4.6rem] -rotate-12 place-items-center rounded-full border-2 text-center ${
+          fresh ? "border-navy bg-cream/60" : "border-current"
+        }`}
+      >
         <div>
-          <p className="text-[0.55rem] font-bold uppercase tracking-[0.18em]">
+          <p className="text-[0.55rem] font-bold uppercase tracking-[0.16em]">
             {topic}
           </p>
-          <p className="font-display text-sm font-extrabold italic uppercase leading-tight">
+          <p className={`font-display text-sm font-extrabold italic uppercase leading-tight ${fresh ? "text-magenta-deep" : ""}`}>
             {POST_DAY.format(new Date(at))}
           </p>
-          <p className="text-[0.5rem] font-bold uppercase tracking-[0.2em]">
+          <p className="text-[0.5rem] font-bold uppercase tracking-[0.18em]">
             contrail
           </p>
         </div>
