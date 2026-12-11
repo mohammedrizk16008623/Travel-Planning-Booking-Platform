@@ -1,10 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { InjectConnection } from '@nestjs/mongoose';
 import { randomUUID } from 'node:crypto';
-import { constants, createReadStream, ReadStream } from 'node:fs';
-import { copyFile, mkdir, stat, unlink, writeFile } from 'node:fs/promises';
-import { isAbsolute, join, resolve } from 'node:path';
+import { Readable } from 'node:stream';
+import { Connection } from 'mongoose';
 
+import { createImageFileStore, ImageFileStore } from './image-file-store';
 import { AllowedImageType, IMAGE_EXTENSIONS } from './image-signature';
 
 /** Server-generated names only: a UUID plus .jpg/.png. */
@@ -14,8 +15,9 @@ const STORED_NAME_PATTERN =
 /**
  * GEN-08: images are "stored on the server and served by URL".
  *
- * All file access in this module goes through this class, so moving to cloud
- * storage at deployment only means replacing this one class.
+ * All file access in this module goes through this class. Where the bytes
+ * live (the uploads folder, or MongoDB when UPLOADS_STORAGE=database) is
+ * decided by ImageFileStore.
  *
  * Files are saved under a random name, never the uploader's file name, and
  * only names in that exact format are ever read or deleted. That blocks path
@@ -24,27 +26,24 @@ const STORED_NAME_PATTERN =
 @Injectable()
 export class ImageStorageService {
   private readonly logger = new Logger(ImageStorageService.name);
-  private readonly directory: string;
+  private readonly store: ImageFileStore;
 
-  constructor(configService: ConfigService) {
-    // backend/ is three levels up from both src/itineraries/storage and
-    // dist/itineraries/storage, so the default is always backend/uploads
-    // (git-ignored) whichever folder the server is started from.
-    const backendRoot = resolve(__dirname, '..', '..', '..');
-    const configured = configService.get<string>('UPLOADS_DIR');
-    const base = !configured
-      ? join(backendRoot, 'uploads')
-      : isAbsolute(configured)
-        ? configured
-        : resolve(backendRoot, configured);
-    this.directory = join(base, 'activities');
+  constructor(
+    configService: ConfigService,
+    @Optional() @InjectConnection() connection?: Connection,
+  ) {
+    this.store = createImageFileStore(
+      'activities',
+      configService,
+      connection,
+      this.logger,
+    );
   }
 
   /** Saves the bytes under a new random name and returns that name. */
   async save(buffer: Buffer, mimeType: AllowedImageType): Promise<string> {
-    await mkdir(this.directory, { recursive: true });
     const fileName = `${randomUUID()}.${IMAGE_EXTENSIONS[mimeType]}`;
-    await writeFile(join(this.directory, fileName), buffer, { flag: 'wx' });
+    await this.store.write(fileName, buffer, mimeType);
     return fileName;
   }
 
@@ -60,20 +59,7 @@ export class ImageStorageService {
     }
     const extension = fileName.slice(fileName.lastIndexOf('.'));
     const copyName = `${randomUUID()}${extension}`;
-    try {
-      await copyFile(
-        join(this.directory, fileName),
-        join(this.directory, copyName),
-        constants.COPYFILE_EXCL,
-      );
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code === 'ENOENT') {
-        return null;
-      }
-      throw error;
-    }
-    return copyName;
+    return (await this.store.copy(fileName, copyName)) ? copyName : null;
   }
 
   /**
@@ -82,21 +68,16 @@ export class ImageStorageService {
    */
   async open(
     fileName: string,
-  ): Promise<{ stream: ReadStream; mimeType: AllowedImageType } | null> {
+  ): Promise<{ stream: Readable; mimeType: AllowedImageType } | null> {
     if (!STORED_NAME_PATTERN.test(fileName)) {
       return null;
     }
-    const path = join(this.directory, fileName);
-    try {
-      const info = await stat(path);
-      if (!info.isFile()) {
-        return null;
-      }
-    } catch {
+    const stream = await this.store.read(fileName);
+    if (!stream) {
       return null;
     }
     return {
-      stream: createReadStream(path),
+      stream,
       mimeType: fileName.endsWith('.png') ? 'image/png' : 'image/jpeg',
     };
   }
@@ -112,12 +93,10 @@ export class ImageStorageService {
         continue;
       }
       try {
-        await unlink(join(this.directory, fileName));
+        await this.store.delete(fileName);
       } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
-        if (code !== 'ENOENT') {
-          this.logger.warn(`Could not delete image ${fileName}: ${code}`);
-        }
+        const code = (error as NodeJS.ErrnoException).code ?? String(error);
+        this.logger.warn(`Could not delete image ${fileName}: ${code}`);
       }
     }
   }

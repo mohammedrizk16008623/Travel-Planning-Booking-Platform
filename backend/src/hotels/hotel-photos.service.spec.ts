@@ -8,6 +8,7 @@ jest.mock('@nestjs/mongoose', () => ({
     }),
   },
   InjectModel: () => () => {},
+  InjectConnection: () => () => {},
   getModelToken: (name: string) => `${name}Model`,
 }));
 
