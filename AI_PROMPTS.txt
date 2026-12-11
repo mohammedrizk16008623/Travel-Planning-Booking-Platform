@@ -3142,3 +3142,47 @@ How the output was used:
 - Once level, the plane bumps along a little more and eases forward.
 - Checked frame by frame in the local preview at 1920x945 and on a phone.
 ================================================
+
+================================================
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22, FLT-23, PAY-01, FLT-28
+
+Prompt:
+The full-screen cloud wait is too long and the sky feels empty. When I tap
+Pay by card, a card should animate onto the kiosk's contactless reader, then
+go to the payment page; when I come back the card goes away, the payment
+goes through (or fails) with a happy or sad beep, the pass prints from the
+bottom (camera down) and buttons on the left let me print the pass or do
+whatever else is needed. Add bottom-left buttons to go back to seat
+selection, and put it all in the booking sequence so I can test the full
+flow. Then: the clouds that rise for the transition are not the same as the
+ones already at the bottom, and those scale up unnaturally; make it seamless,
+and some clouds in the hall are too low.
+
+How the output was used:
+- The kiosk no longer shows Stripe's form on its screen. Pay by card brings
+  a card down onto the reader with a blip and opens a new payment page,
+  /flight-bookings/[id]/pay (PayStep.tsx: POST /api/payments, Stripe's card
+  form, the trip, the total and the hold timer). Paid (or back from 3-D
+  Secure), it returns to the kiosk with the payment's id.
+- Back at the kiosk the card rests on the reader while the bank answers,
+  then comes off: paid, a rising beep and the pass prints, the camera comes
+  down to the slot and Print boarding pass, E-ticket (PDF), Booking details
+  and All my flights appear on the left (print shows only the passes);
+  refused, a low beep and "Try another card".
+- A Back to seats button sits at the bottom left until something is paid; it
+  clears the payment from the address and flies back to the seat map.
+- The hall now loads unseen during the descent and the cloud hold is
+  shorter (4 s instead of 8 s).
+- The near layer's bank along the bottom now goes on down under the frame
+  as the deck, built from the same clouds at the same size and drifting with
+  it, and the two rise together as one bank; nothing swells or scales any
+  more. In the hall only the lowest row of clouds parts, so the sky keeps
+  its clouds without any sitting on the horizon.
+- Checked in the local preview with the payment and confirmation mocked
+  (paid and refused), at 1920x945 and on a phone; lint, unit tests and a
+  production build pass. The real Stripe payment still needs a test
+  publishable key in the frontend and a run by hand.
+================================================

@@ -120,61 +120,58 @@ const PULL = 1.1;
 // levels off (turned `view` to show a little of its belly, gear still up),
 // bumping along a little more (`bump`, times the cruise's shake) and easing
 // `forward` (world units); the camera sinks with it, so the sky's cloud
-// horizon comes up a little (`horizon`, frame heights, and the sea swelling
-// by `sea`) and every cloud rises up the frame, each by as much as its depth
-// makes it (`clouds` for the nearest of the sky's layers, PARALLAX). A thin
-// near layer comes up from under the frame (`deck`, over `rise`) until it
-// fills the window, and the plane glides on down into it, its nose dipped
-// by `glide` (radians, the trails lined up behind it), `run` world units
-// along its path over `fall`. The glass comes up at `end`, behind the
-// layer, and with it the sky as seen from under the clouds (no cloud
-// horizon, no low clouds) and the layer holds over the window until the
-// hall's view starts coming out of its glass; then the layer goes on up out
-// of the window (`deckOn` more) as that view comes out over its first
-// `clear` share, spreading out (`spread`) as it passes (or, with no hall
-// after `wait` seconds, over `open` seconds on its own)
+// horizon comes up a little (`horizon`, frame heights, all of it together)
+// and every cloud rises up the frame, each by as much as its depth makes it
+// (`clouds` for the nearest of the sky's layers, PARALLAX). The near layer's
+// bank along the bottom goes on down under the frame as the deck (more of
+// the same clouds, cloudDeck), so as the bank rises the deck comes up after
+// it, one bank, until it fills the window; the plane glides on down into
+// it, its nose dipped by `glide` (radians, the trails lined up behind it),
+// `run` world units along its path over `fall`. The glass comes up at
+// `end`, behind the bank, and with it the sky as seen from under the clouds
+// (no cloud horizon, its lowest clouds parted: those lower in the frame
+// than `low`), and the bank holds over the window until the hall's view
+// starts coming out of its glass; then it goes on up out of the window
+// (`deckOn` more) as that view comes out over its first `clear` share (or,
+// with no hall after `wait` seconds, over `open` seconds on its own)
 const DESCEND = {
   level: [0.15, 1.4],
   sink: [0.2, 3.2],
   fall: [1.2, 3.1],
-  rise: [0.9, 3],
   end: 3.2,
   open: 2.2,
-  wait: 8,
+  wait: 4,
   clear: [0, 0.5],
   view: 0.14,
   bump: 1.8,
   forward: 0.5,
   horizon: 0.22,
-  sea: 0.22,
-  clouds: 0.9,
-  deck: 1.32,
+  clouds: 1.35,
   deckOn: 1.6,
-  spread: 0.35,
   glide: -0.13,
   run: 3.4,
-  low: -0.05,
+  low: -0.3,
 } as const;
 // How far each of the sky's cloud layers (far, middle, near: heroClouds.ts)
 // moves for the camera sinking, as a share of the near one's: one over its
 // distance from the camera (at z 12, the layers at -40, -15 and -4)
 const PARALLAX = [16 / 52, 16 / 27, 1];
 
-// The near cloud deck the plane comes down into, under the frame until then
-// (as the home page's, HeroShot.tsx): staggered rows of the big cloud
-// masses, as far off as the horizon's (so no bigger than those), deep enough
-// to fill the window when it has come up, in front of the plane (z) and
-// drawn over its trails
-const DECK_TOP = -0.6;
+// The cloud deck the plane comes down into: the near layer's bank along the
+// bottom of the frame (heroClouds.ts) going on down under it, staggered rows
+// of the same big masses at the same size, drifting with it (its period and
+// drift), deep enough to fill the window when it has come up; in front of
+// the plane (z) and drawn over its trails
+const DECK_TOP = -0.66;
 const DECK_PERIOD = 4.6;
 const luck = (n: number) => {
   const v = Math.sin(n * 91.7 + 13.3) * 43758.5453;
   return v - Math.floor(v);
 };
 function cloudDeck(): CloudLayer[] {
-  const rows = 18;
-  const across = 20;
-  const step = (row: number) => (row < 3 ? 0.05 : row < 7 ? 0.065 : 0.085);
+  const rows = 14;
+  const across = 16;
+  const step = (row: number) => (row < 4 ? 0.09 : 0.11);
   const clouds = Array.from({ length: rows * across }, (_, n) => {
     const row = Math.floor(n / across);
     const col = n % across;
@@ -184,7 +181,7 @@ function cloudDeck(): CloudLayer[] {
       sprite: DECK_SPRITES[Math.floor(luck(n) * DECK_SPRITES.length)],
       x: -DECK_PERIOD / 2 + ((col + (row % 2) * 0.5 + (luck(n + 0.5) - 0.5) * 0.5) * DECK_PERIOD) / across,
       y: y + (luck(n + 0.25) - 0.5) * 0.025,
-      h: (row < 3 ? 0.14 : row < 7 ? 0.18 : 0.23) + luck(n + 0.75) * 0.025,
+      h: (row < 4 ? 0.24 : 0.3) + luck(n + 0.75) * 0.06,
       flip: luck(n + 0.9) > 0.5,
     };
   });
@@ -661,10 +658,9 @@ function makeRig() {
     const sunk = landing < 0 || since >= 0 ? 0 : win(landing, DESCEND.sink);
     const opened = since < 0 ? 0 : Math.max(win(pulled(), DESCEND.clear), win(since, [DESCEND.wait, DESCEND.wait + DESCEND.open]));
     mist.group.visible = landing >= 0 && opened < 1;
-    mist.lift.current = landing < 0 ? 0 : DESCEND.deck * (since >= 0 ? 1 : win(landing, DESCEND.rise)) + DESCEND.deckOn * opened;
-    mist.group.scale.set(1 + DESCEND.spread * opened, 1 + DESCEND.spread * opened, 1);
+    // (Rising with the near layer's bank, as one with it)
+    mist.lift.current = landing < 0 ? 0 : DESCEND.clouds * (since >= 0 ? 1 : sunk) + DESCEND.deckOn * opened;
     band.current = since >= 0 ? 0 : landing >= 0 || s.still ? 1 : THREE.MathUtils.damp(band.current, 1, 2, dt);
-    // Under the clouds the low ones are gone (swapped behind the layer)
     lowApart.current = since >= 0 ? 1 : landing >= 0 || s.still ? 0 : THREE.MathUtils.damp(lowApart.current, 0, 2, dt);
     head.trails = s.still ? head.plane : THREE.MathUtils.damp(head.trails, head.plane, 4.5, dt);
     head.wind = s.still ? head.plane : THREE.MathUtils.damp(head.wind, head.plane, 1.8, dt);
@@ -734,7 +730,7 @@ function makeRig() {
     camera.zoom = THREE.MathUtils.lerp(1, AWAY_ZOOM, back);
     fitFrame(camera, aspect);
     horizonLift.value = DESCEND.horizon * sunk;
-    seaRise.value = DESCEND.sea * sunk;
+    seaRise.value = 0;
     const frameFov = camera.fov;
     shot.wide.copy(EYE);
     shot.wideAt.set(0, 0, 0);

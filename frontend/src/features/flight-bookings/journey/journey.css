@@ -649,6 +649,13 @@ nav:has(~ #main-content .journey-stage) {
   margin-top: var(--lift);
   min-height: calc(var(--stage-h) - var(--lift));
 }
+/* Loading while the plane comes down: there, but unseen, and out of the
+   page's flow so the page does not grow under the sky */
+.terminal-wall[data-loading] {
+  position: absolute;
+  inset: 0 0 auto;
+  visibility: hidden;
+}
 .terminal-hall {
   --hall-h: max(36rem, calc(var(--stage-h) - var(--lift)));
   position: relative;
@@ -668,75 +675,6 @@ nav:has(~ #main-content .journey-stage) {
   position: absolute;
   z-index: 1;
   inset: 0;
-}
-/* Stripe's card form, over its frame on the kiosk's screen */
-.terminal-card {
-  position: absolute;
-  z-index: 10;
-  left: 0;
-  top: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 0.6rem 0.75rem;
-  scrollbar-width: thin;
-}
-.terminal-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-.terminal-form-error {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.8rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  color: #ffe08a;
-}
-.terminal-form-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.6rem 1rem;
-}
-/* The screen's own buttons: its brightest ink as a block, or underlined */
-.terminal-form-go,
-.terminal-form-back {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-.terminal-form-go {
-  flex: 1;
-  min-height: 2.6rem;
-  border: 0;
-  background: #fff1e6;
-  color: #560c38;
-  font-size: 1rem;
-}
-.terminal-form-go:hover:not(:disabled),
-.terminal-form-go:focus-visible {
-  background: #ffb4d3;
-  outline: 2px solid #fff1e6;
-  outline-offset: 3px;
-}
-.terminal-form-back {
-  border: 0;
-  border-bottom: 2px solid #ffb4d3;
-  background: none;
-  padding: 0.2rem 0;
-  color: #ffb4d3;
-  font-size: 0.8rem;
-}
-.terminal-form-back:focus-visible {
-  outline: 2px solid #fff1e6;
-  outline-offset: 3px;
-}
-.terminal-form-go:disabled,
-.terminal-form-back:disabled {
-  cursor: default;
-  opacity: 0.6;
 }
 /* What the hall is for, set over the glass at the left like the blog's
    titles: cream, inked navy; out of the way while the camera is on the screen */
@@ -786,6 +724,50 @@ nav:has(~ #main-content .journey-stage) {
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
+/* Paid: what to do next, under the words (they are buttons, so they take
+   the pointer) */
+.terminal-actions {
+  margin-top: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+  pointer-events: auto;
+  text-shadow: none;
+  animation: journey-rise 0.6s 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.terminal-actions .btn-slant-ghost {
+  color: var(--color-cream-light);
+  text-shadow: 0.1rem 0.1rem 0 var(--color-navy);
+}
+/* Back to the seats, at the bottom left of the hall */
+.terminal-nav {
+  z-index: 3;
+}
+.terminal-nav .ticket-main {
+  font-size: 1rem;
+}
+.terminal-hall[data-flat] .terminal-nav {
+  position: static;
+  grid-column: 1 / -1;
+  animation: none;
+}
+/* Printing the pass: only the passes */
+@media print {
+  body:has(.journey-passes) * {
+    visibility: hidden;
+  }
+  .journey-passes,
+  .journey-passes * {
+    visibility: visible;
+  }
+  .journey-passes {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+}
 /* On a phone: the kiosk in the middle, the words over the glass above it */
 @media (max-width: 47.99rem) {
   .terminal-title {
@@ -800,6 +782,22 @@ nav:has(~ #main-content .journey-stage) {
   .terminal-line {
     margin-top: 0.5rem;
     font-size: 0.9rem;
+  }
+  /* Paid: the actions on the floor under the pass, the links to the
+     booking being in the passes below the hall */
+  .terminal-title:has(.terminal-actions) {
+    bottom: 1rem;
+    display: flex;
+    flex-direction: column;
+  }
+  .terminal-actions {
+    margin-top: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  .terminal-links {
+    display: none;
   }
 }
 
@@ -837,59 +835,88 @@ nav:has(~ #main-content .journey-stage) {
   }
 }
 
-/* The card, slid into the kiosk's reader. Its box is the reader on screen. */
+/* The card, tapped on the kiosk's contactless reader. Its box is the
+   reader on screen; the card is held up over it, tipped a little, the way a
+   hand holds a card to a reader */
 .pay-card {
   position: absolute;
   left: 50%;
-  top: 0;
-  width: 5.4rem;
-  height: 3.4rem;
-  margin-left: -2.7rem;
+  top: 50%;
+  width: max(4.5rem, 62%);
+  aspect-ratio: 1.586;
   border: 1.5px solid var(--color-navy);
   background: var(--color-navy);
-  box-shadow: 0.2rem 0.2rem 0 var(--color-magenta);
+  box-shadow: 0.25rem 0.25rem 0 var(--color-magenta);
   opacity: 0;
-  translate: 9rem 6rem;
-  rotate: 18deg;
+  translate: -50% -50%;
 }
 .pay-card i {
   position: absolute;
   inset-inline: 0;
-  top: 0.55rem;
-  height: 0.45rem;
+  top: 16%;
+  height: 13%;
   background: var(--color-magenta);
 }
+/* The chip */
 .pay-card::after {
   content: "";
   position: absolute;
-  left: 0.5rem;
-  bottom: 0.5rem;
-  width: 1rem;
-  height: 0.7rem;
+  left: 9%;
+  bottom: 16%;
+  width: 18%;
+  height: 22%;
   border: 1.5px solid var(--color-cream-light);
 }
+/* Coming down onto the reader, held */
 .pay-card-in {
-  animation: pay-card 1.1s cubic-bezier(0.45, 0, 0.2, 1) forwards;
+  animation: pay-card-tap 1.3s cubic-bezier(0.3, 0, 0.2, 1) forwards;
 }
-
-@keyframes pay-card {
+/* On the reader (back from the payment page, while the bank answers),
+   pulsing faintly like a reader at work */
+.pay-card-on {
+  opacity: 1;
+  translate: -50% -78%;
+  rotate: -6deg;
+  animation: pay-card-wait 1.6s ease-in-out infinite;
+}
+/* Off it again: lifted away to the right */
+.pay-card-out {
+  animation: pay-card-off 0.9s cubic-bezier(0.5, 0, 0.75, 0) forwards;
+}
+@keyframes pay-card-tap {
   0% {
     opacity: 0;
-    translate: 9rem 6rem;
-    rotate: 18deg;
+    translate: 60% 140%;
+    rotate: 24deg;
   }
-  25% {
+  30% {
     opacity: 1;
   }
-  65% {
-    translate: 0 -3.6rem;
-    rotate: 0deg;
-    opacity: 1;
+  70% {
+    translate: -50% -130%;
+    rotate: -8deg;
   }
   100% {
-    translate: 0 -1.6rem;
-    rotate: 0deg;
     opacity: 1;
+    translate: -50% -78%;
+    rotate: -6deg;
+  }
+}
+@keyframes pay-card-wait {
+  50% {
+    translate: -50% -86%;
+  }
+}
+@keyframes pay-card-off {
+  0% {
+    opacity: 1;
+    translate: -50% -78%;
+    rotate: -6deg;
+  }
+  100% {
+    opacity: 0;
+    translate: 90% -170%;
+    rotate: 20deg;
   }
 }
 @keyframes journey-drop {
@@ -925,8 +952,12 @@ nav:has(~ #main-content .journey-stage) {
   .journey-nav,
   .journey-modal,
   .journey-pop,
-  .pay-card-in {
+  .pay-card-in,
+  .pay-card-out {
     animation-duration: 1ms;
+  }
+  .pay-card-on {
+    animation: none;
   }
   .terminal-title {
     transition-duration: 1ms;

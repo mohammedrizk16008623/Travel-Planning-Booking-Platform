@@ -128,6 +128,10 @@ function Journey3D({
 }) {
   const [step, setStep] = useState<Step>(resumed ? (resumed.detailsSubmittedAt ? "kiosk" : "seats") : "cabin");
   const [booking, setBooking] = useState<FlightBookingDetail | null>(resumed);
+  // The payment the kiosk waits on (back from the payment page), and whether
+  // the kiosk is simply there (a reload) rather than flown down to
+  const [payment, setPayment] = useState(paymentId);
+  const [straightIn, setStraightIn] = useState(!!resumed?.detailsSubmittedAt);
   const [cabins, setCabins] = useState<(CabinClass | null)[]>(() =>
     resumed
       ? resumed.segments.map((s) => s.cabinClass)
@@ -437,6 +441,22 @@ function Journey3D({
     setStep("cabin");
   }
 
+  /** Back from the kiosk to the seats (nothing paid): the plane flies in again */
+  function backToSeats() {
+    if (!booking || busy) return;
+    const url = new URL(window.location.href);
+    url.search = `?booking=${booking.id}`;
+    window.history.replaceState(null, "", url.toString());
+    setPayment(null);
+    setStraightIn(false);
+    setArrived(null);
+    setError(null);
+    setCard(null);
+    setPolicies(false);
+    void openLeg(0);
+    setStep("seats");
+  }
+
   // Everything the scene reads, kept current on each render
   const offered = leg.cabins.filter((c) => c.availableSeats > 0).map((c) => ID_OF[c.cabinClass]);
   const chosenCabin = leg.cabins.find((c) => c.cabinClass === cabins[active] && c.availableSeats > 0) ?? null;
@@ -463,7 +483,7 @@ function Journey3D({
   const unseated = seated.filter((i) => !legPicks[i]).length;
   const segment = booking?.segments[seatLeg];
   // Back at the kiosk after a reload: its wall is simply there, no plane
-  const reloaded = step === "kiosk" && arrived !== "away" && !!resumed?.detailsSubmittedAt;
+  const reloaded = step === "kiosk" && arrived !== "away" && straightIn;
   const kioskReady = step === "kiosk" && (arrived === "away" || reloaded);
 
   // On the way to the seats the header keeps showing the leg it was held
@@ -799,16 +819,19 @@ function Journey3D({
           </>
         )}
 
-        {/* 3. The terminal: the page pulls back from its window once the roof has closed */}
-        {step === "kiosk" && booking && kioskReady && (
-          <div className="terminal-wall">
+        {/* 3. The terminal: the page pulls back from its window once the roof
+            has closed. It loads, unseen, while the plane comes down */}
+        {step === "kiosk" && booking && (
+          <div className="terminal-wall" data-loading={kioskReady ? undefined : ""} inert={!kioskReady}>
             <JourneyKiosk
               booking={booking}
-              resumePayment={paymentId}
+              resumePayment={payment}
               zoom={!reloaded}
+              arrived={kioskReady}
               windowRef={(el) => {
                 link.current.windowEl = el;
               }}
+              onBack={backToSeats}
             />
           </div>
         )}
