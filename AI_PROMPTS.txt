@@ -2981,3 +2981,37 @@ Checked in the browser at 1280, 1024 and 390 px as a guest, a traveller and
 an airline moderator (the airline forms with sample data). Type check,
 lint, the 51 frontend tests and a production build passed.
 ================================================
+
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: GEN-15, HTL-11, GEN-16, FLT-21, FLT-12, FLT-22, PAY-01, GEN-01, BLG-06, BON-02
+
+Prompt:
+Make the home page's 3D hotel map lead to a real hotel booking without
+calling it out, give every page one clean text-and-dots loading screen so a
+half-loaded page never shows, make actions optimistic, print the flight
+receipt in front of the slot's pink shadow and remove the second My trips
+link on the itinerary pages. Then check and fix an independent audit's
+findings in my area: round trips could not be booked from the search, and
+the card step opened a new payment on every visit.
+
+How the output was used:
+The city view's room buttons and a quiet "Book a hotel" link open the real
+hotel search for that city and those dates. One shared loading state
+(components/site/PageLoading) replaced each feature's skeletons and the
+pages' inline fallbacks, with app/loading.tsx for navigations.
+Notifications, blog likes, itinerary favourites and saved items now change
+at once and roll back with the backend's message on error. On a round-trip
+search the outbound fare is picked first and each return fare then books
+both legs as one booking. The card step resumes its open payment through
+the retry endpoint and stops waiting when a late payment is being refunded.
+The README now names the frontend's Stripe publishable key. Backend
+validation is unchanged.
+
+Verification:
+Checked in the browser (home city view to the hotel search, the receipt,
+the loading state, a CAI-DXB round trip from search to the booking link).
+Type check, lint, the 51 frontend tests and a production build passed. The
+card step was not run against Stripe (no frontend test key here).
+================================================
