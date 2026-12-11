@@ -2665,6 +2665,24 @@ Verification:
 Date: 2026-12-11
 Student: Ahmed Maher Elsafty
 Tool: OpenAI Codex
+Related Requirement: FLT-28 (Optional)
+
+Prompt:
+Implement optional FLT-28 as a separate stacked frontend change on flight
+booking details. Load outbound or return seat maps, switch the active eligible
+passenger, distinguish free, occupied and assigned seats, prevent infants from
+receiving seats, and submit all selected assignments atomically.
+
+How the output was used:
+- Added responsive passenger and seat-map controls to booking details.
+- Added API loading, conflict, blocked-selection and success feedback.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
 Related Requirement: FLT-15
 
 Prompt:
