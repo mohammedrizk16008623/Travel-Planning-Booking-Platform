@@ -140,12 +140,12 @@ async function SearchAndResults({
           <label htmlFor="blog-sort" className={ui.label}>
             Sort by
           </label>
-          {/* Without a choice, searches rank by popularity (BLG-09) and the
-              plain list shows the newest first. */}
+          {/* "Best match" sends no sort: searches rank by popularity
+              (BLG-09) and the plain list shows the newest first. */}
           <SortSelect
             key={`${q ?? ""}:${sort ?? ""}`}
             id="blog-sort"
-            defaultValue={sort ?? (q ? "popular" : "newest")}
+            defaultValue={sort}
           />
         </div>
         <button type="submit" className={ui.button}>
