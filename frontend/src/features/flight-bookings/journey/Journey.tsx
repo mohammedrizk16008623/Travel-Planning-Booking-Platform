@@ -629,9 +629,9 @@ function Journey3D({
               </span>
             ))}
             <p className="journey-hint">{unseated ? `Tap a free seat for ${drafts[cur]?.firstName || `passenger ${cur + 1}`}. Drag or scroll to walk the aisle.` : "Everyone has a seat on this flight."}</p>
-            <aside className={`journey-panel ${arrived === "seats" || map ? "journey-panel-in" : ""}`} aria-label="Seats" style={{ width: PANEL }}>
-              {/* 1. The flight */}
-              <section className="journey-ticket" aria-label="Flight">
+            <aside className={`journey-panel journey-manifest ${arrived === "seats" || map ? "journey-panel-in" : ""}`} aria-label="Seats" style={{ width: PANEL }}>
+              {/* The flight */}
+              <section className="manifest-zone" aria-label="Flight">
                 <p className={ui.label}>
                   {seatLeg === 0 ? "Outbound" : "Return"} · {segment?.flightNumber} · {segment?.cabinClass}
                 </p>
@@ -646,48 +646,51 @@ function Journey3D({
                       <span>
                         {localDay(segment.departureLocal.date)} · {segment.departureLocal.time.slice(0, 5)}
                       </span>
-                      <span>{segment.arrivalLocal.time.slice(0, 5)}</span>
+                      <span>Lands {segment.arrivalLocal.time.slice(0, 5)}</span>
                     </p>
                   </>
                 )}
               </section>
 
-              {/* 2. The hold */}
+              {/* The hold */}
               {booking.holdExpiresAt && (
-                <div className="journey-ticket journey-ticket-bare">
+                <section className="manifest-zone manifest-hold" aria-label="Seat hold">
                   <HoldTimer expiresAt={booking.holdExpiresAt} />
-                </div>
+                </section>
               )}
 
-              {/* 3. Who sits where */}
-              <section className="journey-ticket" aria-label="Passengers">
+              {/* Who sits where: the body of the sheet */}
+              <section className="manifest-zone" aria-label="Passengers">
                 <div className="flex items-baseline justify-between gap-3">
-                  <p className={ui.label}>{plural(types.length, "passenger")}</p>
+                  <p className={ui.label}>Passengers</p>
                   <ul className="flex gap-3 text-[0.6rem] font-bold uppercase tracking-[0.1em] text-navy/70" aria-label="Seat colours">
                     <li className="flex items-center gap-1"><i className="seat-key bg-[#3B4884]" />Free</li>
                     <li className="flex items-center gap-1"><i className="seat-key bg-[#D9CFDF]" />Taken</li>
                     <li className="flex items-center gap-1"><i className="seat-key bg-magenta" />Yours</li>
                   </ul>
                 </div>
-                <ol className="divide-y divide-navy/15 border-t-[1.5px] border-navy">
+                <ol className="manifest-list">
                   {types.map((t, i) => {
                     const d = drafts[i];
                     const name = `${d.firstName} ${d.lastName}`.trim();
-                    const isCur = i === cur && t !== "infant";
-                    const seat = t === "infant" ? null : legPicks[i] ?? null;
+                    const lap = t === "infant";
+                    const isCur = i === cur && !lap;
+                    const seat = lap ? null : legPicks[i] ?? null;
+                    const kind = seat ? seatKind(seat, map?.seatLetters) : "";
                     return (
-                      <li key={i} className={`flex items-center gap-3 py-2 pl-2 ${isCur ? "border-l-[3px] border-magenta bg-cream" : "border-l-[3px] border-transparent"}`}>
-                        <button type="button" disabled={t === "infant"} onClick={() => setCur(i)} className="min-w-0 flex-1 text-left">
+                      <li key={i} className="manifest-row" data-on={isCur ? "" : undefined}>
+                        <button type="button" disabled={lap} onClick={() => setCur(i)} className="min-w-0 flex-1 text-left">
                           <span className="block text-[0.65rem] font-bold uppercase tracking-[0.12em] text-navy/60">{PASSENGER_LABEL[t]}</span>
-                          <span className="block truncate font-semibold text-navy">{name || `Passenger ${i + 1}`}</span>
-                        </button>
-                        <span className="text-right">
-                          <span className="block font-display text-xl font-extrabold italic leading-tight text-navy">{t === "infant" ? "Lap" : seat ?? "—"}</span>
-                          <span className="block text-[0.6rem] font-bold uppercase tracking-[0.12em] text-navy/60">
-                            {t === "infant" ? "On a lap" : seat ? seatKind(seat, map?.seatLetters) : "No seat yet"}
+                          <span className="block truncate font-display text-lg font-extrabold italic leading-tight tracking-[-0.02em] text-navy">{name || `Passenger ${i + 1}`}</span>
+                          <span className="mt-0.5 block text-xs font-semibold text-navy/70">
+                            {lap ? "Travels on a lap" : seat ? "Seated" : isCur ? "Choosing now: tap a free seat" : "Waiting for a seat"}
                           </span>
+                        </button>
+                        <span className="manifest-seat" data-empty={!seat && !lap ? "" : undefined}>
+                          <span className="block font-display text-xl font-extrabold italic leading-none">{lap ? "Lap" : seat ?? "—"}</span>
+                          <span className="mt-1 block text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-70">{lap ? "No seat" : seat ? kind || "Seat" : "No seat yet"}</span>
                         </span>
-                        <button type="button" className={ui.link} onClick={() => setCard(i)}>
+                        <button type="button" className={`${ui.link} self-start`} onClick={() => setCard(i)}>
                           {draftProblems(d, booking).length ? "Details" : "Edit"}
                         </button>
                       </li>
@@ -696,36 +699,64 @@ function Journey3D({
                 </ol>
               </section>
 
-              {/* 4. What next */}
-              <section className="journey-ticket" aria-label="Next">
-                {unseated === 0 ? (
-                  <button type="button" className={`${ui.primary} w-full`} disabled={busy} onClick={() => legDone(seatLeg)}>
-                    <span>{seatLeg === 0 && legs.length > 1 ? "On to the return →" : "Continue →"}</span>
-                  </button>
-                ) : (
-                  <>
-                    <p className="text-sm text-navy">
-                      Pick a seat for {plural(unseated, "more passenger")}, or let the airline seat the rest.
-                    </p>
-                    <button type="button" className="btn-slant-ghost self-start" disabled={busy} onClick={() => legDone(seatLeg)}>
-                      Let the airline choose →
-                    </button>
-                  </>
-                )}
+              {/* Where things stand */}
+              <section className="manifest-zone" aria-label="Summary">
+                <dl className="manifest-facts">
+                  <div>
+                    <dt>Seats chosen</dt>
+                    <dd>
+                      {seated.length - unseated} / {seated.length}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Cabin</dt>
+                    <dd>{segment?.cabinClass}</dd>
+                  </div>
+                  {booking.policies[seatLeg] && (
+                    <div>
+                      <dt>Included</dt>
+                      <dd>
+                        {booking.policies[seatLeg].baggage.includedBags
+                          ? `${plural(booking.policies[seatLeg].baggage.includedBags, "checked bag")}, ${booking.policies[seatLeg].baggage.maxKgPerBag} kg each`
+                          : "Cabin bag only"}
+                      </dd>
+                    </div>
+                  )}
+                  <div>
+                    <dt>Next</dt>
+                    <dd>
+                      {unseated
+                        ? `Pick a seat for ${drafts[cur]?.firstName || `passenger ${cur + 1}`}`
+                        : seatLeg === 0 && legs.length > 1
+                          ? "On to the return flight's seats"
+                          : "Passenger details"}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+
+              {/* What to do */}
+              <section className="manifest-zone manifest-actions" aria-label="Next">
                 {error && (
                   <p role="alert" className={ui.error}>
                     {error}
                   </p>
                 )}
                 {map && !map.canSelect && map.reason && booking.detailsSubmittedAt && <p className={ui.note}>{map.reason}</p>}
+                {unseated === 0 ? (
+                  <button type="button" className={`${ui.primary} w-full`} disabled={busy} onClick={() => legDone(seatLeg)}>
+                    <span>{seatLeg === 0 && legs.length > 1 ? "On to the return →" : "Continue →"}</span>
+                  </button>
+                ) : (
+                  <button type="button" className="btn-slant-ghost self-start" disabled={busy} onClick={() => legDone(seatLeg)}>
+                    Let the airline choose →
+                  </button>
+                )}
+                <button type="button" className={`${ui.link} self-start`} disabled={busy} onClick={backFromSeats}>
+                  ← {seatLeg > 0 ? "Outbound seats" : "Change cabin"}
+                </button>
               </section>
             </aside>
-
-            <div className="journey-nav">
-              <button type="button" className="btn-slant-ghost journey-ink" disabled={busy} onClick={backFromSeats}>
-                ← {seatLeg > 0 ? "Outbound seats" : "Change cabin"}
-              </button>
-            </div>
 
             {card !== null && (
               <PassengerCard

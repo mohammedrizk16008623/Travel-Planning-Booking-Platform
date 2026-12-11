@@ -2811,3 +2811,23 @@ How the output was used:
   next (continue, or let the airline choose). The back link stays at the
   bottom left.
 ================================================
+
+================================================
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22
+
+Prompt:
+Instead of four small cards, keep one tall panel beside the plane but split
+it into zones, like a boarding manifest: flight, seat hold, passengers as
+the main body (seat or "No seat yet", status), a summary (seats chosen,
+cabin, included bags, next step), and the actions at the bottom with
+"Change cabin" as a small link.
+
+How the output was used:
+- The seat step's panel is one full-height cream sheet with dashed
+  perforations between those five zones; each passenger shows a seat box
+  ("12A", "Window") or a dashed empty one, and a status line; the back link
+  moved into the sheet's action zone.
+================================================

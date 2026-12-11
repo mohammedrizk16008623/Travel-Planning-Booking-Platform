@@ -399,24 +399,85 @@ nav:has(~ #main-content .journey-stage) {
     opacity 0.5s,
     translate 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-/* The panel as a stack of small tickets: flight, hold, passengers, next.
-   Cream, navy rule, hard magenta offset (Contrail's panel) */
-.journey-ticket {
+/* The panel as a boarding manifest clipped beside the plane: one tall cream
+   sheet (navy rule, hard magenta offset), its zones split by perforations */
+.journey-manifest {
+  bottom: 1rem;
+  max-height: none;
+  gap: 0;
+  padding: 0;
+  background: var(--color-cream-light);
+  border: 1.5px solid var(--color-navy);
+  box-shadow: 0.35rem 0.35rem 0 var(--color-magenta);
+}
+.manifest-zone {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-  padding: 0.85rem 1rem;
-  background: var(--color-cream-light);
-  border: 1.5px solid var(--color-navy);
-  box-shadow: 0.3rem 0.3rem 0 var(--color-magenta);
+  padding: 0.9rem 1.1rem;
 }
-/* The hold timer draws its own box */
-.journey-ticket-bare {
-  padding: 0;
+.manifest-zone + .manifest-zone {
+  border-top: 1.5px dashed color-mix(in srgb, var(--color-navy) 35%, transparent);
+}
+/* The timer sits on the sheet, not in a box of its own */
+.manifest-hold > [role="timer"] {
   border: 0;
+  padding: 0;
+  background: transparent;
 }
-.journey-ticket-bare > * {
-  border-width: 1.5px;
+.manifest-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1.5px solid var(--color-navy);
+}
+.manifest-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0 0.7rem 0.6rem;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-navy) 15%, transparent);
+}
+.manifest-row[data-on] {
+  border-left-color: var(--color-magenta);
+  background: var(--color-cream);
+}
+/* The seat, like a boarding pass's seat box */
+.manifest-seat {
+  min-width: 4.6rem;
+  padding: 0.35rem 0.5rem;
+  text-align: center;
+  color: var(--color-cream-light);
+  background: var(--color-navy);
+}
+.manifest-seat[data-empty] {
+  color: var(--color-navy);
+  background: transparent;
+  outline: 1.5px dashed color-mix(in srgb, var(--color-navy) 45%, transparent);
+  outline-offset: -1.5px;
+}
+.manifest-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem 1rem;
+}
+.manifest-facts dt {
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: color-mix(in srgb, var(--color-navy) 60%, transparent);
+}
+.manifest-facts dd {
+  margin-top: 0.1rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--color-navy);
+}
+/* The actions at the foot of the sheet */
+.manifest-actions {
+  margin-top: auto;
+  gap: 0.8rem;
 }
 .journey-ticket-route {
   display: flex;
