@@ -453,6 +453,12 @@ function Journey3D({
   const segment = booking?.segments[seatLeg];
   const kioskReady = step === "kiosk" && (arrived === "away" || !!resumed?.detailsSubmittedAt);
 
+  // On the way to the seats the header keeps showing the leg it was held
+  // from (the last one; the seats start back on the first)
+  const gone = step !== "cabin";
+  const head = gone ? legs[legs.length - 1] : leg;
+  const headBack = gone ? legs.length > 1 : active === 1;
+
   return (
     <div className="journey">
       <section ref={stage} className="journey-stage relative overflow-clip" aria-label="Your booking, on the plane">
@@ -524,49 +530,6 @@ function Journey3D({
               );
             })}
 
-            <div className="journey-hud-top" data-going={busy ? "" : undefined}>
-              <div className="journey-route">
-                <RouteChart
-                  from={{ code: leg.departureAirport.iata, place: placeName(leg.departureAirport.name), when: whenOf(leg, "departure") }}
-                  to={{ code: leg.arrivalAirport.iata, place: placeName(leg.arrivalAirport.name), when: whenOf(leg, "arrival") }}
-                  caption={`${leg.flightNumber} · ${Math.floor(leg.durationMinutes / 60)}h ${leg.durationMinutes % 60}m`}
-                  back={active === 1}
-                />
-              </div>
-              <div className="journey-meta journey-ink">
-                <span>{leg.airline.name}</span>
-                {legs.length > 1 && (
-                  <span className="flex gap-4" role="tablist" aria-label="Flight">
-                    {legs.map((l, i) => (
-                      <button key={l.id} type="button" role="tab" aria-selected={active === i} disabled={busy} onClick={() => setActive(i)} className="journey-chip">
-                        {i === 0 ? "Outbound" : "Return"}
-                        {cabins[i] && active !== i ? ` · ${cabins[i]}` : ""}
-                      </button>
-                    ))}
-                  </span>
-                )}
-                <span className="relative">
-                  <button type="button" className="journey-chip" disabled={busy} onClick={() => setWho((x) => !x)} aria-expanded={who}>
-                    {[counts.adults && plural(counts.adults, "adult"), counts.children && plural(counts.children, "child", "children"), counts.infants && plural(counts.infants, "infant")].filter(Boolean).join(", ")}
-                  </button>
-                  {who && (
-                    <div role="dialog" aria-label="Travellers" className="panel absolute left-0 top-full z-20 mt-3 grid w-[32rem] max-w-[86vw] gap-4 bg-cream-light p-4 normal-case tracking-normal [text-shadow:none] sm:grid-cols-3">
-                      <Counter label="Adults" hint="12 and over" value={counts.adults} min={1} disabled={busy} onChange={(adults) => setCounts((c) => ({ ...c, adults }))} />
-                      <Counter label="Children" hint="2 to 11" value={counts.children} min={0} disabled={busy} onChange={(children) => setCounts((c) => ({ ...c, children }))} />
-                      <Counter label="Infants" hint="Under 2, on a lap" value={counts.infants} min={0} disabled={busy} onChange={(infants) => setCounts((c) => ({ ...c, infants }))} />
-                    </div>
-                  )}
-                </span>
-                <span className="ml-auto font-display text-2xl font-extrabold italic normal-case tracking-[-0.02em]">
-                  {money(estimate, currency)}
-                  <span className="ml-2 font-body text-[0.65rem] font-bold uppercase not-italic tracking-[0.12em] opacity-80">estimated</span>
-                </span>
-              </div>
-              <p className="journey-ink mt-3 font-display text-lg font-extrabold italic" aria-live="polite">
-                {busy ? "Holding your seats…" : legs.length > 1 ? `Pick a cabin for the ${active === 0 ? "outbound" : "return"} flight` : "Pick a cabin on the plane"}
-              </p>
-            </div>
-
             {chosenCabin && (
               <div className="journey-go" data-going={busy ? "" : undefined}>
                 <button type="button" className="ticket-button" disabled={busy || !!travellerProblem} onClick={goOn}>
@@ -591,6 +554,53 @@ function Journey3D({
               </p>
             )}
           </>
+        )}
+
+        {/* The route header stays up through the move to the seats, so it can
+            fly up off the screen there rather than vanish */}
+        {(step === "cabin" || step === "seats") && (
+          <div className="journey-hud-top" data-going={busy || gone ? "" : undefined} data-gone={gone ? "" : undefined} inert={gone} aria-hidden={gone || undefined}>
+            <div className="journey-route">
+              <RouteChart
+                from={{ code: head.departureAirport.iata, place: placeName(head.departureAirport.name), when: whenOf(head, "departure") }}
+                to={{ code: head.arrivalAirport.iata, place: placeName(head.arrivalAirport.name), when: whenOf(head, "arrival") }}
+                caption={`${head.flightNumber} · ${Math.floor(head.durationMinutes / 60)}h ${head.durationMinutes % 60}m`}
+                back={headBack}
+              />
+            </div>
+            <div className="journey-meta journey-ink">
+              <span>{head.airline.name}</span>
+              {legs.length > 1 && (
+                <span className="flex gap-4" role="tablist" aria-label="Flight">
+                  {legs.map((l, i) => (
+                    <button key={l.id} type="button" role="tab" aria-selected={active === i} disabled={busy} onClick={() => setActive(i)} className="journey-chip">
+                      {i === 0 ? "Outbound" : "Return"}
+                      {cabins[i] && active !== i ? ` · ${cabins[i]}` : ""}
+                    </button>
+                  ))}
+                </span>
+              )}
+              <span className="relative">
+                <button type="button" className="journey-chip" disabled={busy} onClick={() => setWho((x) => !x)} aria-expanded={who}>
+                  {[counts.adults && plural(counts.adults, "adult"), counts.children && plural(counts.children, "child", "children"), counts.infants && plural(counts.infants, "infant")].filter(Boolean).join(", ")}
+                </button>
+                {who && (
+                  <div role="dialog" aria-label="Travellers" className="panel absolute left-0 top-full z-20 mt-3 grid w-[32rem] max-w-[86vw] gap-4 bg-cream-light p-4 normal-case tracking-normal [text-shadow:none] sm:grid-cols-3">
+                    <Counter label="Adults" hint="12 and over" value={counts.adults} min={1} disabled={busy} onChange={(adults) => setCounts((c) => ({ ...c, adults }))} />
+                    <Counter label="Children" hint="2 to 11" value={counts.children} min={0} disabled={busy} onChange={(children) => setCounts((c) => ({ ...c, children }))} />
+                    <Counter label="Infants" hint="Under 2, on a lap" value={counts.infants} min={0} disabled={busy} onChange={(infants) => setCounts((c) => ({ ...c, infants }))} />
+                  </div>
+                )}
+              </span>
+              <span className="ml-auto font-display text-2xl font-extrabold italic normal-case tracking-[-0.02em]">
+                {money(estimate, currency)}
+                <span className="ml-2 font-body text-[0.65rem] font-bold uppercase not-italic tracking-[0.12em] opacity-80">estimated</span>
+              </span>
+            </div>
+            <p className="journey-ink mt-3 font-display text-lg font-extrabold italic" aria-live="polite">
+              {busy ? "Holding your seats…" : legs.length > 1 ? `Pick a cabin for the ${active === 0 ? "outbound" : "return"} flight` : "Pick a cabin on the plane"}
+            </p>
+          </div>
         )}
 
         {/* 2. The seats, inside the cabin */}
