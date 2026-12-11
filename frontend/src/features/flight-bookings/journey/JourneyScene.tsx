@@ -3,21 +3,25 @@
 // The booking journey's one 3D stage (FLT-22, FLT-28). The home page's
 // airliner flies through the sky with its roof off, shaking in the wind, a
 // magenta trail behind it, clouds sliding past below and wind streaks around
-// it. Pick a cabin and the camera dives through the roof into it; a cream
-// iris covers the cut to the seat deck (seatDeck.ts), built from the real
-// seat map. When the seats are done the camera comes back out, the roof
-// closes and the plane flies off, leaving the sky behind the terminal window
-// where the kiosk stands. Everything moves from refs read every frame.
+// it. Pick a cabin and, inside the plane, the other classes shrink out of its
+// way one after another, a little cartoonishly, while the chosen class opens
+// out to as long as its rows need (seatDeck.ts: the cabin model's own seats
+// laid out from the real seat map), and the camera glides down over it. When
+// the seats are done the cabin folds back as it was, the camera comes back
+// out, the roof closes and the plane flies off, leaving the sky behind the
+// terminal window where the kiosk stands. Everything moves from refs read
+// every frame.
 import { useFrame, useThree } from "@react-three/fiber";
+import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { Suspense, useEffect, useMemo, type RefObject } from "react";
 import * as THREE from "three/webgpu";
 
 import { CLOUDS } from "@/components/home/heroClouds";
 import Airliner from "@/components/scene/Airliner";
-import type { TopView } from "@/components/scene/cabinCut";
+import { CABIN_SPANS, loadCabin, type TopView } from "@/components/scene/cabinCut";
 import { CABIN_ZONES, CX, type CabinId } from "@/components/scene/cabinShape";
 import { EXHAUST, makeFlight, type FlightOptions, type Vec3 } from "@/components/scene/flight";
-import { fitFrame, frameFit } from "@/components/scene/framing";
+import { fitFrame } from "@/components/scene/framing";
 import Ribbon from "@/components/scene/Ribbon";
 import Sky from "@/components/scene/Sky";
 import SkyClouds from "@/components/scene/SkyClouds";
@@ -57,12 +61,15 @@ const WASH_COLORS = ["#A99FD6", "#E6E2F8", "#FFFFFF", "#FFFFFF"] as const;
 const washWidth = (t: number) => 0.45 + 2.6 * (1 - t) ** 0.9;
 const WASH_STRENGTH = 0.85;
 const FIN_TIP = new THREE.Vector3(19.6, 8.5, 0);
+// Around the plane at full strength; faint up where the route, dates and
+// prices are, and down by the button that carries on
 const WIND: WindPatch[] = [
-  { x: [0.78, 1.02], y: [0.2, 0.4], count: 6, angle: 6 },
-  { x: [0.5, 0.78], y: [0.62, 0.72], count: 4, angle: 5, length: [0.08, 0.16] },
-  { x: [0.55, 0.98], y: [0.08, 0.18], count: 5, angle: 7, length: [0.12, 0.22] },
-  { x: [-0.02, 0.26], y: [0.26, 0.44], count: 5, angle: 6, length: [0.1, 0.2] },
-  { x: [0.02, 0.3], y: [0.72, 0.82], count: 4, angle: 5, length: [0.1, 0.18] },
+  { x: [0.8, 1.02], y: [0.4, 0.56], count: 5, angle: 6 },
+  { x: [0.42, 0.7], y: [0.7, 0.8], count: 4, angle: 5, length: [0.08, 0.16] },
+  { x: [-0.02, 0.22], y: [0.46, 0.6], count: 4, angle: 6, length: [0.1, 0.2] },
+  { x: [0.02, 0.3], y: [0.76, 0.86], count: 4, angle: 5, length: [0.1, 0.18] },
+  { x: [0.5, 0.98], y: [0.06, 0.34], count: 4, angle: 7, length: [0.12, 0.2], strength: 0.25 },
+  { x: [-0.02, 0.45], y: [0.06, 0.36], count: 3, angle: 6, length: [0.1, 0.18], strength: 0.25 },
 ];
 const SHAKE = 0.05;
 const SHAKE_TURN = 0.01;
@@ -76,11 +83,24 @@ const PER = 2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 const FLY_IN = 1.6;
 const ROOF_AT = 0.85;
 const ROOF_TIME = 1.1;
-// Cuts and moves, in seconds
-const DIVE = 1.1;
-const CLOSE = 0.32;
-const OPEN = 0.5;
-const SETTLE = 1.0;
+// Moves, in seconds. Into the seats: the camera glides down over the class
+// while the roof comes right off across its width and the cabin folds round
+// it (from `fold`). Out of them: the same backwards.
+const INTO = { camera: 1.6, wide: [0, 0.5], fold: 0.25, end: 1.75 } as const;
+const OUT_OF = { fold: 0, camera: [0.35, 1.6], wide: [1.2, 1.6], end: 1.65 } as const;
+// The fold: each other class takes `each` seconds to shrink, starting
+// `stagger` later the further it is from the chosen one, overshooting a
+// little and hopping up as it goes (`hop`, a share of its height). None
+// shrinks below `least` of its length
+const FOLD = { time: 1.25, each: 0.8, stagger: 0.13, hop: 0.2, least: 0.3 } as const;
+const SPAN_START = CABIN_SPANS[0].from;
+const SPAN_ALL = CABIN_SPANS[CABIN_SPANS.length - 1].to - SPAN_START;
+const spanLength = (i: number) => CABIN_SPANS[i].to - CABIN_SPANS[i].from;
+/** Overshoots a little before it settles */
+const backOut = (t: number) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2;
+/** How the cabin folds round one class: the chosen span, how long it opens
+ * out to, how far the others shrink, and how far each is from it */
+type FoldPlan = { chosen: number; open: number; shrink: number; rank: number[] };
 const PULL = 1.1;
 const LEAVE = 2.4;
 // The turn between the outbound and the return (seconds)
@@ -89,6 +109,10 @@ const TURN = 1.4;
 const ease = (t: number) => THREE.MathUtils.smootherstep(t, 0, 1);
 const zero = { current: 0 };
 const full = { current: 1 };
+
+// The fuselage's radius (model metres), and how far a class's name stands off it (px)
+const BODY_R = 2.1;
+const TAG_REACH = 26;
 
 /** The class under a point on the cabin floor, in the plane's own metres */
 function cabinAt(x: number, z: number): CabinId | null {
@@ -110,11 +134,12 @@ export default function JourneyScene({ link, host, paused }: { link: RefObject<J
 
 type Move = {
   shown: Scene;
-  /** What is happening: arriving in the shown scene, diving, cutting, leaving */
-  phase: "arrive" | "rest" | "dive" | "close" | "open" | "pull";
+  /** What is happening: arriving in the shown scene, going into the seats
+   * or out of them, leaving */
+  phase: "arrive" | "rest" | "dive" | "close" | "pull";
   /** Seconds into the phase */
   t: number;
-  /** Where the next cut goes */
+  /** Where to go once out of the seats */
   next: Scene | null;
   clock: number;
   still: boolean;
@@ -124,8 +149,15 @@ type Move = {
   pan: number;
   panTo: number;
   focus: string | null;
-  deckFor: JourneyLink["map"];
+  /** Which leg's cabin the deck was built for */
+  deckFor: string | null;
+  /** Which side of the plane the camera looks down from (+1 or -1 along its z) */
+  from: number;
+  /** Screen pixels per metre along the deck (signed), for dragging it */
+  pxPerM: number;
 };
+
+const deckKey = (map: JourneyLink["map"]) => (map ? `${map.leg} ${map.flightNumber} ${map.cabinClass}` : null);
 
 /** Everything in the scene, run from the canvas's frame loop (like checkout/kioskRig.ts) */
 function makeRig() {
@@ -214,8 +246,38 @@ function makeRig() {
   const zAxis = new THREE.Vector3(0, 0, 1);
 
   const deck: { current: Deck | null } = { current: null };
-  const deckRoot = new THREE.Group();
-  deckRoot.visible = false;
+  let foldPlan: FoldPlan | null = null;
+  const folded = { at: new Float32Array(CABIN_SPANS.length), scale: new Float32Array(CABIN_SPANS.length), tall: new Float32Array(CABIN_SPANS.length) };
+  /** Lays the cabin out `f` (0-1) of the way through the fold; returns how
+   * long the chosen class is now and where its middle is */
+  const layFold = (p: FoldPlan, f: number) => {
+    let others = 0;
+    const lengths = CABIN_SPANS.map((_, i) => {
+      if (i === p.chosen) return 0;
+      const fi = THREE.MathUtils.clamp((f * FOLD.time - FOLD.stagger * p.rank[i]) / FOLD.each, 0, 1);
+      const k = Math.max(1 + (p.shrink - 1) * backOut(fi), 0.15);
+      folded.scale[i] = k;
+      folded.tall[i] = k * (1 + FOLD.hop * Math.min(1, (1 - p.shrink) * 3) * Math.sin(Math.PI * fi));
+      others += spanLength(i) * k;
+      return spanLength(i) * k;
+    });
+    lengths[p.chosen] = SPAN_ALL - others;
+    folded.scale[p.chosen] = lengths[p.chosen] / spanLength(p.chosen);
+    folded.tall[p.chosen] = 1;
+    let x = SPAN_START;
+    lengths.forEach((length, i) => {
+      folded.at[i] = x + length / 2;
+      x += length;
+    });
+    return { open: lengths[p.chosen], at: folded.at[p.chosen] };
+  };
+  // The cabin model, for its seats
+  const cabin: { current: GLTF | null } = { current: null };
+  loadCabin()
+    .then((file) => (cabin.current = file))
+    .catch(() => {});
+  // The clouds part as the camera goes down to the seats
+  const cloudsApart = { current: 0 };
   const m: { current: Move } = { current: {
     shown: "cabin",
     phase: "arrive",
@@ -229,6 +291,8 @@ function makeRig() {
     panTo: 0,
     focus: null,
     deckFor: null,
+    from: 1,
+    pxPerM: 100,
   } };
 
   m.current.still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -262,10 +326,6 @@ function makeRig() {
     };
     const live = (scene: Scene) => m.current.shown === scene && m.current.phase === "rest";
     let drag: { x: number; pan: number; moved: boolean } | null = null;
-    const metresPerPixel = () => {
-      const d = camera.position.distanceTo(new THREE.Vector3(m.current.pan, 0, 0));
-      return (d * PER) / size.height;
-    };
 
     const down = (e: PointerEvent) => {
       if (live("seats")) drag = { x: e.clientX, pan: m.current.panTo, moved: false };
@@ -276,7 +336,7 @@ function makeRig() {
         const dx = e.clientX - drag.x;
         if (Math.abs(dx) > 6) drag.moved = true;
         if (drag.moved) {
-          m.current.panTo = drag.pan - dx * metresPerPixel() * l.facing;
+          m.current.panTo = drag.pan - dx / m.current.pxPerM;
           el.style.cursor = "grabbing";
           return;
         }
@@ -316,7 +376,8 @@ function makeRig() {
       if (!live("seats") || !deck.current) return;
       e.preventDefault();
       const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      m.current.panTo -= delta * metresPerPixel() * link.current.facing;
+      // Down (or right) walks on towards the back rows, whichever way the plane faces
+      m.current.panTo += delta / Math.abs(m.current.pxPerM);
     };
     el.addEventListener("pointerdown", down);
     el.addEventListener("pointermove", move);
@@ -353,31 +414,61 @@ function makeRig() {
     const H = size.height;
     const aspect = W / H;
 
-    // A deck for the seat map, built while it is out of sight
-    const buildDeck = () => {
-      if (s.deckFor === l.map) return;
-      deck.current?.dispose();
-      deckRoot.clear();
-      deck.current = l.map ? makeDeck(l.map) : null;
-      if (deck.current) deckRoot.add(deck.current.root);
-      s.deckFor = l.map;
-      s.focus = null;
-      if (deck.current) {
-        // Start at the nose end
-        s.pan = s.panTo = deck.current.length;
-      }
-    };
+    const key = deckKey(l.map);
+    const wantSide = l.facing > 0 ? 0 : 1;
+    // The seats are out (or on their way): the plane holds its pose
+    const deckOut = s.shown === "seats";
 
     // Where the page wants to be; a change starts a move
     if (s.phase === "rest" || s.phase === "arrive") {
-      if (l.scene !== s.shown) {
-        if (s.shown === "cabin" && l.scene === "seats") s.phase = "dive";
-        else s.phase = "close";
-        s.next = l.scene;
+      if (s.shown === "seats") {
+        if (l.scene !== "seats" || key !== s.deckFor) {
+          s.phase = "close";
+          s.next = l.scene;
+          s.t = 0;
+        }
+      } else if (l.scene === "seats") {
+        // Into the seats once the map and the cabin model are in and the
+        // plane faces the leg's way
+        if (l.map && cabin.current && swap < 0 && wantSide === side) {
+          deck.current?.dispose();
+          const chosen = Math.max(0, CABIN_SPANS.findIndex((span) => span.id === l.chosen));
+          const built = spanLength(chosen);
+          const room = SPAN_ALL - (SPAN_ALL - built) * FOLD.least;
+          deck.current = makeDeck(l.map, cabin.current, room);
+          const open = THREE.MathUtils.clamp(deck.current.length + 0.3, built, room);
+          foldPlan = {
+            chosen,
+            open,
+            shrink: (SPAN_ALL - open) / (SPAN_ALL - built),
+            rank: CABIN_SPANS.map((_, i) => Math.max(Math.abs(i - chosen) - 1, 0)),
+          };
+          sides[side].body.add(deck.current.root);
+          s.deckFor = key;
+          s.focus = null;
+          s.pan = 0;
+          s.panTo = deck.current.middle - deck.current.length / 2;
+          // Down from the side of the plane the camera is on now
+          v.copy(camera.position);
+          sides[side].body.worldToLocal(v);
+          s.from = v.z >= 0 ? 1 : -1;
+          s.shown = "seats";
+          s.phase = "dive";
+          s.t = 0;
+          // Straight in after a reload: the plane is already in place, not flying in
+          s.clock = Math.max(s.clock, FLY_IN);
+        }
+      } else if (l.scene === "away" && s.shown === "cabin") {
+        s.shown = "away";
+        s.leaving = -1;
+        s.phase = "pull";
         s.t = 0;
-      } else if (s.shown === "seats" && l.map !== s.deckFor) {
-        s.phase = "close";
-        s.next = "seats";
+      } else if (l.scene !== s.shown) {
+        // Back after leaving: fly in again
+        s.shown = l.scene === "away" ? "away" : "cabin";
+        s.leaving = -1;
+        s.clock = 0;
+        s.phase = "arrive";
         s.t = 0;
       }
     }
@@ -385,13 +476,10 @@ function makeRig() {
     // The plane: flies in from behind its trail and shakes in the wind like
     // the hero's. For the return flight it turns round where it is (the
     // outbound's trails left behind to fade); at the end it flies off for good.
-    const wantSide = l.facing > 0 ? 0 : 1;
-    if (s.still || s.shown === "seats") {
-      side = wantSide;
-      swap = -1;
-    } else if (wantSide !== side) {
+    if (!deckOut && wantSide !== side) {
+      if (s.still) swap = -1;
       // (Turning back mid-turn starts from where it has got to)
-      swap = swap >= 0 ? Math.max(TURN - swap, 0) : 0;
+      else swap = swap >= 0 ? Math.max(TURN - swap, 0) : 0;
       side = wantSide;
     }
     const arrive = s.still ? 1 : THREE.MathUtils.smootherstep(t, 0, FLY_IN);
@@ -421,8 +509,7 @@ function makeRig() {
     const dir = cur.dir;
     const fit = Math.min(1, aspect / 1.45);
     const o = cur.outer;
-    const flying = s.shown !== "seats";
-    sides.forEach((p) => (p.outer.visible = p === cur && flying && !(s.leaving >= LEAVE)));
+    sides.forEach((p) => (p.outer.visible = p === cur && !(s.leaving >= LEAVE)));
     // The trails stay with the plane until it leaves for good, then stay
     // behind and fade; the speed lines come in once it has come in
     const here = s.leaving < 0;
@@ -431,8 +518,8 @@ function makeRig() {
     fadeTo(trailFade, here ? 1 : 0, here ? 5 : 2.2);
     washFade.current = trailFade.current * WASH_STRENGTH;
     fadeTo(plane.streakFade, here && t > FLY_IN * 0.4 ? 1 : 0, here ? 1.6 : 3.5);
-    pins.forEach((p) => (p.outer.visible = flying && trailFade.current > 0.005));
-    streaks.outer.visible = flying && plane.streakFade.current > 0.005;
+    pins.forEach((p) => (p.outer.visible = trailFade.current > 0.005));
+    streaks.outer.visible = plane.streakFade.current > 0.005;
     o.scale.setScalar(fit);
     o.position.set(dir * off, 0, 0);
     o.quaternion.identity();
@@ -464,151 +551,109 @@ function makeRig() {
     );
     pin(streaks, head.wind, 0);
 
-    // Shots: the hero's frame, or close over the chosen cabin's open roof
-    const frameFov = frameFit(aspect).fov;
+    // Shots: the hero's frame, or looking down over the seats from the side
+    // of the plane the camera was on
+    fitFrame(camera, aspect);
+    horizonLift.value = 0;
+    const frameFov = camera.fov;
     shot.wide.copy(EYE);
     shot.wideAt.set(0, 0, 0);
-    const zone = CABIN_ZONES.find((z) => z.id === l.chosen) ?? CABIN_ZONES[3];
-    shot.zoneAt.set((zone.from + zone.to) / 2 - CX, 0.4, 0).applyMatrix4(cur.body.matrixWorld);
-    cur.body.getWorldQuaternion(turn);
-    const per = 2 * Math.tan(THREE.MathUtils.degToRad(frameFov / 2));
-    const closeBy = (Math.max(((zone.to - zone.from) * 1.3) / aspect, 4.4) * POSE.scale * fit) / per;
-    shot.zone.copy(shot.zoneAt).addScaledVector(v.set(0, 1, 0).applyQuaternion(turn), closeBy);
-
-    // The deck: across the window, panned along its rows
-    const d = deck.current;
-    let deckDist = 20;
-    if (d) {
+    const body = cur.body;
+    body.updateWorldMatrix(true, false);
+    // How far above the seats the camera sits to show the plane's width (the
+    // plane's own metres)
+    let deckDist = 10;
+    // Rows longer than the class could open out to scroll through it
+    let scroll = 0;
+    if (deck.current) {
+      const d = deck.current;
+      deckDist = (d.across * 2 * 1.5) / PER;
+      // Panned along the rows, never past either end
       const free = Math.max(W - l.inset, W * 0.45);
-      const fitAcross = (d.across * 2 * 1.55) / PER;
-      const seen = fitAcross * PER * (free / H);
-      const half = Math.max(0, d.length / 2 - seen / 2 + 1.2);
-      // Keep the seat being decided in view
-      if (l.focus !== s.focus) {
-        s.focus = l.focus;
-        const at = l.focus ? d.at(l.focus) : null;
-        if (at) s.panTo = at.x;
-      }
-      s.panTo = THREE.MathUtils.clamp(s.panTo, -half, half);
-      s.pan = s.still ? s.panTo : THREE.MathUtils.damp(s.pan, s.panTo, 6, dt);
-      deckDist = fitAcross;
-      deckRoot.rotation.y = l.facing > 0 ? 0 : Math.PI;
+      const seen = deckDist * PER * (free / H);
+      const half = Math.max(0, d.length / 2 - seen / 2 + 0.6);
+      if (s.phase === "rest") {
+        // Keep the seat being decided in view
+        if (l.focus !== s.focus) {
+          s.focus = l.focus;
+          const at = l.focus ? d.at(l.focus) : null;
+          if (at) s.panTo = at.x;
+        }
+        s.panTo = THREE.MathUtils.clamp(s.panTo, d.middle - half, d.middle + half);
+        s.pan = s.still ? s.panTo : THREE.MathUtils.damp(s.pan, s.panTo, 6, dt);
+      } else if (s.phase === "dive") s.panTo = THREE.MathUtils.clamp(s.panTo, d.middle - half, d.middle + half);
       d.show(l.seatShow);
       d.step(dt);
     }
-    const deckAt = (dist: number) => {
-      const x = s.pan * l.facing;
-      shot.at.set(x, 0, 0.2);
-      shot.pos.set(x, dist * Math.sin(DECK_LOOK), dist * Math.cos(DECK_LOOK) + 0.2);
-    };
-
-    // The cut's iris, centred where the eye is
-    const iris = (r: number, cx = W / 2, cy = H / 2) => {
-      const el = l.iris;
-      if (!el) return;
-      if (r >= 1) {
-        el.style.display = "none";
-        return;
-      }
-      el.style.display = "block";
-      const R = r * Math.hypot(W, H) * 0.62;
-      el.style.background = `radial-gradient(circle at ${cx}px ${cy}px, transparent ${R}px, var(--color-navy) ${R}px, var(--color-navy) ${R + 4}px, var(--color-cream) ${R + 4}px)`;
-    };
-
-    const show = (scene: Scene) => {
-      s.shown = scene;
-      plane.sky.visible = scene !== "seats";
-      deckRoot.visible = scene === "seats";
-    };
 
     let roof = s.still ? 1 : THREE.MathUtils.smootherstep(t, FLY_IN * ROOF_AT, FLY_IN * ROOF_AT + ROOF_TIME);
     const pos = shot.pos;
     const at = shot.at;
     const cut = s.still ? 0.01 : 1;
+    const span = (x: number, [a, b]: readonly [number, number]) => THREE.MathUtils.smootherstep(x, a * cut, b * cut);
+    // 0 the hero's shot, 1 over the seats; and the roof right off
+    let k = 0;
+    let roofWide = 0;
+    // How far through the fold the cabin is
+    let fold = 0;
 
     switch (s.phase) {
       case "arrive":
       case "rest": {
-        if (s.shown === "seats") deckAt(deckDist);
-        else {
-          pos.copy(shot.wide);
-          at.copy(shot.wideAt);
-          if (s.shown === "away") roof = 0;
-        }
+        if (s.shown === "seats" && deck.current) {
+          roof = 1;
+          k = 1;
+          roofWide = 1;
+          fold = 1;
+        } else if (s.shown === "away") roof = 0;
         if (s.phase === "arrive" && s.shown === "cabin" && t > FLY_IN * ROOF_AT + ROOF_TIME) {
           s.phase = "rest";
           l.onArrived("cabin");
         }
-        iris(1);
         break;
       }
       case "dive": {
-        const k = ease(Math.min(s.t / (DIVE * cut), 1));
-        pos.lerpVectors(shot.wide, shot.zone, k);
-        at.lerpVectors(shot.wideAt, shot.zoneAt, k);
-        v.copy(shot.zoneAt).project(camera);
-        const closing = (s.t - DIVE * cut * 0.62) / (CLOSE * cut);
-        iris(closing <= 0 ? 1 : 1 - Math.min(closing, 1), ((v.x + 1) / 2) * W, ((1 - v.y) / 2) * H);
-        if (closing >= 1.15) {
-          buildDeck();
-          show("seats");
-          s.phase = "open";
-          s.t = 0;
+        // (The roof is already off, unless this is straight after a reload)
+        roof = Math.max(roof, ease(Math.min(s.t / (0.6 * cut), 1)));
+        k = ease(Math.min(s.t / (INTO.camera * cut), 1));
+        roofWide = span(s.t, INTO.wide);
+        fold = THREE.MathUtils.clamp((s.t - INTO.fold * cut) / (FOLD.time * cut), 0, 1);
+        s.pan = THREE.MathUtils.lerp(0, s.panTo, ease(fold));
+        if (s.t >= INTO.end * cut) {
+          s.phase = "rest";
+          l.onArrived("seats");
         }
         break;
       }
       case "close": {
-        // Hold the current view while the iris shuts
-        if (s.shown === "seats") deckAt(deckDist);
-        else {
-          pos.copy(shot.wide);
-          at.copy(shot.wideAt);
-        }
-        const k = Math.min(s.t / (CLOSE * cut), 1);
-        iris(1 - k);
-        if (k >= 1 && s.t > CLOSE * cut + 0.08) {
-          const next = s.next ?? "seats";
-          if (next === "seats") {
-            buildDeck();
-            show("seats");
-            s.phase = "open";
-          } else {
-            show(next);
-            s.leaving = -1;
-            s.phase = next === "away" ? "pull" : "open";
-          }
+        k = 1 - ease(THREE.MathUtils.clamp((s.t - OUT_OF.camera[0] * cut) / ((OUT_OF.camera[1] - OUT_OF.camera[0]) * cut), 0, 1));
+        roofWide = 1 - span(s.t, OUT_OF.wide);
+        fold = 1 - THREE.MathUtils.clamp((s.t - OUT_OF.fold * cut) / (FOLD.time * cut), 0, 1);
+        s.pan = THREE.MathUtils.lerp(0, s.panTo, ease(fold));
+        if (s.t >= OUT_OF.end * cut) {
+          deck.current?.dispose();
+          deck.current = null;
+          foldPlan = null;
+          s.deckFor = null;
+          s.shown = "cabin";
+          const next = s.next ?? "cabin";
           s.t = 0;
-        }
-        break;
-      }
-      case "open": {
-        const k = Math.min(s.t / (OPEN * cut), 1);
-        if (s.shown === "seats") {
-          const settle = ease(Math.min(s.t / (SETTLE * cut), 1));
-          deckAt(deckDist * THREE.MathUtils.lerp(1.9, 1, settle));
-          iris(ease(k), (W - l.inset) / 2, H / 2);
-          if (settle >= 1) {
+          k = 0;
+          if (next === "away") {
+            s.shown = "away";
+            s.leaving = -1;
+            s.phase = "pull";
+          } else {
+            // (Into the seats again, for the other leg, once the plane has turned)
             s.phase = "rest";
-            l.onArrived("seats");
-          }
-        } else {
-          pos.copy(shot.wide);
-          at.copy(shot.wideAt);
-          iris(ease(k));
-          if (k >= 1) {
-            s.phase = "rest";
-            l.onArrived(s.shown);
+            if (next === "cabin") l.onArrived("cabin");
           }
         }
         break;
       }
       case "pull": {
-        // Out of the cabin: back to the whole plane, the roof closing, then it flies off
-        const k = ease(Math.min(s.t / (PULL * cut), 1));
-        pos.lerpVectors(shot.zone, shot.wide, k);
-        at.lerpVectors(shot.zoneAt, shot.wideAt, k);
-        roof = 1 - k;
-        iris(ease(Math.min(s.t / (OPEN * cut), 1)));
+        // The roof closing, then it flies off
+        roof = 1 - ease(Math.min(s.t / (PULL * cut), 1));
         if (s.t >= PULL * cut && s.leaving < 0) s.leaving = s.still ? LEAVE : 0;
         if (s.leaving >= LEAVE) {
           s.phase = "rest";
@@ -619,62 +664,119 @@ function makeRig() {
     }
     if (s.shown === "away" && s.phase === "rest") roof = 0;
 
-    // The hero's lens outside, a narrower one over the deck
-    if (s.shown === "seats") lens(FOV);
-    else {
-      fitFrame(camera, aspect);
-      horizonLift.value = 0;
+    // The cabin folded round the chosen class, and its rows in the room it has
+    const d = deck.current;
+    let foldOn = false;
+    if (d && foldPlan) {
+      const now = layFold(foldPlan, fold);
+      foldOn = fold > 0;
+      const over = Math.max(0, (d.length - now.open) / 2);
+      scroll = THREE.MathUtils.clamp(s.pan, -over, over);
+      d.root.position.x = now.at - scroll;
+      d.set(now.open, scroll);
     }
+
+    // The camera: from the hero's shot down over the seats, the clouds
+    // parting out of its way, the view sliding clear of the page's panel
+    if (d && k > 0) {
+      shot.zoneAt.set(d.root.position.x + s.pan, d.root.position.y + 0.35, 0);
+      shot.zone.set(0, deckDist * Math.sin(DECK_LOOK), s.from * deckDist * Math.cos(DECK_LOOK)).add(shot.zoneAt);
+      body.localToWorld(shot.zoneAt);
+      body.localToWorld(shot.zone);
+      pos.lerpVectors(shot.wide, shot.zone, k);
+      at.lerpVectors(shot.wideAt, shot.zoneAt, k);
+      body.getWorldQuaternion(turn);
+      camera.up.set(0, 1, 0).lerp(v.set(0, 1, 0).applyQuaternion(turn), k).normalize();
+    } else {
+      pos.copy(shot.wide);
+      at.copy(shot.wideAt);
+      camera.up.set(0, 1, 0);
+    }
+    cloudsApart.current = THREE.MathUtils.smoothstep(k, 0, 0.55);
+    plane.sky.visible = cloudsApart.current < 0.999;
+    lens(THREE.MathUtils.lerp(frameFov, FOV, k));
     camera.position.copy(pos);
     camera.lookAt(at);
-    if (s.shown === "seats" && l.inset > 0) camera.setViewOffset(W, H, l.inset / 2, 0, W, H);
+    const inset = l.inset * k;
+    if (inset > 0.5) camera.setViewOffset(W, H, inset / 2, 0, W, H);
     else camera.clearViewOffset();
     camera.updateMatrixWorld();
+    if (d) {
+      // Pixels per metre along the rows, for dragging them
+      v.set(d.root.position.x + s.pan, d.root.position.y, 0);
+      body.localToWorld(v).project(camera);
+      const x0 = v.x;
+      v.set(d.root.position.x + s.pan + 1, d.root.position.y, 0);
+      body.localToWorld(v).project(camera);
+      const px = ((v.x - x0) / 2) * W;
+      if (Math.abs(px) > 1) s.pxPerM = px;
+    }
 
-    Object.assign(top.current, { open: roof, hover: s.shown === "cabin" ? l.hover : null, chosen: l.chosen });
+    Object.assign(top.current, {
+      open: roof,
+      hover: s.shown === "cabin" ? l.hover : null,
+      chosen: l.chosen,
+      lifted: d ? d.zone : null,
+      wide: roofWide,
+      fold: foldOn ? folded : null,
+    });
 
-    // Class names over their cabins, pushed off the fuselage on either side
+    // Class names by their cabins, just off the fuselage, one side then the
+    // other along the plane: a short line from the hull's edge to each
     cur.body.updateWorldMatrix(true, false);
     axisA.set(-CX + 4, 0, 0).applyMatrix4(cur.body.matrixWorld).project(camera);
     axisB.set(-CX + 26, 0, 0).applyMatrix4(cur.body.matrixWorld).project(camera);
     const ax = (axisB.x - axisA.x) * W;
     const ay = (axisA.y - axisB.y) * H;
     const len = Math.hypot(ax, ay) || 1;
-    const [nx, ny] = [-ay / len, ax / len];
-    // All below the plane, alternately near and far so they never touch
-    const below = ny >= 0 ? 1 : -1;
+    // Screen normal to the fuselage, pointing down the screen
+    let [nx, ny] = [-ay / len, ax / len];
+    if (ny < 0) [nx, ny] = [-nx, -ny];
     const tagsOn = s.shown === "cabin" && swap < 0 && (s.phase === "rest" || s.phase === "arrive") ? THREE.MathUtils.smoothstep(roof, 0.6, 1) : 0;
-    CABIN_ZONES.forEach((z, i) => {
+    let j = 0;
+    CABIN_ZONES.forEach((z) => {
       const el = l.labels[z.id];
       if (!el) return;
-      v.set((z.from + z.to) / 2 - CX, 0.8, 0).applyMatrix4(cur.body.matrixWorld).project(camera);
-      const side = below * H * (i % 2 ? 0.24 : 0.15);
+      const sign = j++ % 2 ? -1 : 1;
+      const mid = (z.from + z.to) / 2 - CX;
+      v.set(mid, -0.4, 0).applyMatrix4(cur.body.matrixWorld).project(camera);
       const x = ((v.x + 1) / 2) * W;
       const y = ((1 - v.y) / 2) * H;
-      const [dx, dy] = [nx * side, ny * side];
-      el.style.setProperty("--ax", `${x}px`);
-      el.style.setProperty("--ay", `${y}px`);
-      el.style.setProperty("--lx", `${x + dx}px`);
-      el.style.setProperty("--ly", `${y + dy}px`);
-      el.style.setProperty("--len", `${Math.hypot(dx, dy)}px`);
-      el.style.setProperty("--ang", `${Math.atan2(dy, dx)}rad`);
+      // How far the hull reaches from the axis on that side of the screen
+      let edge = 0;
+      for (const [py, pz] of [[BODY_R, 0], [-BODY_R, 0], [0, BODY_R], [0, -BODY_R]]) {
+        axisA.set(mid, py, pz).applyMatrix4(cur.body.matrixWorld).project(camera);
+        edge = Math.max(edge, sign * (((axisA.x + 1) / 2) * W - x) * nx + sign * (((1 - axisA.y) / 2) * H - y) * ny);
+      }
+      const [ex, ey] = [x + nx * sign * edge, y + ny * sign * edge];
+      const reach = TAG_REACH + (sign < 0 ? 6 : 0);
+      el.style.setProperty("--ax", `${ex}px`);
+      el.style.setProperty("--ay", `${ey}px`);
+      el.style.setProperty("--lx", `${ex + nx * sign * reach}px`);
+      el.style.setProperty("--ly", `${ey + ny * sign * reach}px`);
+      el.style.setProperty("--len", `${reach}px`);
+      el.style.setProperty("--ang", `${Math.atan2(ny * sign, nx * sign)}rad`);
+      el.dataset.side = sign > 0 ? "below" : "above";
       el.style.opacity = String(tagsOn);
       el.style.visibility = tagsOn > 0.01 ? "visible" : "hidden";
     });
 
-    // Row numbers over the aisle
-    const rowsOn = s.shown === "seats" && d;
+    // Row numbers over the aisle, once the rows are out
+    const rowsOn = s.shown === "seats" && d ? THREE.MathUtils.smoothstep(fold, 0.6, 1) * k : 0;
     for (const [row, el] of l.rowEls) {
-      const r = rowsOn ? d.rows.find((x) => x.row === row) : null;
-      if (!r) {
+      const r = rowsOn > 0.01 && d ? d.rows.find((x) => x.row === row) : null;
+      if (!r || !d) {
         el.style.visibility = "hidden";
         continue;
       }
-      v.set(r.x, 0.05, 0).applyMatrix4(deckRoot.matrixWorld).project(camera);
+      v.set(d.root.position.x + r.x, d.root.position.y + 0.05, 0);
+      body.localToWorld(v).project(camera);
       const x = ((v.x + 1) / 2) * W;
       const y = ((1 - v.y) / 2) * H;
-      const inside = v.z < 1 && x > -40 && x < W - l.inset + 20;
+      const on = rowsOn * Math.min(r.on(), 1);
+      const inside = v.z < 1 && x > -40 && x < W - l.inset + 20 && on > 0.01;
       el.style.visibility = inside ? "visible" : "hidden";
+      el.style.opacity = String(on);
       el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
     }
   };
@@ -682,7 +784,7 @@ function makeRig() {
   return {
     top,
     plane,
-    deckRoot,
+    cloudsApart,
     attach(to: RefObject<JourneyLink>) {
       link = to;
       top.current.chosen = to.current.chosen;
@@ -719,10 +821,9 @@ function World({ link, host }: { link: RefObject<JourneyLink>; host: RefObject<H
   return (
     <>
       <primitive object={rig.plane.sky}>
-        <SkyClouds progress={zero} layers={CLOUDS} />
+        <SkyClouds progress={zero} layers={CLOUDS} part={rig.cloudsApart} />
         <SkyWind patches={WIND} turn={rig.plane.skyTurn} />
       </primitive>
-      <primitive object={rig.deckRoot} />
       <primitive object={rig.plane.streaks.outer}>
         <primitive object={rig.plane.streaks.inner}>
           <WindStreaks points={PATH} progress={full} count={26} spread={4.4} strength={rig.plane.streakFade} {...POSE} />

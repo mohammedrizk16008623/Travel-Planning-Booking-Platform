@@ -2,8 +2,9 @@
 
 // The booking as one 3D journey (FLT-22, FLT-28, FLT-19, FLT-21, PAY-01, FLT-23).
 //
-// 1. The airliner flies with its roof off; pick a cabin on it, say who travels,
-//    and "Choose your seats" holds them (POST /api/flight-bookings/hold).
+// 1. The airliner flies with its roof off; pick a cabin on it (its name, or
+//    anywhere over it), say who travels, and the ticket button holds the
+//    seats (POST /api/flight-bookings/hold).
 // 2. The camera dives into the cabin: the real seat map
 //    (GET /api/flight-bookings/:id/seats) as a deck of 3D seats. Each seat
 //    picked opens the passenger's card; a round trip then turns the plane
@@ -31,6 +32,7 @@ import type { CabinClass, FlightBookingDetail, FlightDetails, PassengerCounts } 
 import { ui } from "../ui";
 import "./journey.css";
 import { JourneyKiosk } from "./JourneyKiosk";
+import { RouteChart } from "./RouteChart";
 import { draftProblems, emptyDraft, PassengerCard, PoliciesCard, type Draft } from "./PassengerCard";
 import type { JourneyLink, Leg, Scene, SeatMap, SeatShow } from "./types";
 
@@ -197,7 +199,6 @@ function Journey3D({
     onSeatHover: () => {},
     rowEls: new Map(),
     inset: 0,
-    iris: null,
     onArrived: () => {},
   });
 
@@ -378,15 +379,26 @@ function Journey3D({
     }
   }
 
-  /** A cabin picked on the plane: on to the return's cabin, or hold the seats */
+  /** A cabin picked on the plane; picking the one already chosen carries on */
   function pickCabin(id: CabinId) {
     if (busy) return;
-    const list = cabins.map((c, j) => (j === active ? CLASS_OF[id] : c));
-    setCabins(list);
+    if (cabins[active] === CLASS_OF[id]) {
+      goOn();
+      return;
+    }
+    setCabins((list) => list.map((c, j) => (j === active ? CLASS_OF[id] : c)));
     setError(null);
     setWho(false);
+  }
+
+  /** The ticket button: on to the return's cabin, or hold the seats */
+  function goOn() {
+    if (busy || !cabins[active] || travellerProblem) return;
+    setError(null);
+    setWho(false);
+    setHover(null);
     if (active < legs.length - 1) setActive(active + 1);
-    else void hold(list);
+    else void hold(cabins);
   }
 
   /** Back from the seats: the outbound's seats, or the cabins (a new hold; the old one runs out) */
@@ -416,6 +428,7 @@ function Journey3D({
 
   // Everything the scene reads, kept current on each render
   const offered = leg.cabins.filter((c) => c.availableSeats > 0).map((c) => ID_OF[c.cabinClass]);
+  const chosenCabin = leg.cabins.find((c) => c.cabinClass === cabins[active] && c.availableSeats > 0) ?? null;
   const focusSeat = legPicks[cur] ?? null;
   useEffect(() => {
     Object.assign(link.current, {
@@ -446,21 +459,17 @@ function Journey3D({
         <div ref={host} className="absolute inset-0 select-none">
           <JourneyScene link={link} host={host} paused={kioskReady} />
         </div>
-        <div
-          ref={(el) => {
-            link.current.iris = el;
-          }}
-          className="journey-iris"
-          aria-hidden
-        />
 
         {/* 1. The cabin, on the plane */}
         {step === "cabin" && (
           <>
             {CABIN_ZONES.map((zone) => {
               const cabin = leg.cabins.find((c) => ID_OF[c.cabinClass] === zone.id);
-              const open = !!cabin && cabin.availableSeats > 0;
+              // Only the classes this flight has
+              if (!cabin) return null;
+              const open = cabin.availableSeats > 0;
               const on = cabins[active] === CLASS_OF[zone.id];
+              const more = open && hover === zone.id;
               return (
                 <div
                   key={zone.id}
@@ -475,37 +484,51 @@ function Journey3D({
                     type="button"
                     disabled={!open || busy}
                     aria-pressed={on}
-                    data-on={on || hover === zone.id ? "" : undefined}
+                    aria-label={`${zone.label}, ${money(cabin.price, cabin.currency)}${open ? `, ${plural(cabin.availableSeats, "seat")} available` : ", sold out"}${on ? ", chosen" : ""}`}
+                    data-on={on ? "" : undefined}
+                    data-more={more ? "" : undefined}
                     onClick={() => open && pickCabin(zone.id)}
                     onPointerEnter={() => open && setHover(zone.id)}
                     onPointerLeave={() => setHover(null)}
-                    className={`cabin-tag-label border-[1.5px] text-left ${
-                      on
-                        ? "border-navy bg-navy px-2.5 py-1 text-cream-light shadow-[0.2rem_0.2rem_0_var(--color-magenta)]"
-                        : open
-                          ? "border-navy bg-cream-light px-2.5 py-1 text-navy"
-                          : "border-navy/30 bg-cream/60 px-2 py-0.5 text-navy/45"
-                    }`}
+                    onFocus={() => open && setHover(zone.id)}
+                    onBlur={() => setHover(null)}
+                    className="cabin-fare"
                   >
-                    <span className={`block font-display font-extrabold italic leading-tight ${open ? "text-sm" : "text-xs"}`}>{zone.label}</span>
-                    {open && cabin && <span className="block text-[0.65rem] font-bold uppercase tracking-[0.12em] opacity-75">{money(cabin.price, cabin.currency)}</span>}
-                    {cabin && !open && <span className="block text-[0.6rem] font-bold uppercase tracking-[0.12em]">Sold out</span>}
+                    <span className="flex items-baseline justify-between gap-4">
+                      <span className="font-display text-sm font-extrabold italic leading-tight">{zone.label}</span>
+                      {on && <span className="text-[0.6rem] font-bold uppercase tracking-[0.14em] text-magenta">Chosen</span>}
+                    </span>
+                    <span className="block text-[0.68rem] font-bold uppercase tracking-[0.12em] opacity-80">{open ? money(cabin.price, cabin.currency) : "Sold out"}</span>
+                    {open && (
+                      <span className="cabin-fare-more" aria-hidden>
+                        <span>
+                          <span className="cabin-fare-rule" />
+                          <span className="block">
+                            {cabin.freeBaggageAllowance
+                              ? `${cabin.freeBaggageAllowance} × ${cabin.maxWeightPerBagKg} kg checked bag${cabin.freeBaggageAllowance > 1 ? "s" : ""}`
+                              : "Cabin bag only"}
+                          </span>
+                          <span className="block">{plural(cabin.availableSeats, "seat")} available</span>
+                          <span className="cabin-fare-go">{on ? "Continue" : "Select cabin"} →</span>
+                        </span>
+                      </span>
+                    )}
                   </button>
                 </div>
               );
             })}
 
-            <div className="journey-hud-top">
+            <div className="journey-hud-top" data-going={busy ? "" : undefined}>
               <div className="journey-route">
-                <RouteHeader
+                <RouteChart
                   from={{ code: leg.departureAirport.iata, place: placeName(leg.departureAirport.name), when: whenOf(leg, "departure") }}
                   to={{ code: leg.arrivalAirport.iata, place: placeName(leg.arrivalAirport.name), when: whenOf(leg, "arrival") }}
+                  caption={`${leg.flightNumber} · ${Math.floor(leg.durationMinutes / 60)}h ${leg.durationMinutes % 60}m`}
+                  back={active === 1}
                 />
               </div>
               <div className="journey-meta journey-ink">
-                <span>
-                  {leg.airline.name} {leg.flightNumber} · {Math.floor(leg.durationMinutes / 60)}h {leg.durationMinutes % 60}m
-                </span>
+                <span>{leg.airline.name}</span>
                 {legs.length > 1 && (
                   <span className="flex gap-4" role="tablist" aria-label="Flight">
                     {legs.map((l, i) => (
@@ -537,6 +560,24 @@ function Journey3D({
                 {busy ? "Holding your seats…" : legs.length > 1 ? `Pick a cabin for the ${active === 0 ? "outbound" : "return"} flight` : "Pick a cabin on the plane"}
               </p>
             </div>
+
+            {chosenCabin && (
+              <div className="journey-go" data-going={busy ? "" : undefined}>
+                <button type="button" className="ticket-button" disabled={busy || !!travellerProblem} onClick={goOn}>
+                  <span className="ticket-stub">
+                    <span className="block text-[0.6rem] font-bold uppercase tracking-[0.16em] text-navy/70">{legs.length > 1 ? (active === 0 ? "Outbound" : "Return") : "Your cabin"}</span>
+                    <span className="block font-display text-base font-extrabold italic leading-tight">{chosenCabin.cabinClass}</span>
+                    <span className="block text-[0.65rem] font-bold uppercase tracking-[0.12em] text-navy/80">{money(chosenCabin.price, chosenCabin.currency)}</span>
+                  </span>
+                  <span className="ticket-main">
+                    {busy ? "Holding…" : active < legs.length - 1 ? "On to the return" : "Choose seats"}
+                    <span className="ticket-arrow" aria-hidden>
+                      →
+                    </span>
+                  </span>
+                </button>
+              </div>
+            )}
 
             {(error ?? travellerProblem) && (
               <p role="alert" className="journey-alert">
@@ -607,7 +648,7 @@ function Journey3D({
 
             <div className="journey-nav">
               <button type="button" className="btn-slant-ghost journey-ink" disabled={busy} onClick={backFromSeats}>
-                ← {seatLeg > 0 ? "Outbound seats" : "Cabins"}
+                ← {seatLeg > 0 ? "Outbound seats" : "Change cabin"}
               </button>
               {unseated === 0 ? (
                 <button type="button" className={ui.primary} disabled={busy} onClick={() => legDone(seatLeg)}>

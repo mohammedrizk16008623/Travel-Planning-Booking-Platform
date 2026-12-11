@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
-import { SectionMenu, SiteShell } from "@/components/site/SiteShell";
+import { SiteShell } from "@/components/site/SiteShell";
+import { BookingsMenu } from "@/features/flight-bookings/components/BookingsMenu";
 
 const LINKS = [
   { href: "/flight-bookings", label: "My flights" },
@@ -9,5 +10,5 @@ const LINKS = [
 ] as const;
 
 export default function FlightBookingsLayout({ children }: { children: ReactNode }) {
-  return <SiteShell menu={<SectionMenu label="Bookings" links={LINKS} />}>{children}</SiteShell>;
+  return <SiteShell menu={<BookingsMenu links={LINKS} />}>{children}</SiteShell>;
 }

@@ -24,6 +24,8 @@ export type WindPatch = {
   length?: [number, number];
   /** Sideways bend, as a share of the length (positive bows upwards) */
   bend?: number;
+  /** How strong its strokes are, 0-1 (default 1), to keep them faint behind text */
+  strength?: number;
 };
 
 type SkyWindProps = {
@@ -83,7 +85,7 @@ export default function SkyWind({ patches, z = 0, seed = 11, turn }: SkyWindProp
           dir: new THREE.Vector2(Math.cos(angle), Math.sin(angle)),
           length,
           pass: between(rand, PASS),
-          peak: between(rand, OPACITY),
+          peak: between(rand, OPACITY) * (patch.strength ?? 1),
           phase: rand(),
           lag: rand() * TURN_SPREAD,
           angle,

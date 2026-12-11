@@ -2703,3 +2703,40 @@ How the output was used:
 - Checked in the browser against a local backend with a test account and
   the demo flights (cabins, the turn, hold, seats, back to cabins).
 ================================================
+
+================================================
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22, FLT-28
+
+Prompt:
+The seat step's animation looks bad: recreate the cabin's own seats at
+the plane's width and, instead of a full-screen transition, expand only
+the chosen cabin inside the plane while the other sections shrink in a
+cartoon way. Also: put the cabin labels near their cabins, alternating
+above and below the fuselage, with the whole cabin clickable; on hover
+highlight the cabin, dim the others and open the label into a fare tag
+(baggage, seats available); a cream-and-pink ticket-shaped button to
+continue once a cabin is chosen, the header shrinking during the move
+and a "Change cabin" control after it; the route as a navigation chart
+the plane draws on page entry, reversed for the return flight; drop the
+section links on this page; calmer wind behind text.
+
+How the output was used:
+- seatDeck.ts builds the chosen class from the cabin model's own seat
+  meshes, standing on the plane's floor; its rows pop up as the class
+  opens out to the length its rows need.
+- cabinCut.ts (shared home scene) got an optional `fold` view: the
+  cabin's spans scale and slide along the plane in the shader; with no
+  fold given the home page is unchanged. SkyWind got an optional
+  per-patch `strength` (default 1).
+- JourneyScene drives the fold with a staggered, overshooting spring,
+  places the labels by their cabins on alternating sides, and fixes the
+  wheel panning direction and the dive straight after a reload.
+- Journey.tsx, RouteChart.tsx, journey.css: fare tags, select then
+  continue with the ticket button, the chart header, "Change cabin".
+- BookingsMenu.tsx hides the section links on /flight-bookings/new.
+- Checked in the browser against a local backend with the demo data
+  (hover, hold, the fold both ways, wheel panning, the return leg).
+================================================

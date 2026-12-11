@@ -54,7 +54,6 @@ export type JourneyLink = {
   rowEls: Map<number, HTMLElement>;
   /** Pixels on the right covered by the page's panel */
   inset: number;
-  /** The cream iris that hides a cut, and the scene's word that it arrived */
-  iris: HTMLElement | null;
+  /** The scene's word that it arrived */
   onArrived: (scene: Scene) => void;
 };

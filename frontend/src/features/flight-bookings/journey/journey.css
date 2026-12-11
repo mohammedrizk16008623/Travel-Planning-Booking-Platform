@@ -25,15 +25,6 @@ nav:has(~ #main-content .journey-stage) {
   bottom: auto;
 }
 
-/* The cut between the sky and the cabin: drawn by JourneyScene every frame */
-.journey-iris {
-  position: absolute;
-  inset: 0;
-  z-index: 20;
-  display: none;
-  pointer-events: none;
-}
-
 /* Over the sky: the route in big cream letters across the page, inked navy */
 .journey-hud-top {
   --gutter: max(1.25rem, calc((100% - 72rem) / 2 + 2rem));
@@ -53,28 +44,235 @@ nav:has(~ #main-content .journey-stage) {
   color: var(--color-cream-light);
   text-shadow: 2px 2px 0 var(--color-navy);
 }
-/* RouteHeader is drawn for cream paper; here it is cream on the sky */
-.journey-route [class*="text-navy"] {
-  color: var(--color-cream-light);
-  text-shadow: 2px 2px 0 var(--color-navy);
+/* The route as a navigation chart (RouteChart.tsx), cream on the sky */
+.journey-hud-top {
+  transform-origin: 0 0;
+  transition:
+    scale 0.6s cubic-bezier(0.5, 0, 0.2, 1),
+    opacity 0.6s;
 }
-.journey-route .sm\:text-7xl {
+/* Holding the seats: the header shrinks up out of the way of the dive */
+.journey-hud-top[data-going] {
+  scale: 0.62;
+}
+.journey-hud-top[data-going] .journey-meta,
+.journey-hud-top[data-going] > p {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.route-chart-small {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  opacity: 0.85;
+  text-shadow: 1.5px 1.5px 0 var(--color-navy);
+}
+.route-chart-code {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 800;
   font-size: clamp(3.6rem, 8.5vw, 7.5rem);
+  line-height: 0.95;
+  letter-spacing: -0.05em;
   text-shadow: 4px 4px 0 var(--color-navy);
 }
-.journey-route svg path:first-child {
+.route-chart-when {
+  margin-top: 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-shadow: 1.5px 1.5px 0 var(--color-navy);
+}
+.route-chart svg path,
+.route-chart svg circle {
+  fill: none;
+}
+/* The course still to fly: a dashed cream line */
+.route-chart-course {
   stroke: var(--color-cream-light);
-  stroke-opacity: 0.7;
+  stroke-opacity: 0.85;
+  stroke-width: 0.9;
+  stroke-dasharray: 0.012 0.014;
 }
-.journey-route svg circle:first-of-type {
-  stroke: var(--color-navy);
+/* What the plane has flown: a thin magenta line drawn behind it */
+.route-chart-flown {
+  stroke: var(--color-magenta);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+  animation: route-chart-draw 2.2s 0.26s cubic-bezier(0.55, 0, 0.25, 1) forwards;
 }
-.journey-route svg circle:last-of-type,
-.journey-route svg g path {
+.route-chart-end {
+  stroke: var(--color-cream-light);
+  stroke-width: 1.2;
+}
+.route-chart .route-chart-plane path {
   fill: var(--color-cream-light);
   stroke: var(--color-navy);
-  stroke-width: 1.5px;
+  stroke-width: 1;
 }
+.route-chart-caption {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% + 0.15rem);
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.32em;
+  text-shadow: 1px 1px 0 var(--color-navy);
+}
+@keyframes route-chart-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* The class names on the plane: a fare tag that opens up on hover or focus */
+.journey .cabin-tag[data-side="above"] .cabin-fare {
+  translate: -50% -100%;
+}
+.journey .cabin-tag[data-side="below"] .cabin-fare {
+  translate: -50% 0;
+}
+.cabin-fare {
+  position: absolute;
+  left: var(--lx);
+  top: var(--ly);
+  min-width: 9.5rem;
+  pointer-events: auto;
+  white-space: nowrap;
+  text-align: left;
+  padding: 0.35rem 0.7rem;
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-cream-light);
+  color: var(--color-navy);
+  transition:
+    background-color 0.2s,
+    color 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.cabin-fare[data-on] {
+  box-shadow: 0.22rem 0.22rem 0 var(--color-magenta);
+}
+.cabin-fare[data-more] {
+  border-color: var(--color-magenta);
+  background: var(--color-navy);
+  color: var(--color-cream-light);
+  box-shadow: 0.3rem 0.3rem 0 var(--color-magenta);
+}
+.cabin-fare:disabled {
+  border-color: color-mix(in srgb, var(--color-navy) 30%, transparent);
+  background: color-mix(in srgb, var(--color-cream) 70%, transparent);
+  color: color-mix(in srgb, var(--color-navy) 50%, transparent);
+}
+.cabin-fare:focus-visible {
+  outline: 2px solid var(--color-magenta);
+  outline-offset: 3px;
+}
+/* The details, folded away until the tag opens */
+.cabin-fare-more {
+  display: grid;
+  grid-template-rows: 0fr;
+  overflow: hidden;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.5;
+  transition: grid-template-rows 0.25s cubic-bezier(0.3, 1.2, 0.5, 1);
+}
+.cabin-fare-more > * {
+  min-height: 0;
+}
+.cabin-fare[data-more] .cabin-fare-more {
+  grid-template-rows: 1fr;
+}
+.cabin-fare-rule {
+  display: block;
+  margin: 0.4rem 0 0.3rem;
+  border-top: 1px solid color-mix(in srgb, var(--color-cream-light) 40%, transparent);
+}
+.cabin-fare-go {
+  display: block;
+  margin: 0.45rem -0.7rem -0.35rem;
+  padding: 0.3rem 0.7rem;
+  border-top: 1.5px solid var(--color-magenta);
+  background: var(--color-cream-light);
+  color: var(--color-navy);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 800;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+/* Carry on: a cream ticket with notched sides and a magenta shadow */
+.journey-go {
+  position: absolute;
+  right: max(1.25rem, calc((100% - 72rem) / 2 + 2rem));
+  bottom: 1.5rem;
+  z-index: 10;
+  filter: drop-shadow(1.5px 0 0 var(--color-navy)) drop-shadow(-1.5px 0 0 var(--color-navy)) drop-shadow(0 1.5px 0 var(--color-navy))
+    drop-shadow(0 -1.5px 0 var(--color-navy)) drop-shadow(0.35rem 0.35rem 0 var(--color-magenta));
+  animation: journey-pop 0.45s 0.9s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+  transition:
+    opacity 0.3s,
+    translate 0.3s;
+}
+.journey-go[data-going] {
+  opacity: 0;
+  translate: 0 1rem;
+}
+.ticket-button {
+  display: flex;
+  align-items: stretch;
+  color: var(--color-navy);
+  background: var(--color-cream-light);
+  /* The notches: a bite out of each end */
+  mask:
+    radial-gradient(circle at 0 50%, transparent 0.55rem, #000 0.58rem) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% 50%, transparent 0.55rem, #000 0.58rem) right / 51% 100% no-repeat;
+  transition: background-color 0.2s;
+}
+.ticket-button:hover:not(:disabled) {
+  background: var(--color-cream);
+}
+.ticket-button:hover:not(:disabled) .ticket-arrow {
+  translate: 0.25rem 0;
+}
+.ticket-button:focus-visible {
+  outline: none;
+  background: var(--color-cream);
+  text-decoration: underline 2px var(--color-magenta);
+}
+.ticket-button:disabled {
+  opacity: 0.7;
+}
+.ticket-stub {
+  padding: 0.55rem 1.1rem 0.55rem 1.3rem;
+  text-align: left;
+  border-right: 2px dashed color-mix(in srgb, var(--color-navy) 45%, transparent);
+}
+.ticket-main {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 1.5rem 0.55rem 1.1rem;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 800;
+  font-size: 1.25rem;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+.ticket-arrow {
+  color: var(--color-magenta);
+  transition: translate 0.2s;
+}
+
 .journey-meta {
   display: flex;
   flex-wrap: wrap;
@@ -315,6 +513,8 @@ nav:has(~ #main-content .journey-stage) {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .route-chart-flown,
+  .journey-go,
   .journey-hud-top,
   .journey-nav,
   .journey-modal,
