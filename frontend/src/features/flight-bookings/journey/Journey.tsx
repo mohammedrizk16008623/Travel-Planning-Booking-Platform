@@ -661,7 +661,7 @@ function Journey3D({
 
               {/* Who sits where: the body of the sheet */}
               <section className="manifest-zone" aria-label="Passengers">
-                <div className="flex items-baseline justify-between gap-3">
+                <div className="flex items-center justify-between gap-3">
                   <p className={ui.label}>Passengers</p>
                   <ul className="flex gap-3 text-[0.6rem] font-bold uppercase tracking-[0.1em] text-navy/70" aria-label="Seat colours">
                     <li className="flex items-center gap-1"><i className="seat-key bg-[#3B4884]" />Free</li>
@@ -690,7 +690,7 @@ function Journey3D({
                           <span className="block font-display text-xl font-extrabold italic leading-none">{lap ? "Lap" : seat ?? "—"}</span>
                           <span className="mt-1 block text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-70">{lap ? "No seat" : seat ? kind || "Seat" : "No seat yet"}</span>
                         </span>
-                        <button type="button" className={`${ui.link} self-start`} onClick={() => setCard(i)}>
+                        <button type="button" className={ui.link} onClick={() => setCard(i)}>
                           {draftProblems(d, booking).length ? "Details" : "Edit"}
                         </button>
                       </li>
@@ -735,28 +735,34 @@ function Journey3D({
                 </dl>
               </section>
 
-              {/* What to do */}
-              <section className="manifest-zone manifest-actions" aria-label="Next">
-                {error && (
+              {error && (
+                <section className="manifest-zone" aria-label="Problem">
                   <p role="alert" className={ui.error}>
                     {error}
                   </p>
-                )}
-                {map && !map.canSelect && map.reason && booking.detailsSubmittedAt && <p className={ui.note}>{map.reason}</p>}
-                {unseated === 0 ? (
-                  <button type="button" className={`${ui.primary} w-full`} disabled={busy} onClick={() => legDone(seatLeg)}>
-                    <span>{seatLeg === 0 && legs.length > 1 ? "On to the return →" : "Continue →"}</span>
-                  </button>
-                ) : (
-                  <button type="button" className="btn-slant-ghost self-start" disabled={busy} onClick={() => legDone(seatLeg)}>
-                    Let the airline choose →
-                  </button>
-                )}
-                <button type="button" className={`${ui.link} self-start`} disabled={busy} onClick={backFromSeats}>
-                  ← {seatLeg > 0 ? "Outbound seats" : "Change cabin"}
-                </button>
-              </section>
+                </section>
+              )}
+              {map && !map.canSelect && map.reason && booking.detailsSubmittedAt && (
+                <section className="manifest-zone" aria-label="Note">
+                  <p className={ui.note}>{map.reason}</p>
+                </section>
+              )}
             </aside>
+
+            <div className="journey-nav">
+              <button type="button" className="btn-slant-ghost journey-ink" disabled={busy} onClick={backFromSeats}>
+                ← {seatLeg > 0 ? "Outbound seats" : "Change cabin"}
+              </button>
+              {unseated === 0 ? (
+                <button type="button" className={ui.primary} disabled={busy} onClick={() => legDone(seatLeg)}>
+                  <span>{seatLeg === 0 && legs.length > 1 ? "On to the return →" : "Continue →"}</span>
+                </button>
+              ) : (
+                <button type="button" className="btn-slant-ghost journey-ink" disabled={busy} onClick={() => legDone(seatLeg)}>
+                  Let the airline choose →
+                </button>
+              )}
+            </div>
 
             {card !== null && (
               <PassengerCard
