@@ -29,3 +29,12 @@ All pages use the Contrail styles (GEN-17), fit a 390 px phone, show loading,
 empty and error states (GEN-04, GEN-16), ask for confirmation before
 cancelling or deleting (GEN-03) and show validation messages on their forms
 (GEN-02). Animations stop under "reduce motion".
+
+## Trying it by hand
+
+With the backend running and the admin seeded, `npm run seed:flight-demo` in
+`backend/` creates a demo airline, its moderator, three flights and a
+traveller through the backend's own routes, and prints the sign-ins and the
+links that start a booking. Running it again reuses them (set `DEMO_PASSWORD`
+in `backend/.env` to the password it printed). Ask the team before running it
+against the shared database.
