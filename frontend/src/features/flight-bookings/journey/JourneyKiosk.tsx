@@ -21,7 +21,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import type { KioskLink } from "@/components/checkout/kioskRig";
 import type { PassData, ScreenState } from "@/components/checkout/passArt";
 import type { CabinId } from "@/components/scene/cabinShape";
-import type { PaymentDetails } from "@/features/payments/types";
+import { refundStatusText, type PaymentDetails } from "@/features/payments/types";
 import { api } from "@/features/platform/client";
 
 import { BoardingPass } from "../components/BoardingPass";
@@ -294,7 +294,7 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
           // Paid after the hold ran out: the backend refunds it in full (PAY-01) instead of confirming
           setError(
             p.status === "succeeded"
-              ? "The seats were released before the bank answered, so the payment is being refunded in full. Start again from the flight to book."
+              ? `The seats were released before the bank answered, so the booking was not made. ${refundStatusText(p.refundStatus)} Start again from the flight to book.`
               : "The bank turned the payment down. Nothing was charged; try another card.",
           );
           link.current.waiting = false;
