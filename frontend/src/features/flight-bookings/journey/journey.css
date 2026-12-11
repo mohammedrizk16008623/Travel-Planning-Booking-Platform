@@ -1,10 +1,20 @@
 /* The 3D booking journey (Journey.tsx). Contrail: cream paper, navy ink,
    hard offset shadows, magenta only as an accent. */
 
+/* The stage runs up under the navbar and the section links (Journey measures
+   how far as --journey-lift), so its sky is the page's sky, with no seam */
 .journey-stage {
-  --stage-h: max(34rem, calc(100svh - 7.75rem));
+  --lift: var(--journey-lift, 0px);
+  --stage-h: max(38rem, 100svh);
   height: var(--stage-h);
+  margin-top: calc(-1 * var(--lift));
   isolation: isolate;
+  /* Painted sky until the 3D one has compiled */
+  background: linear-gradient(var(--color-sky-deep), var(--color-sky) 45%, #a9c8e8 80%, #f3dcc0);
+}
+nav:has(~ #main-content .journey-stage) {
+  position: relative;
+  z-index: 20;
 }
 .journey-stage:has(.terminal-wall) {
   height: auto;
@@ -24,49 +34,114 @@
   pointer-events: none;
 }
 
+/* Over the sky: the route in big cream letters across the page, inked navy */
 .journey-hud-top {
+  --gutter: max(1.25rem, calc((100% - 72rem) / 2 + 2rem));
   position: absolute;
-  inset-inline: 1.25rem;
-  top: 1rem;
+  inset-inline: var(--gutter);
+  top: calc(var(--lift) + 0.25rem);
   z-index: 10;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
   pointer-events: none;
+  color: var(--color-cream-light);
   animation: journey-drop 0.7s 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
-.journey-hud-top > * {
+.journey-hud-top button,
+.journey-hud-top [role="dialog"] {
   pointer-events: auto;
 }
-.journey-route {
-  width: min(30rem, 48vw);
+.journey-ink {
+  color: var(--color-cream-light);
+  text-shadow: 2px 2px 0 var(--color-navy);
+}
+/* RouteHeader is drawn for cream paper; here it is cream on the sky */
+.journey-route [class*="text-navy"] {
+  color: var(--color-cream-light);
+  text-shadow: 2px 2px 0 var(--color-navy);
 }
 .journey-route .sm\:text-7xl {
-  font-size: clamp(2.4rem, 4.2vw, 3.6rem);
+  font-size: clamp(3.6rem, 8.5vw, 7.5rem);
+  text-shadow: 4px 4px 0 var(--color-navy);
+}
+.journey-route svg path:first-child {
+  stroke: var(--color-cream-light);
+  stroke-opacity: 0.7;
+}
+.journey-route svg circle:first-of-type {
+  stroke: var(--color-navy);
+}
+.journey-route svg circle:last-of-type,
+.journey-route svg g path {
+  fill: var(--color-cream-light);
+  stroke: var(--color-navy);
+  stroke-width: 1.5px;
+}
+.journey-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.75rem;
+  margin-top: 0.25rem;
+  border-top: 1.5px solid rgb(255 250 240 / 0.55);
+  padding-top: 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+.journey-chip {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  text-decoration: underline 1.5px;
+  text-decoration-color: rgb(255 250 240 / 0.45);
+  text-underline-offset: 0.3em;
+}
+.journey-chip:hover,
+.journey-chip[aria-selected="true"],
+.journey-chip[aria-expanded="true"] {
+  text-decoration-color: var(--color-magenta);
+}
+.journey-chip:disabled {
+  opacity: 0.6;
+}
+.journey-chip[aria-selected="false"] {
+  opacity: 0.7;
+}
+.journey-alert {
+  position: absolute;
+  left: 50%;
+  bottom: 1.5rem;
+  z-index: 10;
+  translate: -50% 0;
+  max-width: min(40rem, 90%);
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-cream-light);
+  box-shadow: 0.25rem 0.25rem 0 var(--color-magenta);
+  padding: 0.5rem 0.9rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-magenta-deep);
 }
 
-.journey-bar {
+/* Back and forward, under the deck: only while choosing seats */
+.journey-nav {
   position: absolute;
-  inset-inline: 1.25rem;
+  left: 1.25rem;
   bottom: 1.25rem;
   z-index: 10;
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 1rem 2.5rem;
-  border: 1.5px solid var(--color-navy);
-  background: var(--color-cream-light);
-  box-shadow: 0.4rem 0.4rem 0 var(--color-navy);
-  padding: 0.9rem 1.25rem;
-  animation: journey-rise 0.7s 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  align-items: center;
+  gap: 1.5rem;
+  animation: journey-rise 0.6s 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 /* Inside the cabin */
 .journey-panel {
   position: absolute;
   right: 1.25rem;
-  top: 1rem;
+  top: calc(var(--lift) + 0.5rem);
   bottom: 1rem;
   z-index: 10;
   display: flex;
@@ -88,7 +163,7 @@
 .journey-hint {
   position: absolute;
   left: 1.25rem;
-  bottom: 1.25rem;
+  top: calc(var(--lift) + 1.75rem);
   z-index: 10;
   max-width: 22rem;
   pointer-events: none;
@@ -133,7 +208,8 @@
   position: relative;
   z-index: 15;
   overflow: clip;
-  min-height: var(--stage-h);
+  margin-top: var(--lift);
+  min-height: calc(var(--stage-h) - var(--lift));
   animation: journey-wall 1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .terminal-window {
@@ -240,7 +316,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .journey-hud-top,
-  .journey-bar,
+  .journey-nav,
   .journey-modal,
   .journey-pop,
   .terminal-wall,

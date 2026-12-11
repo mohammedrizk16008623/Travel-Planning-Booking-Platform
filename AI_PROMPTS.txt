@@ -2673,3 +2673,33 @@ How the output was used:
   the demo flights; the Stripe step needs a pk_test key in .env.local and
   was not run.
 ================================================
+
+================================================
+Date: 2026-12-11
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: FLT-22, FLT-28
+
+Prompt:
+Rework the 3D booking journey to match the home page hero: same sky,
+smaller and slower clouds, wind like the hero, the trail joined to the
+plane, a bigger plane, a full-width route header in white on the sky, no
+bottom bar; picking a cabin moves on by itself, and back/forward buttons
+only on the seat step. Then: no landing gear in flight; trails properly
+joined to the tail and swaying gently; the plane turns round for the
+return flight with its trails and the wind swinging round after it; the
+engine wash as a flowing ribbon like the trail.
+
+How the output was used:
+- Rewrote the journey's sky stage and cabin step (JourneyScene, Journey,
+  journey.css): hero sky, clouds and wind, one plane that turns between
+  the outbound and return poses, trails pinned to the tail, fin and
+  engines, cabin tags below the plane, a back/forward bar on the seats.
+- Small optional props in the home page's shared scene components, with
+  defaults that leave the home page unchanged: Ribbon (strength, colors),
+  WindStreaks (strength), SkyWind (turn).
+- Fixed a bug the rework had introduced, a shadowed variable that broke
+  the seat hold.
+- Checked in the browser against a local backend with a test account and
+  the demo flights (cabins, the turn, hold, seats, back to cabins).
+================================================

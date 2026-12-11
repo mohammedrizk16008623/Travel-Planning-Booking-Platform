@@ -42,6 +42,10 @@ type RibbonProps = {
    * by, dying away along the last FOLLOW_SPAN of the path, so that end can
    * keep up with the plane rocking about */
   follow?: THREE.Vector3;
+  /** 0..1, read every frame: fades the whole ribbon (default none, full strength) */
+  strength?: RefObject<number>;
+  /** Its colours, lower edge, middle, upper edge and sheen (default the magenta) */
+  colors?: readonly [string, string, string, string];
 };
 
 // How much of the path (from the plane's end) `follow` moves
@@ -63,7 +67,7 @@ const SHEEN_BANDS = 1.6;
 const SHEEN_SPEED = 0.16;
 const SHEEN_NARROW = 14;
 const SHEEN_STRENGTH = 0.22;
-const SHEEN = "#FFD6EA";
+const SHEEN_MAGENTA = "#FFD6EA";
 
 // Where the pointer is over the window (-1..1, y up), shared by every ribbon
 const pointer = { x: 0, y: 0, users: 0 };
@@ -78,9 +82,10 @@ const SAMPLES = 200;
 
 // Flat poster colour, as in the concept: a clean magenta, a shade deeper along
 // the lower edge and a touch lighter along the top, with no texture on it
-const SHADE = "#C21C6E";
-const FILL = "#DE2A82";
-const LIGHT = "#EA4A95";
+const SHADE_MAGENTA = "#C21C6E";
+const FILL_MAGENTA = "#DE2A82";
+const LIGHT_MAGENTA = "#EA4A95";
+const MAGENTA = [SHADE_MAGENTA, FILL_MAGENTA, LIGHT_MAGENTA, SHEEN_MAGENTA] as const;
 export default function Ribbon({
   points,
   width = 0.42,
@@ -94,7 +99,10 @@ export default function Ribbon({
   reel,
   alive = false,
   follow,
+  strength,
+  colors = MAGENTA,
 }: RibbonProps) {
+  const faded = !!strength;
   const parts = useMemo(() => {
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
     const sampled = curve.getPoints(SAMPLES).flatMap((p) => [p.x, p.y, p.z]);
@@ -137,9 +145,13 @@ export default function Ribbon({
     const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false });
     material.name = "ribbon";
     const y = uv().y;
+    const [SHADE, FILL, LIGHT, SHEEN] = colors;
     material.colorNode = mix(mix(color(SHADE), color(FILL), smoothstep(0, 0.35, y)), color(LIGHT), smoothstep(0.7, 1, y));
     const t = attribute("aT", "float");
-    if (!solid) material.opacityNode = smoothstep(max(revealU.sub(fade), 0), revealU.sub(hold), t);
+    const strengthU = uniform(1);
+    const shown = solid ? float(1) : smoothstep(max(revealU.sub(fade), 0), revealU.sub(hold), t);
+    if (faded) material.opacityNode = shown.mul(strengthU);
+    else if (!solid) material.opacityNode = shown;
     // Sway each row sideways (shared with Exhaust); none at the plane's tail
     const followU = uniform(new THREE.Vector3());
     const swayed = positionLocal
@@ -185,8 +197,11 @@ export default function Ribbon({
       phase.value = wigglePhase(s);
     };
 
-    return { ribbon, geometry, material, makioMaterial, update, live, followU };
-  }, [points, width, hold, fade, facing, widthAt, solid, alive, follow]);
+    const fadeTo = (v: number) => {
+      strengthU.value = v;
+    };
+    return { ribbon, geometry, material, makioMaterial, update, live, followU, fadeTo };
+  }, [points, width, hold, fade, facing, widthAt, solid, alive, follow, faded, colors]);
 
   useEffect(() => {
     if (!alive) return;
@@ -208,6 +223,7 @@ export default function Ribbon({
   useFrame(({ clock }, dt) => {
     parts.live(clock.getElapsedTime(), dt);
     if (follow) parts.followU.value.copy(follow);
+    if (strength) parts.fadeTo(THREE.MathUtils.clamp(strength.current ?? 1, 0, 1));
     parts.update(THREE.MathUtils.clamp(reveal.current ?? 1, 0, 1), clock.getElapsedTime(), THREE.MathUtils.clamp(reel?.current ?? 0, 0, 1));
   });
 

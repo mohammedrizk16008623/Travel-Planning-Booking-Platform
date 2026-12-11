@@ -24,6 +24,8 @@ type WindStreaksProps = Partial<FlightOptions> & {
   /** How many streaks, and how far across the flight line they spread (world units) */
   count?: number;
   spread?: number;
+  /** 0..1, read every frame: fades them all (default 1) */
+  strength?: RefObject<number>;
 };
 
 const STREAKS = 16;
@@ -145,6 +147,7 @@ export default function WindStreaks({
   view,
   count = STREAKS,
   spread = SPREAD,
+  strength,
 }: WindStreaksProps) {
   // With reduced motion the streaks hold still
   const still = useRef(false);
@@ -190,7 +193,7 @@ export default function WindStreaks({
     // Last progress and the smoothed scroll rush, kept between frames
     const state = { lastR: -1, rush: 0 };
 
-    const update = (r: number, seconds: number, dt: number) => {
+    const update = (r: number, seconds: number, dt: number, strength: number) => {
       // Scroll speed, smoothed
       const speed = state.lastR < 0 || dt <= 0 ? 0 : Math.abs(r - state.lastR) / dt;
       state.lastR = r;
@@ -218,7 +221,7 @@ export default function WindStreaks({
         // In and out over its pass; streaks right through the plane's middle
         // are kept fainter so they don't slice it in two
         const middle = THREE.MathUtils.smoothstep(Math.abs(s.across), 0.2, 0.9);
-        batch.opacity[i] = Math.sin(Math.PI * k) * s.peak * (0.55 + 0.45 * middle) * (1 + rush * 0.5);
+        batch.opacity[i] = Math.sin(Math.PI * k) * s.peak * (0.55 + 0.45 * middle) * (1 + rush * 0.5) * strength;
       });
       batch.changed();
     };
@@ -233,6 +236,7 @@ export default function WindStreaks({
       THREE.MathUtils.clamp(progress.current ?? 1, 0, 1),
       still.current ? 0 : clock.getElapsedTime(),
       Math.min(dt, 0.1),
+      strength?.current ?? 1,
     ),
   );
 

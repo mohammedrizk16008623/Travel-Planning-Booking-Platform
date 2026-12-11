@@ -8,27 +8,73 @@
 // seat map. When the seats are done the camera comes back out, the roof
 // closes and the plane flies off, leaving the sky behind the terminal window
 // where the kiosk stands. Everything moves from refs read every frame.
-import { useFrame, useLoader, useThree } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo, type RefObject } from "react";
 import * as THREE from "three/webgpu";
 
+import { CLOUDS } from "@/components/home/heroClouds";
 import Airliner from "@/components/scene/Airliner";
 import type { TopView } from "@/components/scene/cabinCut";
 import { CABIN_ZONES, CX, type CabinId } from "@/components/scene/cabinShape";
+import { EXHAUST, makeFlight, type FlightOptions, type Vec3 } from "@/components/scene/flight";
+import { fitFrame, frameFit } from "@/components/scene/framing";
 import Ribbon from "@/components/scene/Ribbon";
 import Sky from "@/components/scene/Sky";
+import SkyClouds from "@/components/scene/SkyClouds";
+import SkyWind, { type WindPatch } from "@/components/scene/SkyWind";
+import { horizonLift } from "@/components/scene/skyLook";
 import Stage from "@/components/scene/Stage";
+import WindStreaks from "@/components/scene/WindStreaks";
 
 import { makeDeck, type Deck } from "./seatDeck";
 import type { JourneyLink, Scene } from "./types";
 
-const MIDDLE = 2.4;
+// The cabin shot is the home hero's: the camera at z 12 looking down -z on the
+// fixed 16:9 frame (framing.ts), the same sky, cloud layers and wind. The
+// plane flies level to the right, big, turned about the screen's horizontal
+// so its open roof faces us.
+const EYE = new THREE.Vector3(0, 0, 12);
+const PLANE_Z = 1.5;
+// The trail sweeps up from low on the left into the tail, staying in front
+// of the nearest cloud layer (z -4) so no cloud cuts across it
+const PATH: Vec3[] = [
+  [-36, -7, PLANE_Z - 3.5],
+  [-22, -4.4, PLANE_Z - 2],
+  [-12.5, -2.3, PLANE_Z - 0.6],
+  [-6.2, -1.6, PLANE_Z],
+  [-2.6, -1.5, PLANE_Z],
+];
+const POSE: FlightOptions = { scale: 0.185, yaw: -0.1, bank: 0, view: -0.72 };
+// Model metres: the middle of the plane, and the fin's tip
+const MIDDLE = new THREE.Vector3(2.4, 0, 0);
+// Where the trail leaves the plane: just inside the tail cone's tip (which
+// sweeps up to EXHAUST), so its end is hidden in the cone; and between the
+// engines' nozzles
+const TAIL_CONE = new THREE.Vector3(EXHAUST.x - 0.5, EXHAUST.y - 0.2, 0);
+// The engines' exhausts (as EngineWash's nozzles), just inside them
+const ENGINES = [new THREE.Vector3(0.5, -2.35, 6), new THREE.Vector3(0.5, -2.35, -6)];
+const WASH_COLORS = ["#A99FD6", "#E6E2F8", "#FFFFFF", "#FFFFFF"] as const;
+const washWidth = (t: number) => 0.45 + 2.6 * (1 - t) ** 0.9;
+const WASH_STRENGTH = 0.85;
+const FIN_TIP = new THREE.Vector3(19.6, 8.5, 0);
+const WIND: WindPatch[] = [
+  { x: [0.78, 1.02], y: [0.2, 0.4], count: 6, angle: 6 },
+  { x: [0.5, 0.78], y: [0.62, 0.72], count: 4, angle: 5, length: [0.08, 0.16] },
+  { x: [0.55, 0.98], y: [0.08, 0.18], count: 5, angle: 7, length: [0.12, 0.22] },
+  { x: [-0.02, 0.26], y: [0.26, 0.44], count: 5, angle: 6, length: [0.1, 0.2] },
+  { x: [0.02, 0.3], y: [0.72, 0.82], count: 4, angle: 5, length: [0.1, 0.18] },
+];
+const SHAKE = 0.05;
+const SHAKE_TURN = 0.01;
+const trailWidth = (t: number) => 0.35 + 1.6 * (1 - t) ** 1.3;
+const strandWidth = (t: number) => 0.4 + 1.2 * (1 - t) ** 1.3;
+
+// The seat deck is looked at through a narrower lens
 const FOV = 26;
-const LOOK = THREE.MathUtils.degToRad(64);
 const DECK_LOOK = THREE.MathUtils.degToRad(72);
 const PER = 2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-const FLY_IN = 1.5;
-const ROOF_AT = 0.9;
+const FLY_IN = 1.6;
+const ROOF_AT = 0.85;
 const ROOF_TIME = 1.1;
 // Cuts and moves, in seconds
 const DIVE = 1.1;
@@ -36,13 +82,9 @@ const CLOSE = 0.32;
 const OPEN = 0.5;
 const SETTLE = 1.0;
 const PULL = 1.1;
-const LEAVE = 2.6;
-
-const CLOUD_FILES = [
-  ...Array.from({ length: 10 }, (_, i) => `/sprites/clouds/far-${String(i + 3).padStart(2, "0")}.webp`),
-  "/sprites/clouds/fg-mass-01.webp",
-  "/sprites/clouds/fg-mass-02.webp",
-];
+const LEAVE = 2.4;
+// The turn between the outbound and the return (seconds)
+const TURN = 1.4;
 
 const ease = (t: number) => THREE.MathUtils.smootherstep(t, 0, 1);
 const zero = { current: 0 };
@@ -55,17 +97,9 @@ function cabinAt(x: number, z: number): CabinId | null {
   return CABIN_ZONES.find((c) => along >= c.from && along <= c.to)?.id ?? null;
 }
 
-function random(seed: number) {
-  let s = seed;
-  return () => {
-    s = (s * 16807) % 2147483647;
-    return (s - 1) / 2147483646;
-  };
-}
-
 export default function JourneyScene({ link, host, paused }: { link: RefObject<JourneyLink>; host: RefObject<HTMLDivElement | null>; paused: boolean }) {
   return (
-    <Stage paused={paused} camera={{ fov: FOV, near: 0.5, far: 600, position: [0, 60, 30] }} style={{ pointerEvents: "none" }}>
+    <Stage paused={paused} camera={{ fov: 40, near: 0.1, far: 600, position: [0, 0, 12] }} style={{ pointerEvents: "none" }}>
       <Suspense fallback={null}>
         <Sky progress={zero} />
         <World link={link} host={host} />
@@ -94,66 +128,90 @@ type Move = {
 };
 
 /** Everything in the scene, run from the canvas's frame loop (like checkout/kioskRig.ts) */
-function makeRig(textures: THREE.Texture[]) {
+function makeRig() {
   let camera = new THREE.PerspectiveCamera();
   let size = { width: 1, height: 1 };
   let link: RefObject<JourneyLink> = { current: null as unknown as JourneyLink };
   const top: RefObject<TopView> = { current: { open: 0, hover: null, chosen: "economy" } };
 
-  const plane = (() => {
-    const turned = new THREE.Group();
-    turned.rotation.order = "YXZ";
-    const centred = new THREE.Group();
-    centred.position.x = -MIDDLE;
-    // The trail lies flat under the camera: the ribbon's +z is the world's up
-    const trail = new THREE.Group();
-    trail.rotation.x = -Math.PI / 2;
-    return { turned, centred, trail };
-  })();
-  // From far behind up to the tail (the ribbon's head is its last point)
-  const trailPoints = Array.from({ length: 24 }, (_, i) => [19 + (23 - i) * 6, 0, 0.35] as [number, number, number]);
+  // The plane's two poses, as Airliner would pose it at the end of each
+  // path: the outbound flying right, the return flying left over the same
+  // spot (its path the outbound's mirrored about the plane's middle). Both
+  // share one plane, turned from one pose to the other. `outer` flies it in
+  // and off and shakes it; `body` is the model's own metres, for picking
+  // cabins and placing their tags.
+  const outbound = makeFlight(PATH, POSE);
+  const middleX = outbound.toWorld(1, MIDDLE.clone(), new THREE.Vector3()).x;
+  const makeSide = (path: Vec3[], dir: 1 | -1) => {
+    const flight = makeFlight(path, POSE);
+    const outer = new THREE.Group();
+    const body = new THREE.Group();
+    flight.pose(1, body.position, body.quaternion);
+    body.scale.setScalar(POSE.scale);
+    const rest = { position: body.position.clone(), quaternion: body.quaternion.clone() };
+    outer.add(body);
+    outer.visible = false;
+    return { outer, body, rest, dir };
+  };
+  const sides = [makeSide(PATH, 1), makeSide(PATH.map(([x, y, z]): Vec3 => [2 * middleX - x, y, z]), -1)];
+  // The turn from the outbound pose to the return one, about the axis that
+  // brings the nose round towards the camera (so the tail, and its trail,
+  // swing away from it)
+  const turnQ = sides[1].rest.quaternion.clone().multiply(sides[0].rest.quaternion.clone().invert()).normalize();
+  if (turnQ.w < 0) turnQ.set(-turnQ.x, -turnQ.y, -turnQ.z, -turnQ.w);
+  let turnAngle = 2 * Math.acos(Math.min(turnQ.w, 1));
+  const turnAxis = new THREE.Vector3(turnQ.x, turnQ.y, turnQ.z).normalize();
+  {
+    const nose = new THREE.Vector3(-1, 0, 0).applyQuaternion(sides[0].rest.quaternion);
+    const half = new THREE.Quaternion().setFromAxisAngle(turnAxis, turnAngle / 2);
+    if (nose.applyQuaternion(half).z < 0) {
+      turnAxis.negate();
+      turnAngle = 2 * Math.PI - turnAngle;
+    }
+  }
 
-  // Clouds far below, sliding back as the plane flies on
-  const clouds = (() => {
-    const rand = random(7);
-    const group = new THREE.Group();
-    const list = Array.from({ length: 16 }, (_, i) => {
-      const texture = textures[i % textures.length];
-      texture.colorSpace = THREE.SRGBColorSpace;
-      const img = texture.image as { width: number; height: number };
-      const big = i % textures.length >= 10;
-      const w = (big ? 34 : 16) + rand() * 14;
-      const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, opacity: big ? 0.9 : 0.75 + rand() * 0.2 });
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, (w * img.height) / img.width), material);
-      mesh.position.set(-90 + rand() * 180, -18 - rand() * 30, -40 + rand() * 50);
-      mesh.renderOrder = -2;
-      group.add(mesh);
-      return { mesh, speed: 9 + rand() * 7 };
-    });
-    return { group, list };
-  })();
-
-  // Wind streaks round the plane: thin pale strokes, pointed at both ends
-  const wind = (() => {
-    const rand = random(31);
-    const group = new THREE.Group();
-    const list = Array.from({ length: 26 }, () => {
-      const len = 5 + rand() * 9;
-      const w = 0.05 + rand() * 0.07;
-      const shape = new THREE.Shape();
-      shape.moveTo(0, 0);
-      shape.quadraticCurveTo(len * 0.25, w, len, 0);
-      shape.quadraticCurveTo(len * 0.25, -w, 0, 0);
-      const geometry = new THREE.ShapeGeometry(shape, 6);
-      geometry.rotateX(-Math.PI / 2);
-      const material = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, depthWrite: false, opacity: 0 });
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.renderOrder = 3;
-      group.add(mesh);
-      return { mesh, material, life: rand(), speed: 0.35 + rand() * 0.3, z: -12 + rand() * 24, y: -3 + rand() * 6 };
-    });
-    return { group, list };
-  })();
+  // The trails: the outbound's path, moved so it ends at a point of the plane
+  // and pinned there. The pin follows that point; through the turn the trail
+  // swings round about it (a little behind the plane) to trail the other way.
+  // `outer` is placed at the point, `inner` takes the path back to it
+  const end = new THREE.Vector3(...PATH[PATH.length - 1]);
+  const pinAt = (local: THREE.Vector3) => {
+    const at = outbound.toWorld(1, local.clone(), new THREE.Vector3());
+    const d = at.clone().sub(end);
+    const outer = new THREE.Group();
+    const inner = new THREE.Group();
+    inner.position.copy(at).negate();
+    outer.add(inner);
+    return { local: local.clone(), outer, inner, points: PATH.map(([x, y, z]): Vec3 => [x + d.x, y + d.y, z + d.z]) };
+  };
+  const pins = [pinAt(TAIL_CONE), pinAt(FIN_TIP), ...ENGINES.map(pinAt)];
+  // The speed lines turn round about the plane's middle, later still
+  const streaks = pinAt(MIDDLE);
+  const trailFade = { current: 0 };
+  const washFade = { current: 0 };
+  const skyTurn = { current: 0 };
+  const plane = {
+    sky: new THREE.Group(),
+    sides,
+    pins,
+    streaks,
+    trailFade,
+    washFade,
+    streakFade: { current: 0 },
+    skyTurn,
+  };
+  // Where it is heading (0 the outbound, 1 the return), and the same for the
+  // trails and the wind, which follow it round late
+  const head = { plane: 0, trails: 0, wind: 0 };
+  // The one in the sky, and the change-over between them (seconds, -1 for none)
+  let side = 0;
+  let swap = -1;
+  const body = () => sides[side].body;
+  const turn = new THREE.Quaternion();
+  const knock = new THREE.Quaternion();
+  const axis = new THREE.Vector3();
+  const yAxis = new THREE.Vector3(0, 1, 0);
+  const zAxis = new THREE.Vector3(0, 0, 1);
 
   const deck: { current: Deck | null } = { current: null };
   const deckRoot = new THREE.Group();
@@ -189,8 +247,9 @@ function makeRig(textures: THREE.Texture[]) {
     const cabinUnder = (e: PointerEvent) => {
       at(e);
       ray.setFromCamera(pointer, camera);
-      plane.centred.updateWorldMatrix(true, false);
-      inverse.copy(plane.centred.matrixWorld).invert();
+      if (swap >= 0) return null;
+      body().updateWorldMatrix(true, false);
+      inverse.copy(body().matrixWorld).invert();
       ray.ray.applyMatrix4(inverse);
       if (!ray.ray.intersectPlane(floor, hit)) return null;
       const id = cabinAt(hit.x, hit.z);
@@ -277,6 +336,11 @@ function makeRig(textures: THREE.Texture[]) {
   const axisA = new THREE.Vector3();
   const axisB = new THREE.Vector3();
   const shot = { wide: new THREE.Vector3(), wideAt: new THREE.Vector3(), zone: new THREE.Vector3(), zoneAt: new THREE.Vector3(), pos: new THREE.Vector3(), at: new THREE.Vector3() };
+  const lens = (fov: number) => {
+    if (Math.abs(camera.fov - fov) < 1e-4) return;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  };
 
   const frame = (delta: number) => {
     const dt = Math.min(delta, 0.1);
@@ -318,44 +382,98 @@ function makeRig(textures: THREE.Texture[]) {
       }
     }
 
-    // The plane: flies in, floats and shakes in the wind, turns for the return
-    const wide = aspect >= 1.05;
-    const want = wide ? (l.facing > 0 ? Math.PI : 0) : l.facing > 0 ? -Math.PI / 2 : Math.PI / 2;
-    s.yaw = Number.isNaN(s.yaw) || s.still ? want : THREE.MathUtils.damp(s.yaw, want, 3.2, dt);
-    const arrive = THREE.MathUtils.smootherstep(t, 0, FLY_IN);
-    const heading = s.yaw + Math.PI;
-    const nose = v.set(-Math.cos(heading), 0, Math.sin(heading));
-    let ahead = -(1 - arrive) * 70;
-    let sink = 0;
+    // The plane: flies in from behind its trail and shakes in the wind like
+    // the hero's. For the return flight it turns round where it is (the
+    // outbound's trails left behind to fade); at the end it flies off for good.
+    const wantSide = l.facing > 0 ? 0 : 1;
+    if (s.still || s.shown === "seats") {
+      side = wantSide;
+      swap = -1;
+    } else if (wantSide !== side) {
+      // (Turning back mid-turn starts from where it has got to)
+      swap = swap >= 0 ? Math.max(TURN - swap, 0) : 0;
+      side = wantSide;
+    }
+    const arrive = s.still ? 1 : THREE.MathUtils.smootherstep(t, 0, FLY_IN);
+    const off = -(1 - arrive) * 26;
+    const cur = sides[side];
+    const from = sides[1 - side];
+    if (swap >= 0) {
+      swap += dt;
+      const k = Math.min(swap / TURN, 1);
+      const e = THREE.MathUtils.smootherstep(k, 0, 1);
+      cur.body.position.lerpVectors(from.rest.position, cur.rest.position, e);
+      // A little lift through the turn
+      cur.body.position.y += Math.sin(Math.PI * k) * 0.35;
+      cur.body.quaternion
+        .setFromAxisAngle(turnAxis, (side === 1 ? 1 : -1) * turnAngle * e)
+        .multiply(from.rest.quaternion);
+      head.plane = side === 1 ? e : 1 - e;
+      if (k >= 1) swap = -1;
+    } else {
+      cur.body.position.copy(cur.rest.position);
+      cur.body.quaternion.copy(cur.rest.quaternion);
+      head.plane = side;
+    }
+    head.trails = s.still ? head.plane : THREE.MathUtils.damp(head.trails, head.plane, 4.5, dt);
+    head.wind = s.still ? head.plane : THREE.MathUtils.damp(head.wind, head.plane, 1.8, dt);
+    skyTurn.current = head.wind;
+    const dir = cur.dir;
+    const fit = Math.min(1, aspect / 1.45);
+    const o = cur.outer;
+    const flying = s.shown !== "seats";
+    sides.forEach((p) => (p.outer.visible = p === cur && flying && !(s.leaving >= LEAVE)));
+    // The trails stay with the plane until it leaves for good, then stay
+    // behind and fade; the speed lines come in once it has come in
+    const here = s.leaving < 0;
+    const fadeTo = (r: { current: number }, to: number, rate: number) =>
+      (r.current = s.still ? to : THREE.MathUtils.damp(r.current, to, rate, dt));
+    fadeTo(trailFade, here ? 1 : 0, here ? 5 : 2.2);
+    washFade.current = trailFade.current * WASH_STRENGTH;
+    fadeTo(plane.streakFade, here && t > FLY_IN * 0.4 ? 1 : 0, here ? 1.6 : 3.5);
+    pins.forEach((p) => (p.outer.visible = flying && trailFade.current > 0.005));
+    streaks.outer.visible = flying && plane.streakFade.current > 0.005;
+    o.scale.setScalar(fit);
+    o.position.set(dir * off, 0, 0);
+    o.quaternion.identity();
     if (s.leaving >= 0) {
       s.leaving += dt;
       const k = s.leaving / LEAVE;
-      ahead += 140 * k * k;
-      sink = -30 * k * k;
+      o.position.x += dir * 40 * k * k;
+      o.position.y += 5 * k * k;
     }
-    const bump = s.still ? 0 : 0.6 + 0.4 * Math.sin(t * 0.7) ** 8;
-    plane.turned.position.set(
-      nose.x * ahead + bump * 0.04 * Math.sin(t * 17.3),
-      0.25 * Math.sin(t * 1.3) + sink + bump * (0.09 * Math.sin(t * 7.3) + 0.05 * Math.sin(t * 13.1 + 1)),
-      nose.z * ahead + bump * 0.05 * Math.sin(t * 11.7 + 2),
+    if (!s.still) {
+      o.position.x += SHAKE * 0.4 * (Math.sin(t * 1.1 + 1.3) * 0.7 + Math.sin(t * 5.3) * 0.3);
+      o.position.y += SHAKE * (Math.sin(t * 1.7) * 0.55 + Math.sin(t * 4.1 + 0.7) * 0.3 + Math.sin(t * 9.7 + 2) * 0.15);
+      axis.set(Math.sin(t * 0.9), 0.3 * Math.sin(t * 1.3 + 2), 1).normalize();
+      o.quaternion.premultiply(knock.setFromAxisAngle(axis, SHAKE_TURN * (Math.sin(t * 2.3 + 0.4) * 0.6 + Math.sin(t * 6.1) * 0.4)));
+    }
+    o.updateMatrixWorld(true);
+    // Pin the trails to the plane (until it leaves), swung round to where
+    // they are heading and swaying gently up and down
+    const pin = (p: (typeof pins)[number], heading: number, sway: number) => {
+      if (here) cur.body.localToWorld(p.outer.position.copy(p.local));
+      p.outer.scale.setScalar(fit);
+      p.outer.quaternion
+        .setFromAxisAngle(yAxis, -Math.PI * heading)
+        .multiply(knock.setFromAxisAngle(zAxis, s.still ? 0 : sway));
+    };
+    const wide = here ? 0 : 1 - trailFade.current;
+    pins.forEach((p, i) =>
+      pin(p, head.trails, (0.008 + 0.06 * wide) * Math.sin(t * 1.5 + i * 0.4) + (0.004 + 0.02 * wide) * Math.sin(t * 3.7 + 1)),
     );
-    plane.turned.rotation.set(
-      0.012 * Math.sin(t * 1.1 + 2) + bump * 0.008 * Math.sin(t * 9.1),
-      s.yaw,
-      THREE.MathUtils.clamp((want - s.yaw) * 0.35, -0.5, 0.5) + 0.03 * Math.sin(t * 1.9) + bump * (0.014 * Math.sin(t * 8.3 + 1) + 0.008 * Math.sin(t * 15.7)),
-    );
-    plane.turned.updateMatrixWorld(true);
+    pin(streaks, head.wind, 0);
 
-    // Shots: the whole plane, or close over the chosen cabin
-    const span = wide ? 40 / aspect : 40 * Math.sin(LOOK);
-    const across = wide ? 40 * Math.sin(LOOK) * 0.95 : 36 / aspect;
-    const far = (Math.max(span, across) / PER) * 1.12 + 4;
+    // Shots: the hero's frame, or close over the chosen cabin's open roof
+    const frameFov = frameFit(aspect).fov;
+    shot.wide.copy(EYE);
     shot.wideAt.set(0, 0, 0);
-    shot.wide.set(0, far * Math.sin(LOOK), far * Math.cos(LOOK));
     const zone = CABIN_ZONES.find((z) => z.id === l.chosen) ?? CABIN_ZONES[3];
-    shot.zoneAt.set((zone.from + zone.to) / 2 - CX, 0.4, 0).applyMatrix4(plane.centred.matrixWorld);
-    const closeBy = Math.max((zone.to - zone.from) * 1.15, 3.6 / aspect) / PER;
-    shot.zone.copy(shot.zoneAt).add(v.set(0, closeBy * 0.97, closeBy * 0.24));
+    shot.zoneAt.set((zone.from + zone.to) / 2 - CX, 0.4, 0).applyMatrix4(cur.body.matrixWorld);
+    cur.body.getWorldQuaternion(turn);
+    const per = 2 * Math.tan(THREE.MathUtils.degToRad(frameFov / 2));
+    const closeBy = (Math.max(((zone.to - zone.from) * 1.3) / aspect, 4.4) * POSE.scale * fit) / per;
+    shot.zone.copy(shot.zoneAt).addScaledVector(v.set(0, 1, 0).applyQuaternion(turn), closeBy);
 
     // The deck: across the window, panned along its rows
     const d = deck.current;
@@ -363,8 +481,8 @@ function makeRig(textures: THREE.Texture[]) {
     if (d) {
       const free = Math.max(W - l.inset, W * 0.45);
       const fitAcross = (d.across * 2 * 1.55) / PER;
-      const visible = fitAcross * PER * (free / H);
-      const half = Math.max(0, d.length / 2 - visible / 2 + 1.2);
+      const seen = fitAcross * PER * (free / H);
+      const half = Math.max(0, d.length / 2 - seen / 2 + 1.2);
       // Keep the seat being decided in view
       if (l.focus !== s.focus) {
         s.focus = l.focus;
@@ -399,9 +517,7 @@ function makeRig(textures: THREE.Texture[]) {
 
     const show = (scene: Scene) => {
       s.shown = scene;
-      plane.turned.visible = scene !== "seats";
-      clouds.group.visible = scene !== "seats";
-      wind.group.visible = scene !== "seats";
+      plane.sky.visible = scene !== "seats";
       deckRoot.visible = scene === "seats";
     };
 
@@ -496,7 +612,6 @@ function makeRig(textures: THREE.Texture[]) {
         if (s.t >= PULL * cut && s.leaving < 0) s.leaving = s.still ? LEAVE : 0;
         if (s.leaving >= LEAVE) {
           s.phase = "rest";
-          plane.turned.visible = false;
           l.onArrived("away");
         }
         break;
@@ -504,6 +619,12 @@ function makeRig(textures: THREE.Texture[]) {
     }
     if (s.shown === "away" && s.phase === "rest") roof = 0;
 
+    // The hero's lens outside, a narrower one over the deck
+    if (s.shown === "seats") lens(FOV);
+    else {
+      fitFrame(camera, aspect);
+      horizonLift.value = 0;
+    }
     camera.position.copy(pos);
     camera.lookAt(at);
     if (s.shown === "seats" && l.inset > 0) camera.setViewOffset(W, H, l.inset / 2, 0, W, H);
@@ -512,48 +633,25 @@ function makeRig(textures: THREE.Texture[]) {
 
     Object.assign(top.current, { open: roof, hover: s.shown === "cabin" ? l.hover : null, chosen: l.chosen });
 
-    // Clouds slide back under the plane; wind streaks rush past it
-    const back = -l.facing * (wide ? 1 : 0);
-    const backZ = wide ? 0 : l.facing;
-    for (const c of clouds.list) {
-      if (!s.still) {
-        c.mesh.position.x += back * c.speed * dt;
-        c.mesh.position.z += backZ * c.speed * dt;
-      }
-      if (c.mesh.position.x < -100) c.mesh.position.x += 200;
-      if (c.mesh.position.x > 100) c.mesh.position.x -= 200;
-      if (c.mesh.position.z < -70) c.mesh.position.z += 110;
-      if (c.mesh.position.z > 40) c.mesh.position.z -= 110;
-      c.mesh.quaternion.copy(camera.quaternion);
-    }
-    const planeAt = plane.turned.position;
-    for (const w of wind.list) {
-      w.life += dt * w.speed * (s.still ? 0 : 1);
-      if (w.life > 1) w.life -= 1;
-      const travel = (0.5 - w.life) * 70;
-      w.mesh.position.set(planeAt.x + nose.x * travel + (wide ? 0 : w.z), w.y, planeAt.z + nose.z * travel + (wide ? w.z : 0));
-      w.mesh.rotation.y = heading + Math.PI;
-      w.material.opacity = Math.sin(Math.PI * w.life) ** 2 * 0.55 * (s.leaving >= 0 ? Math.max(0, 1 - s.leaving) : 1);
-    }
-
-    // Class names over their cabins
-    plane.centred.updateWorldMatrix(true, false);
-    axisA.set(-CX + 4, 0, 0).applyMatrix4(plane.centred.matrixWorld).project(camera);
-    axisB.set(-CX + 26, 0, 0).applyMatrix4(plane.centred.matrixWorld).project(camera);
+    // Class names over their cabins, pushed off the fuselage on either side
+    cur.body.updateWorldMatrix(true, false);
+    axisA.set(-CX + 4, 0, 0).applyMatrix4(cur.body.matrixWorld).project(camera);
+    axisB.set(-CX + 26, 0, 0).applyMatrix4(cur.body.matrixWorld).project(camera);
     const ax = (axisB.x - axisA.x) * W;
     const ay = (axisA.y - axisB.y) * H;
     const len = Math.hypot(ax, ay) || 1;
     const [nx, ny] = [-ay / len, ax / len];
-    const push = Math.min(W, H) * (wide ? 0.2 : 0.17);
-    const tagsOn = s.shown === "cabin" && (s.phase === "rest" || s.phase === "arrive") ? THREE.MathUtils.smoothstep(roof, 0.6, 1) : 0;
+    // All below the plane, alternately near and far so they never touch
+    const below = ny >= 0 ? 1 : -1;
+    const tagsOn = s.shown === "cabin" && swap < 0 && (s.phase === "rest" || s.phase === "arrive") ? THREE.MathUtils.smoothstep(roof, 0.6, 1) : 0;
     CABIN_ZONES.forEach((z, i) => {
       const el = l.labels[z.id];
       if (!el) return;
-      v.set((z.from + z.to) / 2 - CX, 1.2, 0).applyMatrix4(plane.centred.matrixWorld).project(camera);
-      const side = i % 2 ? 1 : -1;
+      v.set((z.from + z.to) / 2 - CX, 0.8, 0).applyMatrix4(cur.body.matrixWorld).project(camera);
+      const side = below * H * (i % 2 ? 0.24 : 0.15);
       const x = ((v.x + 1) / 2) * W;
       const y = ((1 - v.y) / 2) * H;
-      const [dx, dy] = [nx * push * side, ny * push * side];
+      const [dx, dy] = [nx * side, ny * side];
       el.style.setProperty("--ax", `${x}px`);
       el.style.setProperty("--ay", `${y}px`);
       el.style.setProperty("--lx", `${x + dx}px`);
@@ -584,10 +682,7 @@ function makeRig(textures: THREE.Texture[]) {
   return {
     top,
     plane,
-    clouds,
-    wind,
     deckRoot,
-    trailPoints,
     attach(to: RefObject<JourneyLink>) {
       link = to;
       top.current.chosen = to.current.chosen;
@@ -607,8 +702,7 @@ function makeRig(textures: THREE.Texture[]) {
 function World({ link, host }: { link: RefObject<JourneyLink>; host: RefObject<HTMLDivElement | null> }) {
   const camera = useThree((s) => s.camera) as unknown as THREE.PerspectiveCamera;
   const size = useThree((s) => s.size);
-  const textures = useLoader(THREE.TextureLoader, CLOUD_FILES);
-  const rig = useMemo(() => makeRig(textures), [textures]);
+  const rig = useMemo(() => makeRig(), []);
 
   useEffect(() => {
     rig.attach(link);
@@ -624,17 +718,36 @@ function World({ link, host }: { link: RefObject<JourneyLink>; host: RefObject<H
 
   return (
     <>
-      <primitive object={rig.clouds.group} />
-      <primitive object={rig.wind.group} />
+      <primitive object={rig.plane.sky}>
+        <SkyClouds progress={zero} layers={CLOUDS} />
+        <SkyWind patches={WIND} turn={rig.plane.skyTurn} />
+      </primitive>
       <primitive object={rig.deckRoot} />
-      <primitive object={rig.plane.turned}>
-        <primitive object={rig.plane.centred}>
-          <Airliner scale={1} cutaway="top" topView={rig.top} ink={0.05} />
-          <primitive object={rig.plane.trail}>
-            <Ribbon points={rig.trailPoints} width={0.55} facing="camera" reveal={full} order={2} />
-          </primitive>
+      <primitive object={rig.plane.streaks.outer}>
+        <primitive object={rig.plane.streaks.inner}>
+          <WindStreaks points={PATH} progress={full} count={26} spread={4.4} strength={rig.plane.streakFade} {...POSE} />
         </primitive>
       </primitive>
+      {rig.plane.pins.map((p, i) => (
+        <primitive key={i} object={p.outer}>
+          <primitive object={p.inner}>
+            {i === 0 ? (
+              <Ribbon points={p.points} width={0.3} widthAt={trailWidth} facing="camera" reveal={full} hold={0.9} fade={2} order={2} strength={rig.plane.trailFade} alive />
+            ) : i === 1 ? (
+              <Ribbon points={p.points} width={0.07} widthAt={strandWidth} facing="camera" reveal={full} hold={0.6} fade={1.2} order={2} strength={rig.plane.trailFade} alive />
+            ) : (
+              <Ribbon points={p.points} width={0.16} widthAt={washWidth} facing="camera" reveal={full} hold={0.1} fade={0.5} order={1} strength={rig.plane.washFade} colors={WASH_COLORS} alive />
+            )}
+          </primitive>
+        </primitive>
+      ))}
+      {rig.plane.sides.map((p) => (
+        <primitive key={p.dir} object={p.outer}>
+          <primitive object={p.body}>
+            <Airliner scale={1} cutaway="top" topView={rig.top} gear={zero} ink={0.07} />
+          </primitive>
+        </primitive>
+      ))}
     </>
   );
 }
