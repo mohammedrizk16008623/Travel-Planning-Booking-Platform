@@ -25,6 +25,7 @@ import {
 } from './airport-local-time';
 import type { CreateCabinDto } from './dto/create-cabin.dto';
 import type { CreateFlightDto } from './dto/create-flight.dto';
+import type { ListMyFlightsQueryDto } from './dto/list-my-flights-query.dto';
 import {
   FLIGHT_SEARCH_PAGE_SIZE,
   type SearchFlightsQueryDto,
@@ -616,6 +617,56 @@ export class FlightsService implements OnModuleInit {
       }
       throw error;
     }
+  }
+
+  /**
+   * GET /api/flights/mine (FLT-06, FLT-29): the moderator's own flights in
+   * every status, with seats left per cabin, 10 per page (GEN-05).
+   */
+  async listMine(moderatorId: string, query: ListMyFlightsQueryDto) {
+    const airlineId = await this.assignedAirlineId(moderatorId);
+    const when = query.when ?? 'upcoming';
+    const page = query.page ?? 1;
+    const now = new Date();
+    const filter =
+      when === 'upcoming'
+        ? { airlineId, departureTimeUtc: { $gt: now } }
+        : { airlineId, departureTimeUtc: { $lte: now } };
+    const [rows, totalItems] = await Promise.all([
+      this.flights
+        .find(filter)
+        .sort({ departureTimeUtc: when === 'upcoming' ? 1 : -1 })
+        .skip((page - 1) * FLIGHT_SEARCH_PAGE_SIZE)
+        .limit(FLIGHT_SEARCH_PAGE_SIZE)
+        .lean()
+        .exec(),
+      this.flights.countDocuments(filter).exec(),
+    ]);
+    return {
+      when,
+      items: rows.map((flight) => ({
+        ...this.flightView(flight),
+        hasBookings: flight.hasBookings,
+        cabins: (flight.cabins ?? []).map((cabin) => ({
+          cabinClass: cabin.cabinClass,
+          totalSeats: cabin.totalSeats,
+          bookedSeats: cabin.bookedSeats ?? 0,
+          heldSeats: cabin.heldSeats ?? 0,
+          seatsRemaining: Math.max(
+            0,
+            cabin.totalSeats -
+              (cabin.bookedSeats ?? 0) -
+              (cabin.heldSeats ?? 0),
+          ),
+        })),
+      })),
+      meta: {
+        page,
+        pageSize: FLIGHT_SEARCH_PAGE_SIZE,
+        totalItems,
+        totalPages: Math.ceil(totalItems / FLIGHT_SEARCH_PAGE_SIZE),
+      },
+    };
   }
 
   private flightView(flight: Flight & { _id: Types.ObjectId }) {

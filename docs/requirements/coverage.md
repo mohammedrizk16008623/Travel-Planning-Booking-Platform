@@ -24,6 +24,8 @@ Milestone 2 frontend tracking is separate from the backend counts above:
 [Sam's authentication and account implementation](frontend-auth.md) includes
 ACC-10 return-to-action navigation and ACC-18 seeded-administrator restrictions.
 
+[Flight booking pages](frontend-flight-bookings.md) cover the frontend of FLT-06, FLT-09, FLT-19, FLT-21 to FLT-23, FLT-25, FLT-26, FLT-29 and GEN-01 (Amr).
+
 [Hotel pages](frontend-hotels.md) cover the frontend of HTL-01 to HTL-06, HTL-08 to HTL-12 and HTL-15 (Ziad Khaled) and of HTL-16 to HTL-24 and HTL-26 (Ahmed Alaa).
 
 ## Accounts & Admin

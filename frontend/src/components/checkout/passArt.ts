@@ -16,6 +16,8 @@ export type PassData = {
   boards: string;
   gate: string;
   ref: string;
+  /** The line under the barcode; the home page's demo pass says it is not valid */
+  footer?: string;
 };
 
 export const CABIN_NAME: Record<CabinId, string> = {
@@ -294,7 +296,7 @@ export function drawPass(canvas: HTMLCanvasElement, d: PassData, f: Fonts) {
   c.fillStyle = SOFT;
   c.font = mono(22, 500);
   c.textAlign = "center";
-  c.fillText(`${d.ref}  ·  DEMO, NOT VALID FOR TRAVEL`, w / 2, h - 54);
+  c.fillText(`${d.ref}  ·  ${d.footer ?? "DEMO, NOT VALID FOR TRAVEL"}`, w / 2, h - 54);
   c.textAlign = "left";
 
   // The cut edge, inked like everything else on the site

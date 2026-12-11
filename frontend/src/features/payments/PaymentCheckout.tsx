@@ -66,7 +66,7 @@ export function PaymentCheckout({
   const bookingUrl =
     bookingType === "hotel"
       ? `/hotel-bookings/${bookingId}`
-      : "/account";
+      : `/flight-bookings/${bookingId}/confirmation`;
 
   const refreshPayment = useCallback(
     async (paymentId: string) => {

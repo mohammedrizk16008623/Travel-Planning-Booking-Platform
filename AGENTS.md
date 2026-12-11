@@ -240,8 +240,11 @@ Still to do:
    instead of `home-data/hotels` and `data/hotels.ts`.
 5. Point the search panel's forms at this repo's real flight and hotel pages.
 
-Only the home page carries the 3D canvas. Every other page uses the flat
-Contrail look described above, in the `SiteShell` frame.
+The home page carries the full 3D scroll story. Other pages use the flat
+Contrail look described above, in the `SiteShell` frame; a page may add a
+small 3D scene where it helps (the flight seat picker and the checkout and
+flight confirmation kiosk do), reusing the models in `components/scene` and
+`components/checkout`, loaded only on the client and paused off screen.
 
 ## Where things live
 
@@ -255,7 +258,8 @@ team's group chat.
 | Hotel bookings and reviews | `app/hotel-bookings`, `app/hotels`, `features/hotel-bookings` |
 | Booking policies (PAY-02) | `app/checkout`, `features/booking-policies` |
 | Itineraries | `app/itineraries`, `features/itineraries` |
-| Flight bookings | `app/flight-bookings`, `features/flight-bookings` |
+| Flight bookings and the airline workspace | `app/flight-bookings`, `app/(auth)/account/airline`, `features/flight-bookings` |
+| Notifications page and navbar bell | `app/notifications`, `features/notifications` |
 | Payments and refunds | `app/checkout/[type]`, `features/payments`, `features/refunds` |
 | Home page | `app/page.tsx`, `components/home`, `components/scene`, `public/` |
 | Site frame (navbar, sky band, section links) | `components/site` |

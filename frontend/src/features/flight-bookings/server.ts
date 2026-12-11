@@ -1,0 +1,26 @@
+import "server-only";
+
+import { errorMessage } from "@/features/platform/errors";
+import { requireUser, serverApi } from "@/features/platform/server";
+
+import type { FlightBookingDetail } from "./types";
+
+/** Signs the traveller in (ACC-10 brings them back) and loads one of their bookings. */
+export async function loadBooking(id: string, page: string): Promise<{ booking: FlightBookingDetail } | { error: string }> {
+  await requireUser(`/flight-bookings/${encodeURIComponent(id)}${page}`, ["user"]);
+  try {
+    return { booking: await serverApi<FlightBookingDetail>(`/flight-bookings/${encodeURIComponent(id)}`) };
+  } catch (error) {
+    return { error: errorMessage(error) };
+  }
+}
+
+/** A hold that is still open: Pending Payment with time left. */
+export function holdOpen(booking: FlightBookingDetail): boolean {
+  return booking.status === "Pending Payment" && booking.holdExpiresAt !== null && new Date(booking.holdExpiresAt).getTime() > Date.now();
+}
+
+/** FLT-26: a booking can be cancelled only before its first flight leaves. */
+export function hasDeparted(booking: FlightBookingDetail): boolean {
+  return new Date(booking.segments[0].departureTime).getTime() <= Date.now();
+}

@@ -10,6 +10,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { NotificationBell } from "@/features/notifications/NotificationBell";
+
 const LINKS = [
   { href: "/#plan", label: "Plan" },
   { href: "/itineraries", label: "Trips" },
@@ -114,6 +116,10 @@ export default function Navbar({ darkAfter = 0.24 }: { darkAfter?: number }) {
               </a>
             </li>
           ))}
+          {/* GEN-01: unread notifications; renders nothing for guests */}
+          <li>
+            <NotificationBell ink={ink} hover={pink ? "hover:text-navy" : "hover:text-magenta"} />
+          </li>
           <li>
             <Link
               href="/login"
@@ -129,9 +135,12 @@ export default function Navbar({ darkAfter = 0.24 }: { darkAfter?: number }) {
         </ul>
 
         {/* Small screens: one button opens the same links */}
+        <div className="ml-auto lg:hidden">
+          <NotificationBell ink={ink} hover="" />
+        </div>
         <button
           type="button"
-          className={`ml-auto grid size-10 place-items-center rounded-full lg:hidden ${ink}`}
+          className={`grid size-10 place-items-center rounded-full lg:hidden ${ink}`}
           aria-expanded={open}
           aria-controls="mobile-menu"
           onClick={() => setOpen((o) => !o)}

@@ -156,6 +156,8 @@ export function summaryView(booking: StoredBooking) {
     tripType: booking.segments.length === 2 ? 'round-trip' : 'one-way',
     route: `${first.origin.iata} - ${first.destination.iata}`,
     flightNumbers: booking.segments.map((s) => s.flightNumber),
+    // FLT-25: the list shows the cabin of each leg.
+    cabinClasses: booking.segments.map((s) => s.cabinClass),
     departureTime: booking.departureTime,
     departureLocal: localTime(first.departureTime, first.origin.timeZone),
     returnDepartureLocal:

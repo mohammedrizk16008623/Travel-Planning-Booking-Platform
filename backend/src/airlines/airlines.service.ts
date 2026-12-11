@@ -53,6 +53,40 @@ export class AirlinesService implements OnModuleInit {
     return this.toProfile(await this.requireAirline(id));
   }
 
+  /**
+   * GET /api/airlines/mine (FLT-01, FLT-08, FLT-09): the moderator's own
+   * airline with its baggage and cancellation policies, so the moderator
+   * pages know which airline they manage.
+   */
+  async getMine(moderatorId: string) {
+    const airlines = await this.airlines.find({ moderatorId }).limit(2).exec();
+    if (airlines.length !== 1) {
+      throw new NotFoundException('No airline is assigned to your account');
+    }
+    const airline = airlines[0];
+    const tiers = airline.cancellationPolicy?.tiers ?? [];
+    return {
+      ...this.toProfile(airline),
+      baggagePolicy: airline.baggagePolicy
+        ? {
+            extraBagPrice: airline.baggagePolicy.extraBagPrice,
+            maxExtraBagsPerPassenger:
+              airline.baggagePolicy.maxExtraBagsPerPassenger,
+          }
+        : null,
+      cancellationPolicy: airline.cancellationPolicy
+        ? {
+            tiers: [...tiers]
+              .sort((a, b) => b.daysBeforeDeparture - a.daysBeforeDeparture)
+              .map(({ daysBeforeDeparture, refundPercentage }) => ({
+                daysBeforeDeparture,
+                refundPercentage,
+              })),
+          }
+        : null,
+    };
+  }
+
   async update(
     id: string,
     moderatorId: string,

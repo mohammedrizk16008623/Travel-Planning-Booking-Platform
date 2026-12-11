@@ -29,6 +29,7 @@ describe('Airline profiles (HTTP)', () => {
   const storedAirlines = new Map<string, AirlineDocument>();
   const assignedModerator = new Types.ObjectId();
   const otherModerator = new Types.ObjectId();
+  const roles = new Map<string, UserRole>();
   const findById = (id: string) =>
     [...storedAirlines.values()].find((airline) => airline._id.equals(id));
 
@@ -44,6 +45,18 @@ describe('Airline profiles (HTTP)', () => {
 
   const airlineModel = {
     init: jest.fn(),
+    find: jest.fn((filter: { moderatorId: string }) => ({
+      limit: (count: number) => ({
+        exec: () =>
+          Promise.resolve(
+            [...storedAirlines.values()]
+              .filter((airline) =>
+                airline.moderatorId?.equals(filter.moderatorId),
+              )
+              .slice(0, count),
+          ),
+      }),
+    })),
     findById: jest.fn((id: string) => ({
       exec: () => Promise.resolve(findById(id) ?? null),
     })),
@@ -98,10 +111,11 @@ describe('Airline profiles (HTTP)', () => {
             }),
             getAuthenticatedUser: (userId: string) => ({
               role:
-                assignedModerator.equals(userId) ||
+                roles.get(userId) ??
+                (assignedModerator.equals(userId) ||
                 otherModerator.equals(userId)
                   ? UserRole.AIRLINE_MODERATOR
-                  : userId,
+                  : userId),
             }),
           },
         },
@@ -475,6 +489,54 @@ describe('Airline profiles (HTTP)', () => {
       }));
       await put().send(policy).expect(403);
       expect(findById(airlineId)?.baggagePolicy).toBeNull();
+    });
+  });
+
+  describe('GET /api/airlines/mine (FLT-01, FLT-08, FLT-09)', () => {
+    const mineModerator = new Types.ObjectId();
+    const get = (actor: string) =>
+      http().get('/api/airlines/mine').set('Cookie', `access_token=${actor}`);
+
+    it('returns the assigned airline with both policies, tiers highest first', async () => {
+      const airline = await airlineModel.create({
+        name: 'Mine Airline',
+        code: 'MN1',
+        moderatorId: mineModerator,
+        baggagePolicy: { extraBagPrice: 40, maxExtraBagsPerPassenger: 2 },
+        cancellationPolicy: {
+          tiers: [
+            { daysBeforeDeparture: 1, refundPercentage: 20 },
+            { daysBeforeDeparture: 14, refundPercentage: 90 },
+          ],
+        },
+      });
+      roles.set(mineModerator.toString(), UserRole.AIRLINE_MODERATOR);
+
+      const body = (await get(mineModerator.toString()).expect(200))
+        .body as Record<string, unknown>;
+      expect(body).toEqual({
+        id: airline._id.toString(),
+        name: 'Mine Airline',
+        code: 'MN1',
+        logoUrl: null,
+        isActive: true,
+        baggagePolicy: { extraBagPrice: 40, maxExtraBagsPerPassenger: 2 },
+        cancellationPolicy: {
+          tiers: [
+            { daysBeforeDeparture: 14, refundPercentage: 90 },
+            { daysBeforeDeparture: 1, refundPercentage: 20 },
+          ],
+        },
+      });
+      expect(body).not.toHaveProperty('moderatorId');
+    });
+
+    it('rejects guests and other roles, and answers 404 without an airline', async () => {
+      await http().get('/api/airlines/mine').expect(401);
+      await get(UserRole.ADMIN).expect(403);
+      const unassigned = new Types.ObjectId().toString();
+      roles.set(unassigned, UserRole.AIRLINE_MODERATOR);
+      await get(unassigned).expect(404);
     });
   });
 
