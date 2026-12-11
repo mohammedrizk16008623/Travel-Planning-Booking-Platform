@@ -31,7 +31,9 @@ type FlightList = {
 
 // Only paid bookings can be linked: Confirmed ("upcoming") or Completed ("past")
 const GROUPS = ["upcoming", "past"];
-const MAX_PAGES = 5;
+// ITN-27: every paid booking can be linked, so all pages are read (100 pages
+// of 10 is only a guard against a runaway loop)
+const MAX_PAGES = 100;
 
 async function allPages<T extends { items: unknown[]; meta: { totalPages: number } }>(path: (page: number) => string): Promise<T["items"]> {
   const first = await api<T>(path(1));
