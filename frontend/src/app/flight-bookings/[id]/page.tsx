@@ -11,6 +11,7 @@ import { localDay, travellers } from "@/features/flight-bookings/format";
 import { hasDeparted, holdOpen, loadBooking } from "@/features/flight-bookings/server";
 import type { FlightBookingDetail } from "@/features/flight-bookings/types";
 import { ui } from "@/features/flight-bookings/ui";
+import { SeatSelector } from "@/features/flights/SeatSelector";
 import { RefundStatus } from "@/features/refunds/RefundStatus";
 
 type Params = Promise<{ id: string }>;
@@ -105,6 +106,8 @@ async function FlightBookingDetails({ params }: { params: Params }) {
         <div className="space-y-6">
           <Legs booking={booking} />
           <Passengers booking={booking} />
+          {/* FLT-28 (optional): choose or change seats (flights feature) */}
+          <SeatSelector bookingId={booking.id} legs={booking.tripType === "round-trip" ? ["outbound", "return"] : ["outbound"]} />
         </div>
         <div className="space-y-6">
           <Receipt booking={booking} />

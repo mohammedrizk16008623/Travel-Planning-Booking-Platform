@@ -43,7 +43,7 @@ async function Overview({ searchParams }: { searchParams: SearchParams }) {
         const tiers = airline.cancellationPolicy?.tiers ?? [];
         return (
           <>
-            <section className="grid gap-4 sm:grid-cols-2" aria-label="Policies">
+            <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Policies">
               <div className={ui.card}>
                 <p className={ui.label}>Cancellation policy (FLT-09)</p>
                 <p className="mt-2 text-sm text-navy">
@@ -62,6 +62,13 @@ async function Overview({ searchParams }: { searchParams: SearchParams }) {
                       : "No extra bags sold"
                     : "Not set yet"}
                 </p>
+              </div>
+              <div className={ui.card}>
+                <p className={ui.label}>Airline profile (FLT-01)</p>
+                <p className="mt-2 text-sm text-navy">Name, logo, baggage policy and new flights.</p>
+                <Link href={`/account/airline/${airline.id}`} className={`${ui.ghost} mt-3`}>
+                  Manage airline →
+                </Link>
               </div>
             </section>
 

@@ -3186,3 +3186,286 @@ How the output was used:
   production build pass. The real Stripe payment still needs a test
   publishable key in the frontend and a run by hand.
 ================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-01, GEN-08
+
+Prompt:
+Implement the FLT-01 frontend on a dedicated branch from develop. Follow the
+Contrail design system and existing authentication/API conventions. Provide an
+administrator form to create an airline and an assigned-moderator workspace to
+view and update airline name, code and optional JPG/PNG logo, with accessible
+validation and API error states. Do not change the backend.
+
+How the output was used:
+- Added the administrator airline-creation route and dashboard navigation.
+- Added moderator airline lookup and profile/logo editing without browser token
+  or provider-ID storage.
+- Added a multipart API helper with authenticated session refresh handling.
+
+Verification:
+- Frontend lint and production build were run on this branch.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-02, GEN-06
+
+Prompt:
+On a stacked FLT-02 frontend branch, create a reusable airport selection layer
+backed only by GET /api/airports. Represent the official IATA, city, country and
+IANA time-zone fields accurately and make later flight creation and search forms
+share the same accessible selector. Do not introduce a static substitute list.
+
+How the output was used:
+- Added the shared airport response type and accessible airport selector.
+- Preserved IANA time-zone data for local-time flight experiences.
+
+Verification:
+- The component is type-checked by the production frontend build.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-03, FLT-02, GEN-06
+
+Prompt:
+Add the FLT-03 moderator frontend as the next stacked change. Use the official
+airport selector, collect departure and arrival as airport-local date-times,
+submit the existing POST /api/flights contract, and expose loading, validation
+and server error states using the Contrail visual language.
+
+How the output was used:
+- Added the authenticated schedule-flight route and creation form.
+- Connected successful creation to the new flight's management URL.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-30
+
+Prompt:
+Complete the stacked flight frontend with FLT-30. Present Scheduled, Cancelled
+and Departed status consistently on public and moderator pages, explain whether
+the flight is bookable or editable, and ensure all mutation controls remain
+disabled unless the effective backend status is Scheduled. Document the full
+frontend route coverage and remaining endpoint boundary.
+
+How the output was used:
+- Added a shared accessible status notice to public and moderator flight pages.
+- Finalized frontend requirements coverage and stack documentation.
+
+Verification:
+- Full frontend tests, lint, production build and diff checks were run on the
+  final stacked branch.
+- The disposable real Nest/Mongo browser suite passed 8/8 scenarios, including
+  public flight search, details, API local-time rendering and a 390 px layout.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-28 (Optional)
+
+Prompt:
+Implement optional FLT-28 as a separate stacked frontend change on flight
+booking details. Load outbound or return seat maps, switch the active eligible
+passenger, distinguish free, occupied and assigned seats, prevent infants from
+receiving seats, and submit all selected assignments atomically.
+
+How the output was used:
+- Added responsive passenger and seat-map controls to booking details.
+- Added API loading, conflict, blocked-selection and success feedback.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-15
+
+Prompt:
+Add FLT-15 as a separate stacked search enhancement. Preserve all existing
+criteria while accepting inclusive minimum and maximum prices, reject min above
+max before requesting the API, and support backend sorting by price, duration or
+departure time across pagination.
+
+How the output was used:
+- Added price controls, sorting and query preservation to public flight search.
+- Added focused filter and validation tests.
+
+Verification:
+- Frontend tests, lint and production build were run on this search stack.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-17, GEN-06
+
+Prompt:
+Implement FLT-17 in its own stacked frontend branch. Link selectable search
+cabins to a public details page that shows the airline and flight number,
+airport-local times and IANA zones, duration, current status, every cabin's
+fare, remaining seats and baggage allowance, plus cancellation tiers.
+
+How the output was used:
+- Added the public dynamic flight-details route and search result handoff.
+- Added loading, not-found, API error and non-bookable states.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-12
+
+Prompt:
+Extend FLT-11 in a separate FLT-12 stacked change. Add optional round-trip
+dates, distinct outbound and return result pagination, adult/child/infant
+counts with infant-to-adult validation, and the optional cabin-class filter.
+Send exactly the query format accepted by the backend.
+
+How the output was used:
+- Added round-trip search and typed-passenger query handling.
+- Added outbound/return result sections and focused validation tests.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-11, FLT-02, GEN-06
+
+Prompt:
+Implement the core FLT-11 public frontend as a dedicated stacked change: use
+the official airport list, local departure date and adult seat count to query
+Scheduled flights, render local departure/arrival times, cabin availability,
+pagination and a clear no-results state. Keep the page accessible to guests.
+
+How the output was used:
+- Added the public `/flights` search route, result cards and main navigation.
+- Added query normalization, validation and focused one-way search tests.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-08
+
+Prompt:
+Add the FLT-08 frontend as its own stacked change. Let the assigned airline
+moderator replace the airline extra-baggage policy with a positive per-bag price
+and non-negative passenger limit, using the existing PUT endpoint and consistent
+loading, success and validation feedback.
+
+How the output was used:
+- Added the baggage-policy form to the airline moderator workspace.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-05, GEN-06
+
+Prompt:
+Extend the stacked moderator flight page for FLT-05. Allow only Scheduled
+flights to update their route and airport-local departure/arrival date-times,
+and keep the existing cabin capacity and fare controls. Use the airport IANA
+time-zone contract and surface booking-conflict or notification errors returned
+by the backend without changing backend logic.
+
+How the output was used:
+- Added route and local schedule editing to the flight management workspace.
+- Reused the official airport selector and refreshed server state after saves.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
+Related Requirement: FLT-04
+
+Prompt:
+Implement FLT-04 as a separate stacked frontend change. Give the assigned
+airline moderator a flight inventory page that can add each supported cabin
+class with capacity, positive fare and baggage allowance, and update capacity
+or fare through the existing cabin endpoints. Display backend validation and
+prevent edits when the API reports a non-Scheduled flight.
+
+How the output was used:
+- Added the cabin inventory manager and authenticated flight-management route.
+- Connected successful flight creation directly to its cabin setup page.
+
+Verification:
+- Included in the stack's frontend lint, build and integration checks.
+================================================
+
+Date: 2026-12-11
+Student: Mohammed Fady Rizk
+Tool: ChatGPT
+Related Requirements: ACC-07a, ACC-13, ACC-14, ACC-15, ACC-16, ACC-17
+
+Prompt:
+Review AGENTS.md and the existing Next.js frontend. Provide the complete
+local code for the missing admin accounts, moderator creation, provider
+availability, and booking inspection pages on a feature branch.
+
+How the output was used:
+Adapted Sam's implementation from PR #78 to the existing frontend structure,
+Contrail styles, session helpers, and NestJS API contracts. Added the files
+locally and corrected the feature folder path to match the route imports.
+
+Verification:
+Frontend lint passed, all 51 frontend tests passed, and the production build
+passed after the feature folder path was corrected.
+================================================
+
+Date: 2026-12-11
+Student: Mohammed Fady Rizk
+Tool: ChatGPT
+Related Requirements: GEN-10, GEN-07
+
+Prompt:
+Review the develop branch structure and provide complete, copy-and-paste
+source files for admin report handling, direct content moderation, and
+audit history. Label each file as new or modified.
+
+How the output was used:
+Added the report list, content lookup and review pages, and audit log
+screen locally. Adapted the implementation from PR #79 to use the
+existing admin layout, Contrail styles, session helpers, and NestJS APIs.
+
+Verification:
+All 51 frontend tests passed. The production build passed after adding
+DateFilters.tsx and registered all four admin moderation and audit routes.
+===============================================
+
+Date: 2026-12-11
+Student: Mohammed Fady Rizk
+Tool: ChatGPT
+Related Requirement: BON-01
+
+Prompt:
+Check develop and provide the local frontend files for provider analytics
+using the existing admin interface and backend endpoint.
+
+How the output was used:
+Added the provider analytics page with UTC date and provider-type filters,
+platform totals, and a per-provider table. Reused the existing session
+helpers, Contrail styles, and admin analytics API.
+
+Verification:
+Frontend lint passed. All 51 frontend tests passed. The production build
+passed, including TypeScript checks, and registered /admin/analytics.
+================================================
