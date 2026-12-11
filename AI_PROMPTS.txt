@@ -2665,6 +2665,24 @@ Verification:
 Date: 2026-12-11
 Student: Ahmed Maher Elsafty
 Tool: OpenAI Codex
+Related Requirement: FLT-15
+
+Prompt:
+Add FLT-15 as a separate stacked search enhancement. Preserve all existing
+criteria while accepting inclusive minimum and maximum prices, reject min above
+max before requesting the API, and support backend sorting by price, duration or
+departure time across pagination.
+
+How the output was used:
+- Added price controls, sorting and query preservation to public flight search.
+- Added focused filter and validation tests.
+
+Verification:
+- Frontend tests, lint and production build were run on this search stack.
+================================================
+Date: 2026-12-11
+Student: Ahmed Maher Elsafty
+Tool: OpenAI Codex
 Related Requirement: FLT-12
 
 Prompt:
