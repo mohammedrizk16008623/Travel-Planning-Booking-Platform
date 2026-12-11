@@ -127,6 +127,11 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
       if (!hotel) {
         throw new ConflictException('Booking hotel no longer exists');
       }
+      if (!hotel.isActive) {
+        throw new ConflictException(
+          'The hotel is inactive and cannot take new payments.',
+        );
+      }
 
       const currentVersion = hotel.policy?.updatedAt;
       const acceptedVersion = booking.acceptedPolicyUpdatedAt;

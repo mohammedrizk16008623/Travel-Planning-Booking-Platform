@@ -3154,3 +3154,39 @@ uploaded hotel photos, airline logos, post images and activity images were
 served from MongoDB, a cloned itinerary got its own image copies, and no
 uploads folder was created.
 ================================================
+
+Date: 2026-12-12
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: GEN-16, ACC-01, BLG-01, BLG-02
+
+Prompt:
+Clean up the login page and story pages to match the website theme. Custom
+404 page, clean design.
+
+How the output was used:
+Restyled the sign-in pages, story cards and story pages with the site's
+cream, navy and magenta look. Pictures that fail to load show an airmail
+stamp or are left out. Added one not-found page for the whole site. Checked
+in the browser at desktop and phone width.
+================================================
+
+Date: 2026-12-12
+Student: Amr
+Tool: ChatGPT (Codex)
+Related Requirement: ACC-15, FLT-05, FLT-11, FLT-12, FLT-22, HTL-05, HTL-06, ITN-20, BLG-12, PAY-01, PAY-03
+
+Prompt:
+Fix the five audit gaps involving deactivated providers, round-trip
+rescheduling, pending hotel reservations, the ten-minute flight cutoff and
+private trips on author pages. Explain how to make Stripe work on Vercel
+without the Stripe CLI.
+
+How the output was used:
+Rechecked providers at checkout and confirmation; a late charge for an
+inactive provider follows the existing refund path. Guarded both legs of
+round trips during rescheduling, protected the nights of active hotel holds
+and applied the hold cutoff before paginating flight search. Author pages
+request current public trips. Added backend regression checks and a browser
+scenario, and documented Vercel sandbox webhooks in the README.
+================================================

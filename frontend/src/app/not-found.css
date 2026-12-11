@@ -1,0 +1,45 @@
+/* not-found.tsx: the big "404", with the compass rose as its zero */
+.lost-number {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.03em;
+  font-family: var(--font-display);
+  font-size: clamp(6rem, min(40vw, 30svh), 15rem);
+  font-style: italic;
+  font-weight: 800;
+  line-height: 0.8;
+  letter-spacing: -0.04em;
+  color: var(--color-cream-light);
+  text-shadow: 0.035em 0.04em 0 var(--color-navy);
+}
+
+.lost-compass {
+  width: 0.84em;
+  height: auto;
+}
+
+/* The needle hunts for north, then settles */
+@media (prefers-reduced-motion: no-preference) {
+  .lost-compass {
+    animation: lost-compass 2.6s cubic-bezier(0.3, 0, 0.3, 1) both;
+  }
+}
+
+@keyframes lost-compass {
+  0% {
+    rotate: -70deg;
+  }
+  35% {
+    rotate: 34deg;
+  }
+  60% {
+    rotate: -14deg;
+  }
+  82% {
+    rotate: 5deg;
+  }
+  100% {
+    rotate: 0deg;
+  }
+}

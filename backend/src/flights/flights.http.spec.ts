@@ -921,7 +921,8 @@ describe('POST /api/flights', () => {
           arrivalAirport: 'LHR',
           departureLocalDate: '2027-11-22',
           status: FlightStatus.SCHEDULED,
-          departureTimeUtc: { $gt: new Date('2026-11-20T00:00:00Z') },
+          // A full ten-minute hold must fit strictly before departure.
+          departureTimeUtc: { $gt: new Date('2026-11-20T00:10:00Z') },
         },
       });
       expect(pipeline).toContainEqual({ $match: { 'airline.isActive': true } });

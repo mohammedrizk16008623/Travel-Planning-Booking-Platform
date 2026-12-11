@@ -167,6 +167,22 @@ describe('PAY-01 flight booking payments (wiring)', () => {
     await expect(
       provider.getBookingForUser('hotel', booking.id, otherUser),
     ).resolves.toBeNull();
+
+    // ACC-15: check again on a retry and when an already-open payment succeeds.
+    await hotel.updateOne({ $set: { isActive: false } });
+    await expect(
+      provider.getPayableBooking('hotel', booking.id, user),
+    ).rejects.toThrow(/inactive/i);
+    await expect(
+      provider.confirmPaidBookingAtomically(
+        BookingType.HOTEL,
+        booking.id,
+        'pi_inactive',
+      ),
+    ).resolves.toBe('expired');
+    expect(
+      (await provider.getBookingExpirationState('hotel', booking.id))?.status,
+    ).toBe(HotelBookingStatus.EXPIRED);
   });
 
   it('a held flight booking is payable once its details and policies are in', async () => {

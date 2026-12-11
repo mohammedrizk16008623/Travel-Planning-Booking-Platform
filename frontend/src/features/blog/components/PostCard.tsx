@@ -4,25 +4,24 @@ import { formatDate, plural } from "../format";
 import type { PostSummary } from "../types";
 import { ui } from "../ui";
 import { AuthorLink } from "./AuthorLink";
+import { PostImage } from "./PostImage";
 import { TagList } from "./TagList";
 
 /** One post in a list (BLG-02): title, author, date, excerpt, tags, counts. */
 export function PostCard({ post }: { post: PostSummary }) {
   return (
-    <article className={`${ui.card} flex flex-col gap-3 sm:flex-row`}>
+    <article className={`${ui.card} panel-lift flex flex-col gap-4 sm:flex-row`}>
       {post.coverImageUrl && (
-        // Uploaded images are served by the backend; sizes vary.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
+        <PostImage
+          cover
           src={post.coverImageUrl}
           alt=""
-          className="h-40 w-full border-[1.5px] border-navy object-cover sm:h-28 sm:w-40"
-          loading="lazy"
+          className="h-40 w-full shrink-0 border-[1.5px] border-navy object-cover sm:h-28 sm:w-40"
         />
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <h2 className={ui.h2}>
-          <Link href={`/blog/${post.id}`} className="hover:underline">
+          <Link href={`/blog/${post.id}`} className="hover:text-magenta-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-magenta">
             {post.title}
           </Link>
         </h2>
