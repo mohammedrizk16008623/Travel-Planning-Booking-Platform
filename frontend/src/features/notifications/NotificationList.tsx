@@ -51,13 +51,16 @@ export function NotificationList({
       ? list.filter((n) => n.id !== change.id)
       : list.map((n) => (change.kind === "all" || n.id === change.id ? { ...n, read: true } : n)),
   );
+  // "Mark all read" also reads the other pages, which this list does not hold
+  const [allRead, markAllShown] = useOptimistic(false, () => true);
   // unreadCount covers every page; take off the ones read or removed here
-  const unread = Math.max(0, unreadCount - (items.filter((n) => !n.read).length - shown.filter((n) => !n.read).length));
+  const unread = allRead ? 0 : Math.max(0, unreadCount - (items.filter((n) => !n.read).length - shown.filter((n) => !n.read).length));
 
   function act(change: Change, work: () => Promise<unknown>) {
     setError(null);
     startTransition(async () => {
       apply(change);
+      if (change.kind === "all") markAllShown(undefined);
       try {
         await work();
         changed();
