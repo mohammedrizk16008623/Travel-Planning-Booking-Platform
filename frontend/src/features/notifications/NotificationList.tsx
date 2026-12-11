@@ -5,7 +5,7 @@ import "@/features/flight-bookings/components/poster2d.css";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 
 import { ConfirmDialog } from "@/features/itineraries/components/ConfirmDialog";
 import { ui } from "@/features/itineraries/ui";
@@ -30,7 +30,8 @@ const changed = () => window.dispatchEvent(new Event("notifications:changed"));
  * GEN-01: mark one read (PATCH /api/notifications/:id/read), mark all read
  * (PATCH /api/notifications/read-all), and delete one after confirming
  * (DELETE /api/notifications/:id, GEN-03). Opening a notification's booking
- * marks it read first.
+ * marks it read first. Each change shows at once and is undone with an error
+ * if the backend refuses it.
  */
 export function NotificationList({
   items,
@@ -40,60 +41,53 @@ export function NotificationList({
   unreadCount: number;
 }) {
   const router = useRouter();
-  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<AppNotification | null>(null);
-  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
+  // The list as it will be once the backend has the change; React drops it
+  // for the refreshed list, or for the old one if the change failed
+  const [shown, apply] = useOptimistic(items, (list, change: Change) =>
+    change.kind === "remove"
+      ? list.filter((n) => n.id !== change.id)
+      : list.map((n) => (change.kind === "all" || n.id === change.id ? { ...n, read: true } : n)),
+  );
+  // unreadCount covers every page; take off the ones read or removed here
+  const unread = Math.max(0, unreadCount - (items.filter((n) => !n.read).length - shown.filter((n) => !n.read).length));
 
-  async function run(key: string, work: () => Promise<unknown>) {
-    setBusy(key);
+  function act(change: Change, work: () => Promise<unknown>) {
     setError(null);
-    try {
-      await work();
-      changed();
-      router.refresh();
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setBusy(null);
-    }
+    startTransition(async () => {
+      apply(change);
+      try {
+        await work();
+        changed();
+        router.refresh();
+      } catch (cause) {
+        setError(errorMessage(cause));
+      }
+    });
   }
 
-  async function remove() {
+  function remove() {
     if (!removing) return;
-    setBusy(`delete-${removing.id}`);
-    setDialogError(null);
-    try {
-      await api(`/notifications/${encodeURIComponent(removing.id)}`, {
-        method: "DELETE",
-      });
-      setRemoving(null);
-      changed();
-      router.refresh();
-    } catch (cause) {
-      setDialogError(errorMessage(cause));
-    } finally {
-      setBusy(null);
-    }
+    const { id } = removing;
+    setRemoving(null);
+    act({ kind: "remove", id }, () => api(`/notifications/${encodeURIComponent(id)}`, { method: "DELETE" }));
   }
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm font-semibold tabular-nums text-navy">
-          {unreadCount ? `${unreadCount} unread in your tray` : "All caught up"}
+          {unread ? `${unread} unread in your tray` : "All caught up"}
         </p>
         <button
           type="button"
           className={ui.secondary}
-          disabled={unreadCount === 0 || busy !== null}
-          onClick={() =>
-            run("all", () =>
-              api("/notifications/read-all", { method: "PATCH" }),
-            )
-          }
+          disabled={unread === 0}
+          onClick={() => act({ kind: "all" }, () => api("/notifications/read-all", { method: "PATCH" }))}
         >
-          {busy === "all" ? "Marking…" : "Mark all as read"}
+          Mark all as read
         </button>
       </div>
       {error && (
@@ -103,7 +97,7 @@ export function NotificationList({
       )}
 
       <ul className="space-y-3.5">
-        {items.map((n, index) => {
+        {shown.map((n, index) => {
           const href = notificationLink(n);
           const read = () =>
             api(`/notifications/${encodeURIComponent(n.id)}/read`, {
@@ -140,24 +134,11 @@ export function NotificationList({
                     </Link>
                   )}
                   {!n.read && (
-                    <button
-                      type="button"
-                      className={ui.link}
-                      disabled={busy !== null}
-                      onClick={() => run(n.id, read)}
-                    >
-                      {busy === n.id ? "Marking…" : "Mark as read"}
+                    <button type="button" className={ui.link} onClick={() => act({ kind: "read", id: n.id }, read)}>
+                      Mark as read
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className={ui.link}
-                    disabled={busy !== null}
-                    onClick={() => {
-                      setDialogError(null);
-                      setRemoving(n);
-                    }}
-                  >
+                  <button type="button" className={ui.link} onClick={() => setRemoving(n)}>
                     Delete
                   </button>
                 </div>
@@ -181,14 +162,14 @@ export function NotificationList({
             : ""
         }
         confirmLabel="Delete"
-        busy={busy !== null && busy.startsWith("delete")}
-        error={dialogError}
         onConfirm={remove}
         onCancel={() => setRemoving(null)}
       />
     </div>
   );
 }
+
+type Change = { kind: "read"; id: string } | { kind: "all" } | { kind: "remove"; id: string };
 
 const POST_DAY = new Intl.DateTimeFormat("en-GB", {
   day: "2-digit",
