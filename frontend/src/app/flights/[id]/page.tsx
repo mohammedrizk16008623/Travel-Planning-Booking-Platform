@@ -35,8 +35,8 @@ async function Details({ params, searchParams }: { params: Params; searchParams:
         <FlightStatusNotice status={flight.status} context="public" />
       </header>
       <section className="grid gap-5 md:grid-cols-3">
-        <div className={ui.card}><p className={ui.label}>Departure · local time</p><p className="font-display text-xl font-extrabold italic text-navy">{flight.departureTimeLocal.date} · {flight.departureTimeLocal.time}</p><p className={ui.muted}>{flight.departureAirport.timeZone}</p></div>
-        <div className={ui.card}><p className={ui.label}>Arrival · local time</p><p className="font-display text-xl font-extrabold italic text-navy">{flight.arrivalTimeLocal.date} · {flight.arrivalTimeLocal.time}</p><p className={ui.muted}>{flight.arrivalAirport.timeZone}</p></div>
+        <div className={ui.card}><p className={ui.label}>Departure - local time</p><p className="font-display text-xl font-extrabold italic text-navy">{flight.departureTimeLocal.replace("T", " ")}</p><p className={ui.muted}>{flight.departureAirport.timeZone}</p></div>
+        <div className={ui.card}><p className={ui.label}>Arrival - local time</p><p className="font-display text-xl font-extrabold italic text-navy">{flight.arrivalTimeLocal.replace("T", " ")}</p><p className={ui.muted}>{flight.arrivalAirport.timeZone}</p></div>
         <div className={ui.card}><p className={ui.label}>Flight duration</p><p className="font-display text-xl font-extrabold italic text-navy">{formatDuration(flight.durationMinutes)}</p></div>
       </section>
       <section className="space-y-4"><div><p className={ui.eyebrow}>Cabin inventory</p><h2 className={ui.subtitle}>Choose how you fly</h2></div><div className="grid gap-5 lg:grid-cols-2">{flight.cabins.map((cabin) => (

@@ -17,7 +17,7 @@ export interface Airport {
 export const CABIN_CLASSES = ["Economy", "Premium Economy", "Business", "First"] as const;
 export type CabinClass = (typeof CABIN_CLASSES)[number];
 export type FlightStatus = "Scheduled" | "Cancelled" | "Departed";
-export interface LocalFlightTime { date: string; time: string; utcOffset?: string; timeZone?: string; }
+export type LocalFlightTime = string;
 export interface FlightCabin {
   id: string; cabinClass: CabinClass; price: number; availableSeats: number;
   totalSeats: number; currency: string; freeBaggageAllowance: number; maxWeightPerBagKg: number;

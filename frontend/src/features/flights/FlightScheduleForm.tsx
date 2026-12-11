@@ -8,7 +8,7 @@ import { AirportSelect } from "./AirportSelect";
 import type { Airport, FlightDetails } from "./types";
 import { flightUi as ui } from "./ui";
 
-const localValue = (value: { date: string; time: string }) => `${value.date}T${value.time.slice(0, 5)}`;
+const localValue = (value: string) => value.slice(0, 16);
 
 export function FlightScheduleForm({ flight, airports }: { flight: FlightDetails; airports: Airport[] }) {
   const router = useRouter(); const editable = flight.status === "Scheduled";
