@@ -686,13 +686,23 @@ function Journey3D({
                             {lap ? "Travels on a lap" : seat ? "Seated" : isCur ? "Choosing now: tap a free seat" : "Waiting for a seat"}
                           </span>
                         </button>
-                        <span className="manifest-seat" data-empty={!seat && !lap ? "" : undefined}>
-                          <span className="block font-display text-xl font-extrabold italic leading-none">{lap ? "Lap" : seat ?? "—"}</span>
-                          <span className="mt-1 block text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-70">{lap ? "No seat" : seat ? kind || "Seat" : "No seat yet"}</span>
-                        </span>
-                        <button type="button" className={ui.link} onClick={() => setCard(i)}>
-                          {draftProblems(d, booking).length ? "Details" : "Edit"}
-                        </button>
+                        {/* The seat box only once there is a seat (or a lap) */}
+                        {(seat || lap) && (
+                          <span className="manifest-seat">
+                            <span className="block font-display text-xl font-extrabold italic leading-none">{lap ? "Lap" : seat}</span>
+                            <span className="mt-1 block text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-70">{lap ? "No seat" : kind || "Seat"}</span>
+                          </span>
+                        )}
+                        {/* Missing details: a real button that asks for them; done: a quiet edit link */}
+                        {draftProblems(d, booking).length ? (
+                          <button type="button" className="manifest-details" onClick={() => setCard(i)}>
+                            Add details
+                          </button>
+                        ) : (
+                          <button type="button" className={ui.link} onClick={() => setCard(i)}>
+                            Edit
+                          </button>
+                        )}
                       </li>
                     );
                   })}
