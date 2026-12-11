@@ -115,7 +115,7 @@ function SearchForm({ query, today }: { query: Query; today: string }) {
         </label>
         <label className={ui.label}>
           Rooms
-          <input type="number" name="rooms" required min={1} max={20} defaultValue={query.rooms} className={ui.input} />
+          <input type="number" name="rooms" required min={1} max={10} defaultValue={query.rooms} className={ui.input} />
         </label>
       </div>
       <fieldset className="grid grid-cols-2 gap-3 border-t border-navy/20 pt-4">
