@@ -3,7 +3,7 @@
  * Re-creates the Seed List rows that expire ("Re-apply"), right before the
  * evaluation slot. Run with no option to re-apply everything except --session.
  *
- *   node scripts/evaluation/reapply.cjs                  # --lock --hold --fx
+ *   node scripts/evaluation/reapply.cjs                  # --lock --hold --fx (before the browsers)
  *   node scripts/evaluation/reapply.cjs --lock           # U4: 5 failed logins, locked 15 min
  *   node scripts/evaluation/reapply.cjs --hold           # HOLD-F5: a 10-minute Pending Payment hold on F5
  *   node scripts/evaluation/reapply.cjs --session        # S1: U2's session idle for 31 minutes
@@ -21,8 +21,9 @@
  * reports that rates are unavailable). Afterwards restore FXRATES_API_URL,
  * restart, and run --fx.
  *
- * Nothing here logs in as U1, U2 or another account the evaluator uses:
- * one login per account means that would end their browser session.
+ * Each account has one session at a time. --lock, --hold and --session do not
+ * log in as U1 or U2. --fx logs in as U1 (I5 is U1's itinerary), which ends
+ * any other U1 session: run it before logging U1 in in the browser.
  */
 'use strict';
 const ctx = require('./lib/context.cjs');
@@ -30,7 +31,7 @@ const { Session } = require('./lib/api.cjs');
 const plan = require('./lib/plan.cjs');
 
 const { step, log } = ctx;
-const byId = Object.fromEntries([...plan.TRAVELERS, ...plan.EXTRA_TRAVELERS].map((t) => [t.id, t]));
+const byId = Object.fromEntries(plan.TRAVELERS.map((t) => [t.id, t]));
 
 async function main() {
   const a = ctx.args();
@@ -61,17 +62,17 @@ async function main() {
       step('HOLD-F5: Pending Payment hold on F5 (10 minutes)');
       const f5 = await db.collection('flights').findOne({ flightNumber: plan.FLIGHTS.F5.number, status: { $ne: 'Cancelled' } });
       if (!f5) throw new Error(`F5 (${plan.FLIGHTS.F5.number}) not found or already cancelled: reset first`);
-      const holder = await Session.login(env.apiUrl, byId.X1.email, byId.X1.password);
+      const holder = await Session.login(env.apiUrl, byId.U7.email, byId.U7.password);
       const hold = await holder.post('/api/flight-bookings/hold', {
         segments: [{ flightId: String(f5._id), cabinClass: 'Economy' }], passengers: { adults: 1, children: 0, infants: 0 },
       });
       const bookingId = hold.id ?? hold._id ?? hold.bookingId;
       await holder.post('/api/flight-bookings', {
         bookingId, acceptPolicies: true,
-        passengers: [{ type: 'adult', firstName: 'Hana', lastName: 'Ibrahim', dateOfBirth: '1996-02-14', nationality: 'EG', passportNumber: 'A7766554', passportExpiry: '2030-01-01', extraBags: 0 }],
+        passengers: [{ type: 'adult', firstName: 'Nour', lastName: 'Khaled', dateOfBirth: '1996-02-14', nationality: 'EG', passportNumber: 'A7766554', passportExpiry: '2030-01-01', extraBags: 0 }],
       });
       const booking = await db.collection('flightbookings').findOne({ _id: new ctx.mongoose.Types.ObjectId(bookingId) });
-      log(`   X1's hold ${bookingId} on ${plan.FLIGHTS.F5.number}, expires ${booking.holdExpiresAt.toISOString()} - run FLT-S08 before then`);
+      log(`   U7's hold ${bookingId} on ${plan.FLIGHTS.F5.number}, expires ${booking.holdExpiresAt.toISOString()} - run FLT-S08 before then`);
     }
 
     if (a.session) {
@@ -85,11 +86,12 @@ async function main() {
 
     if (all || a.fx) {
       step('FX1: today\'s exchange rates cached');
-      const probe = await db.collection('itineraries').findOne({ title: 'FX probe (reapply.cjs)' });
-      if (!probe) throw new Error('FX probe itinerary not found: run seed.cjs first');
-      const x3 = await Session.login(env.apiUrl, byId.X3.email, byId.X3.password);
+      const u1 = await find('U1');
+      const i5 = await db.collection('itineraries').findOne({ ownerId: u1._id, title: 'Mixed currencies test' });
+      if (!i5) throw new Error('I5 not found: run seed.cjs first');
+      const session = await Session.login(env.apiUrl, byId.U1.email, byId.U1.password);
       try {
-        await x3.get(`/api/itineraries/${probe._id}/budget-summary`);
+        await session.get(`/api/itineraries/${i5._id}/budget-summary`);
       } catch (error) {
         throw new Error(`The exchange-rate API failed (${error.message.slice(0, 160)}). Check FXRATES_API_KEY and FXRATES_API_URL, restart the backend, try again.`);
       }

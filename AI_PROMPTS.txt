@@ -3085,6 +3085,11 @@ published, the reference seed check and two airport-to-city lookups
 (airportsInCity, flight booking snapshots) now ignore case. Ambiguous rows and
 the decisions taken are listed in the README.
 
+Follow-up prompt: do not add any data the Seed List does not name. The seed
+now creates only A1, U1-U7 and M1-M5; H4's rooms are written directly (no
+moderator), and the P4-P14 "11 different authors" row, which the seven
+named travellers cannot satisfy, is flagged for the TA in the README.
+
 Verification:
 Ran the seed and reset against a local MongoDB replica set and the running
 backend (Stripe replaced by a local test double in that environment only):

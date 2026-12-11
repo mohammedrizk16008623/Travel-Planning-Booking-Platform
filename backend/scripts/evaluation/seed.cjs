@@ -147,7 +147,7 @@ async function seedAccounts() {
     admin._id = (await users.insertOne(accountDocument({ ...admin, passwordHash: await bcrypt.hash(admin.password, 10) }))).insertedId;
   }
   S.users.A1 = admin;
-  for (const t of [...plan.TRAVELERS, ...plan.EXTRA_TRAVELERS]) {
+  for (const t of plan.TRAVELERS) {
     const doc = accountDocument({ ...t, passwordHash: await bcrypt.hash(t.password, 10) });
     S.users[t.id] = { ...t, _id: (await users.insertOne(doc)).insertedId };
   }
@@ -175,7 +175,7 @@ async function seedProviders() {
 }
 
 async function seedModerators() {
-  step('M1-M6: moderators created by the admin, temporary password changed');
+  step('M1-M5: moderators created by the admin, temporary password changed');
   for (const m of plan.MODERATORS) {
     const provider = S.airlines[m.provider] ?? S.hotels[m.provider];
     const created = await as('A1').post('/api/admin/moderators', {
@@ -193,7 +193,7 @@ async function seedModerators() {
 // ---------------------------------------------------------------------------
 // AL1 profile and policies; flights F1-F11
 // ---------------------------------------------------------------------------
-const moderatorOf = (providerId) => plan.MODERATORS.find((m) => m.provider === providerId).id;
+const moderatorOf = (providerId) => plan.MODERATORS.find((m) => m.provider === providerId)?.id;
 
 async function configureAirlines() {
   step('AL1: logo, extra bag 200 (max 2), tiers 7d=100% 3d=50% 1d=20%');
@@ -235,8 +235,16 @@ async function seedFlights() {
 // Hotels: photos, policies; rooms with availability
 // ---------------------------------------------------------------------------
 async function configureHotels() {
-  step('H1: 3 photos, check-in 14:00, check-out 12:00, tiers; H2, H4 policies');
+  step('H1: 3 photos, check-in 14:00, check-out 12:00, tiers; H2, H4 policies (H4 has no moderator)');
   for (const [id, h] of Object.entries(S.hotels)) {
+    if (!moderatorOf(id)) {
+      // H4: no moderator, so its policy is written directly.
+      await db.collection('hotels').updateOne({ _id: oid(h._id) }, { $set: {
+        'policy.checkInTime': h.checkIn, 'policy.checkOutTime': h.checkOut, 'policy.updatedAt': new Date(),
+        'policy.cancellationTiers': h.tiers.map((t) => ({ daysBeforeCheckIn: t.days, refundPercentage: t.percent })),
+      } });
+      continue;
+    }
     const mod = as(moderatorOf(id));
     for (const photo of h.photos) await mod.upload(`/api/hotels/${h._id}/photos`, 'image', media(photo));
     await mod.put(`/api/hotels/${h._id}/policies`, {
@@ -250,6 +258,20 @@ async function seedRooms() {
   step('R1-R8 (H1), H2 rooms, H4 rooms: bookable D+1 to D+30; R5 blocked D+5 to D+8');
   for (const [id, r] of Object.entries(plan.ROOMS)) {
     const hotel = S.hotels[r.hotel];
+    if (!moderatorOf(r.hotel)) {
+      // H4: no moderator to add rooms through the API.
+      const now = new Date();
+      const roomId = (await db.collection('rooms').insertOne({
+        hotelId: oid(hotel._id), roomNumber: r.number, type: r.type, beds: r.beds, maxOccupancy: r.occupancy,
+        pricePerNight: r.price, isActive: true, hasBeenReserved: false, createdAt: now, updatedAt: now, __v: 0,
+      })).insertedId;
+      await db.collection('roomavailabilities').insertOne({
+        hotelId: oid(hotel._id), roomId, type: 'BOOKABLE', startDate: new Date(`${dates.day(1)}T00:00:00Z`),
+        endDate: new Date(`${dates.day(30)}T00:00:00Z`), createdAt: now, updatedAt: now, __v: 0,
+      });
+      S.rooms[id] = { ...r, _id: roomId };
+      continue;
+    }
     const mod = as(moderatorOf(r.hotel));
     const created = await mod.post(`/api/hotels/${hotel._id}/rooms`, {
       roomNumber: r.number, type: r.type, beds: r.beds, maxOccupancy: r.occupancy, pricePerNight: r.price,
@@ -346,7 +368,7 @@ async function bookHotel(seedId, travelerId, roomKey, checkIn, checkOut, adults)
 
 async function seedFlightBookings() {
   step('FB1, FB3, FB4, FB5, FB2, FB6: flight bookings paid with Stripe test payments');
-  for (const id of ['U1', 'U2', 'U5', 'U6', 'U7', ...plan.EXTRA_TRAVELERS.map((t) => t.id)]) await login(id);
+  for (const t of plan.TRAVELERS) await login(t.id);
   await bookFlight('FB1', 'U1', 'F4');
   await bookFlight('FB3', 'U2', 'F4');
   await bookFlight('FB4', 'U6', 'F9');
@@ -383,11 +405,14 @@ async function seedHotelBookings() {
 // paid) for future dates first and then moved back in time in the database.
 // ---------------------------------------------------------------------------
 const DAY_MS = 86400000;
-// 13 reviews, so H1 still has at least 11 after U5 deactivates (ACC-S07)
-// and a reported review is hidden (ADM-S04). Not U2 (exact item list) or
-// U6 (suspended live).
-const RV1_REVIEWERS = ['U5', 'U7', 'X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7', 'X8', 'X9', 'X10', 'X11'];
-const RV1_RATINGS = [4, 5, 5, 3, 4, 5, 2, 4, 5, 3, 4, 5, 4];
+// RV1: 11 reviews "from Completed stays (different users/dates)", one by
+// U5. Only the Seed List's travellers are used, so some review twice, on
+// different stays and dates. U1 is left out (HB1 must stay unreviewed).
+// Reviews stay visible when their author is suspended, and show "Deleted
+// user" after a deactivation, so the count does not drop during the session.
+const RV1_REVIEWERS = ['U5', 'U2', 'U3', 'U4', 'U6', 'U7', 'U2', 'U3', 'U4', 'U6', 'U7'];
+const RV1_RATINGS = [4, 5, 5, 3, 4, 5, 2, 4, 5, 3, 4];
+const rv1Key = (i) => `RV1-${i + 1}`;
 
 /** Moves a hotel booking so that it checks in on `checkIn` (a Date at UTC midnight). */
 async function moveHotelBooking(bookingId, checkInDay) {
@@ -441,21 +466,21 @@ async function seedPastAndExpired() {
   const fb7 = await holdFlight('U2', 'F1');
   const fb7Payment = await as('U2').post('/api/payments', { bookingType: 'flight', bookingId: fb7 });
   S.flightBookings.FB7 = { _id: fb7, owner: 'U2', flight: 'F1', paymentIntentId: fb7Payment.paymentIntentId };
-  // HB3: same for a hotel hold (X2, Garden City Inn room 201).
-  const hb3 = await holdHotel('X2', 'H2A', dates.day(10), dates.day(11));
-  const hb3Payment = await as('X2').post('/api/payments', { bookingType: 'hotel', bookingId: hb3 });
-  S.hotelBookings.HB3 = { _id: hb3, owner: 'X2', room: 'H2A', paymentIntentId: hb3Payment.paymentIntentId };
+  // HB3: same for a hotel hold (U7, Garden City Inn room 201).
+  const hb3 = await holdHotel('U7', 'H2A', dates.day(10), dates.day(11));
+  const hb3Payment = await as('U7').post('/api/payments', { bookingType: 'hotel', bookingId: hb3 });
+  S.hotelBookings.HB3 = { _id: hb3, owner: 'U7', room: 'H2A', paymentIntentId: hb3Payment.paymentIntentId };
   await expireHold('flightbookings', fb7);
   await expireHold('hotelbookings', hb3);
 
   // HB1 (U1) and the RV1 stays: booked and paid for future nights on R7,
   // then moved before today so they are Completed.
   for (let i = 0; i < RV1_REVIEWERS.length; i++) {
-    await bookHotel(`RV1-${RV1_REVIEWERS[i]}`, RV1_REVIEWERS[i], 'R7', dates.day(10 + i), dates.day(11 + i));
+    await bookHotel(rv1Key(i), RV1_REVIEWERS[i], 'R7', dates.day(10 + i), dates.day(11 + i));
   }
-  await bookHotel('HB1', 'U1', 'R7', dates.day(25), dates.day(27));
+  await bookHotel('HB1', 'U1', 'R7', dates.day(22), dates.day(24));
   for (let i = 0; i < RV1_REVIEWERS.length; i++) {
-    await moveHotelBooking(S.hotelBookings[`RV1-${RV1_REVIEWERS[i]}`]._id, today.day(-130 + i * 9));
+    await moveHotelBooking(S.hotelBookings[rv1Key(i)]._id, today.day(-130 + i * 9));
   }
   await moveHotelBooking(S.hotelBookings.HB1._id, today.day(-6));
   for (const [key, b] of Object.entries(S.hotelBookings)) {
@@ -469,7 +494,7 @@ async function seedPastAndExpired() {
   // Wait for the expiry sweeps (they run every minute).
   await waitFor('FB7 and HB3 to expire', async () => {
     const [f, h] = await Promise.all([
-      as('U2').get(`/api/flight-bookings/${fb7}`), as('X2').get(`/api/hotel-bookings/${hb3}`),
+      as('U2').get(`/api/flight-bookings/${fb7}`), as('U7').get(`/api/hotel-bookings/${hb3}`),
     ]);
     return f.status === 'Expired' && h.status === 'Expired';
   });
@@ -479,23 +504,22 @@ async function seedPastAndExpired() {
     ]);
     return a.status === 'canceled' && b.status === 'canceled';
   }, 180);
-  log(`   FB7 (U2) and HB3 (X2) Expired; PaymentIntents ${fb7Payment.paymentIntentId}, ${hb3Payment.paymentIntentId} cancelled`);
+  log(`   FB7 (U2) and HB3 (U7) Expired; PaymentIntents ${fb7Payment.paymentIntentId}, ${hb3Payment.paymentIntentId} cancelled`);
 }
 
 async function seedReviews() {
-  step('RV1: 13 reviews on H1 from completed stays (U1\'s HB1 left unreviewed)');
+  step('RV1: 11 reviews on H1 from completed stays (U1\'s HB1 left unreviewed)');
   const comments = [
     'Spotless rooms and a lovely view of the Nile.', 'Great breakfast, slow check-in.', 'Perfect location for the museum.',
     'Comfortable but the street was noisy at night.', 'Friendly staff, would come back.', 'Best pool in downtown Cairo.',
     'Room was smaller than in the photos.', 'Good value for the price.', 'Excellent service from start to finish.',
-    'Average stay, nothing special.', 'Clean, quiet and close to everything.', 'Lovely rooftop, average breakfast.',
-    'Quiet room facing the river.',
+    'Average stay, nothing special.', 'Clean, quiet and close to everything.',
   ];
   for (let i = 0; i < RV1_REVIEWERS.length; i++) {
     const id = RV1_REVIEWERS[i];
-    const booking = S.hotelBookings[`RV1-${id}`];
+    const booking = S.hotelBookings[rv1Key(i)];
     const review = await as(id).post(`/api/hotel-bookings/${booking._id}/review`, { rating: RV1_RATINGS[i], comment: comments[i] });
-    S.reviews[id] = { _id: review.id ?? review._id, rating: RV1_RATINGS[i] };
+    S.reviews[rv1Key(i)] = { _id: review.id ?? review._id, author: id, rating: RV1_RATINGS[i] };
   }
   const hotel = await as('A1').get(`/api/hotels/${S.hotels.H1._id}`);
   log(`   H1 average rating ${hotel.averageRating} from ${hotel.ratingsCount} reviews`);
@@ -604,12 +628,6 @@ async function seedItineraries() {
   const i7 = await createItinerary('I7', 'U2', { title: 'Luxor on a shoestring', startDay: 70, visibility: 'public', days: [{ city: 'luxor', notes: 'Bike around the West Bank.' }] });
   await addActivity('U2', i7, 0, { name: 'Medinet Habu', time: '09:00' });
 
-  // A private helper itinerary for reapply.cjs --fx: refreshing the rates
-  // needs a logged-in owner, and logging in as U1 would end the evaluator's
-  // U1 browser session (one session per account).
-  const probe = await createItinerary('FX-PROBE', 'X3', { title: 'FX probe (reapply.cjs)', startDay: 80, days: [{ city: 'cairo', notes: '' }] });
-  await addActivity('X3', probe, 0, { name: 'Exchange-rate probe', cost: { amount: 1, currency: 'USD' } });
-
   // FX1: today's rates cached by the backend itself (I5 needs USD -> EGP).
   try {
     const summary = await as('U1').get(`/api/itineraries/${i5._id}/budget-summary`);
@@ -627,10 +645,14 @@ async function seedItineraries() {
 // ---------------------------------------------------------------------------
 // Blog: P1-P15, C1-C3, L1
 // ---------------------------------------------------------------------------
-const LUXOR_AUTHORS = ['U7', 'X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7', 'X8', 'X9', 'X10']; // P4-P14
+// P4-P14: the Seed List asks for 11 different authors but names only seven
+// travellers, and only travellers can write posts. These are spread over the
+// travellers whose posts stay visible all session: not U5 (a deactivated
+// account's posts are hidden). U6's one post is its "published post".
+const LUXOR_AUTHORS = ['U2', 'U3', 'U4', 'U6', 'U7', 'U1', 'U2', 'U3', 'U4', 'U7', 'U1']; // P4-P14
 // likes + comments per post: all different except P13 = P14 (dates differ).
 const LUXOR_SCORES = [3, 5, 7, 9, 11, 4, 6, 8, 10, 12, 12];
-const LIKERS = ['U1', 'U5', 'U7', 'X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7', 'X8', 'X9', 'X10', 'X11'];
+const LIKERS = ['U1', 'U2', 'U3', 'U4', 'U5', 'U6', 'U7'];
 
 async function createPost(seedId, author, { title, body, tags, images = [], publish = true, itinerary }) {
   const session = as(author);
@@ -667,10 +689,9 @@ async function seedBlog() {
   await comment('C1', 'U2', 'P2', 'Saving this for my trip in March. Was the felucca worth it?');
   await as('U2').post(`/api/posts/${S.posts.P2._id}/like`, {}); // L1
   await comment('U5-comment', 'U5', 'P2', 'Great tips, thank you!');
-  await comment('C2', 'X8', 'P2', 'Buy my tour package, cheapest in Egypt, message me now!!!');
+  await comment('C2', 'U7', 'P2', 'Buy my tour package, cheapest in Egypt, message me now!!!');
   await createPost('P3', 'U2', { title: 'Street food in Downtown Cairo', body: 'Koshary, hawawshi and fresh sugarcane juice.', tags: ['food', 'cairo'] });
-  await comment('C3', 'X9', 'P3', 'This is the worst post I have ever read, nobody cares about your food.');
-  await createPost('U6-post', 'U6', { title: 'Weekend in Islamic Cairo', body: 'Al-Azhar Park at golden hour and the Khan.', tags: ['cairo', 'history'] });
+  await comment('C3', 'U6', 'P3', 'This is the worst post I have ever read, nobody cares about your food.');
   await createPost('P15', 'U5', { title: 'One evening at Cairo Tower', body: 'The view over Zamalek at sunset.', tags: ['cairo'] });
 
   // P4-P14: "Luxor" in the title (search matches title, tags and author),
@@ -687,7 +708,8 @@ async function seedBlog() {
     const likers = LIKERS.filter((u) => u !== author).slice(0, Math.min(6, score));
     for (const liker of likers) await as(liker).post(`/api/posts/${S.posts[key]._id}/like`, {});
     for (let c = likers.length; c < score; c++) {
-      const commenter = LIKERS.filter((u) => u !== author)[c % 12];
+      const others = LIKERS.filter((u) => u !== author);
+      const commenter = others[c % others.length];
       await comment(null, commenter, key, `Thanks for sharing (${c + 1}).`);
     }
     await setPublished(key, today.day(-30 + i * 2));
@@ -710,9 +732,9 @@ async function seedModeration() {
     S.reports[seedId] = { _id: idOf(created), reporter, contentType };
   };
   await report('REP1', 'U1', 'post', S.posts.P5._id, 'Copied text from a travel agency website.');
-  await report('REP2', 'X10', 'comment', S.comments.C2._id, 'Spam: advertising a tour package.');
-  await report('REP3', 'X8', 'review', S.reviews.X5._id, 'This review is about a different hotel.');
-  await report('REP4', 'X9', 'itinerary', S.itineraries.I7._id, 'The itinerary title is misleading.');
+  await report('REP2', 'U2', 'comment', S.comments.C2._id, 'Spam: advertising a tour package.');
+  await report('REP3', 'U6', 'review', S.reviews[rv1Key(3)]._id, 'This review is about a different hotel.');
+  await report('REP4', 'U5', 'itinerary', S.itineraries.I7._id, 'The itinerary title is misleading.');
   // U3: suspended by the admin (an audit-log entry, like the six moderator
   // creations above). Its sessions end immediately.
   await as('A1').patch(`/api/admin/accounts/${user('U3')._id}/suspend`, {});
@@ -784,7 +806,7 @@ async function finalChecks() {
   const h2view = await u1.get(`/api/hotels/${S.hotels.H2._id}`);
   check(!h2view.ratingsCount, 'H2 has no reviews');
   check((await db.collection('reviews').countDocuments({ hotelId: oid(S.hotels.H1._id) })) >= 11, 'H1 has at least 11 reviews (RV1)');
-  check(!!S.reviews.U5, 'U5 has a review in RV1');
+  check(Object.values(S.reviews).filter((r) => r.author === 'U5').length === 1, 'U5 has one review in RV1');
   check(!(await db.collection('reviews').findOne({ bookingId: oid(S.hotelBookings.HB1._id) })), 'HB1 has no review yet');
   const r6 = await db.collection('rooms').findOne({ _id: oid(S.rooms.R6._id) });
   check(!r6.hasBeenReserved, 'R6 was never reserved');
@@ -846,7 +868,7 @@ async function writeOutputs() {
     '', '## Bookings', '',
     '| Seed ID | Owner | Item | Total (EGP) | Reference | Stripe PaymentIntent |', '| --- | --- | --- | --- | --- | --- |',
     ...Object.entries(S.flightBookings).map(([k, b]) => `| ${k} | ${b.owner} | ${b.flight} | ${b.total ?? ''} | ${b.reference ?? ''} | ${b.paymentIntentId ?? ''} |`),
-    ...Object.entries(S.hotelBookings).filter(([k]) => !k.startsWith('RV1-')).map(([k, b]) => `| ${k} | ${b.owner} | room ${S.rooms[b.room].number} ${b.checkIn ?? ''} | ${b.total ?? ''} | ${b.reference ?? ''} | ${b.paymentIntentId ?? ''} |`),
+    ...Object.entries(S.hotelBookings).map(([k, b]) => `| ${k} | ${b.owner} | room ${S.rooms[b.room].number} ${b.checkIn ?? ''} | ${b.total ?? ''} | ${b.reference ?? ''} | ${b.paymentIntentId ?? ''} |`),
     '',
   ].join('\n');
   fs.writeFileSync(path.join(ctx.OUTPUT_DIR, 'accounts.md'), md);

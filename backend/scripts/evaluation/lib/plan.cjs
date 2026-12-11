@@ -23,21 +23,6 @@ const TRAVELERS = [
   traveler('U7', 'Nour Khaled', { note: 'For the admin password reset (ADM-S02).' }),
 ];
 
-/**
- * Extra travellers. The Seed List needs 11 reviews on H1 "from different
- * users" (RV1) and 11 Luxor posts "by different users" (P4-P14), but names
- * only seven travellers, most of whom must stay out of those sets (U1's HB1
- * stays unreviewed, U2 owns an exact list of items, U3 is suspended, U4 is
- * locked, U6 is suspended live). These accounts make both sets possible
- * without bending U1-U7's roles.
- */
-const EXTRA_TRAVELERS = [
-  ['X1', 'Hana Ibrahim'], ['X2', 'Tarek Mansour'], ['X3', 'Dina Fawzy'],
-  ['X4', 'Mahmoud Saleh'], ['X5', 'Rana Gamal'], ['X6', 'Ahmed Zaki'],
-  ['X7', 'Salma Ezzat'], ['X8', 'Mostafa Raafat'], ['X9', 'Yara Sherif'],
-  ['X10', 'Nadine Kamal'], ['X11', 'Hossam Adly'],
-].map(([id, name]) => traveler(id, name, { note: 'Extra traveller for the review and search sets.' }));
-
 const moderator = (id, name, role, provider) => ({
   id, name, role, provider, email: `${id.toLowerCase()}.moderator@${DOMAIN}`,
   password: `Contrail-${id}-2026`, temporaryPassword: `Temp-${id}-2026`, status: 'active',
@@ -49,9 +34,10 @@ const MODERATORS = [
   moderator('M3', 'Sherif Lotfy', 'hotel_moderator', 'H1'),
   moderator('M4', 'Mai Soliman', 'hotel_moderator', 'H2'),
   moderator('M5', 'Bassem Fathy', 'airline_moderator', 'AL4'),
-  // H4's rooms can only be added by a hotel moderator assigned to it.
-  moderator('M6', 'Ingy Hamdy', 'hotel_moderator', 'H4'),
 ];
+// H4 has no moderator (the Seed List makes it optional); its rooms are
+// written to the database directly, since only an assigned moderator can add
+// rooms through the API.
 
 /** Prepared for live creation; NOT seeded. */
 const LIVE = {
@@ -138,5 +124,5 @@ const ROOMS = {
 };
 
 module.exports = {
-  DOMAIN, TRAVELERS, EXTRA_TRAVELERS, MODERATORS, LIVE, AIRLINES, TIERS, FLIGHTS, EMPTY_SEARCH, HOTELS, ROOMS,
+  DOMAIN, TRAVELERS, MODERATORS, LIVE, AIRLINES, TIERS, FLIGHTS, EMPTY_SEARCH, HOTELS, ROOMS,
 };

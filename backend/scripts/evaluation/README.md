@@ -48,9 +48,10 @@ pack requires.
 | Right before ACC-S03 | `reapply.cjs --lock` (the lock lasts 15 minutes) |
 | After the evaluation | `reset.cjs --date D --yes` |
 
-Each account has only one active session. The re-apply script never logs
-in as an account the evaluator uses, but logging in elsewhere (another
-browser, Swagger) ends the browser session of that account.
+Each account has only one active session. `reapply.cjs --fx` logs in as U1
+(I5 is U1's), so run it before logging U1 in in the browser; `--lock`,
+`--hold` and `--session` do not log in as U1 or U2. Logging in elsewhere
+(another browser, Swagger) ends the browser session of that account.
 
 ## Output
 
@@ -76,6 +77,13 @@ The database is written directly only where no API exists:
 - the reference rows
 - the admin and traveller accounts
 - moving already-paid bookings into the past
+- H4's policy and rooms (H4 has no moderator, and only an assigned
+  moderator can add rooms)
+
+Only the accounts the Seed List names are created: A1, U1-U7 and M1-M5
+(13 accounts). No extra accounts or records outside the Seed List are
+added, apart from what its rows need (the stays behind RV1's reviews, and
+the likes and comments behind the P4-P14 scores).
 
 ## Decisions on ambiguous rows
 
@@ -85,14 +93,17 @@ The database is written directly only where no API exists:
    city `Luxor`. The rows are stored exactly as published. City lookups
    from airports now ignore case (`airportsInCity`, flight snapshots), and
    the reference check compares without case.
-2. **Extra travellers X1-X11.** RV1 needs 11 reviews by different users
-   and P4-P14 need 11 authors. U1 must leave HB1 unreviewed, U2 owns an
-   exact list of items, U3 is suspended, U4 is locked, and U5 and U6 lose
-   their content when deactivated or suspended. H1 gets 13 reviews (U5,
-   U7 and X1-X11), so at least 11 remain after U5's deactivation and one
-   hidden report. P4-P14 are written by U7 and X1-X10.
-3. **H4's moderator.** The pack marks it optional, but rooms can only be
-   added by an assigned hotel moderator, so M6 is assigned to H4.
+2. **RV1 reviewers.** "Different users/dates" with only seven travellers:
+   the 11 reviews come from U2, U3, U4, U6 and U7 (two stays each, on
+   different dates) and one from U5. U1 is left out because HB1 must stay
+   unreviewed. Reviews stay visible when their author is suspended and
+   show "Deleted user" after a deactivation, so the count stays at 11.
+3. **P4-P14 authors: ask the TA.** The row asks for 11 posts "by
+   different users", but the Seed List names seven travellers and only
+   travellers can write posts. The posts are spread over U1, U2, U3, U4,
+   U6 and U7 (U6's one post is its "published post"). U5 is left out
+   because a deactivated account's posts are hidden. H4 has no moderator,
+   as the pack allows.
 4. **Past rows.** F6/FB6, HB1, the RV1 stays, FB7 and HB3 are placed
    before the day of seeding, so they are also in the past on D. Each was
    booked and paid for future dates first, then moved back. HB1 checks
@@ -124,7 +135,9 @@ The database is written directly only where no API exists:
 12. **Re-apply rows** (U4 lock, HOLD-F5, S1) are created through the real
     login and booking APIs, except S1. S1 marks U2's real browser session
     as idle for 31 minutes.
-13. **HOLD-F5** belongs to X1, so U1's booking list does not change.
+13. **HOLD-F5** belongs to U7 (the Seed List names no owner), so U1's
+    bookings and browser session are not touched. HB3, the expired hotel
+    hold, also belongs to U7.
 14. **Deployment bonus.** The pack runs the whole evaluation on the
     deployed version if this bonus is claimed. On Vercel, uploaded images
     (activities, posts, logos, hotel photos) are not kept between
