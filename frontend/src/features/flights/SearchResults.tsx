@@ -11,7 +11,14 @@ const DAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric",
 function local(value: string) {
   const [date, time = ""] = value.split("T");
   const [y, m, d] = date.split("-").map(Number);
-  return { day: DAY.format(new Date(Date.UTC(y, m - 1, d))), time: time.slice(0, 5) };
+  const utc = Date.UTC(y, m - 1, d);
+  return { day: DAY.format(new Date(utc)), time: time.slice(0, 5), dayNumber: Math.round(utc / 86_400_000) };
+}
+
+/** GEN-06: the arrival's local day against the departure's: "+1", "+2", "−1" */
+function dayShift(from: { dayNumber: number }, to: { dayNumber: number }): string | null {
+  const days = to.dayNumber - from.dayNumber;
+  return days === 0 ? null : days > 0 ? `+${days}` : `−${-days}`;
 }
 
 function price(amount: number, currency: string) {
@@ -55,6 +62,7 @@ export function SearchResults({ page, search, leg, title }: { page: FlightSearch
 function Result({ flight, search, leg }: { flight: FlightSearchItem; search: NormalizedFlightSearch; leg: "outbound" | "return" }) {
   const out = local(flight.departureTimeLocal);
   const back = local(flight.arrivalTimeLocal);
+  const shift = dayShift(out, back);
   const minutes = (Date.parse(flight.arrivalTimeUtc) - Date.parse(flight.departureTimeUtc)) / 60000;
   const travellers = { adults: String(search.adults), children: String(search.children), infants: String(search.infants) };
   const roundTrip = Boolean(search.returnDate);
@@ -89,7 +97,7 @@ function Result({ flight, search, leg }: { flight: FlightSearchItem; search: Nor
         </div>
         <div className="text-right">
           <p className="font-display text-3xl font-extrabold italic leading-none tracking-[-0.03em] text-navy">{flight.arrivalAirport}</p>
-          <p className="mt-1.5 font-display text-lg font-bold tabular-nums text-navy">{back.time}{back.day !== out.day && <sup className="ml-0.5 text-xs text-magenta-deep">+1</sup>}</p>
+          <p className="mt-1.5 font-display text-lg font-bold tabular-nums text-navy">{back.time}{shift && <sup className="ml-0.5 text-xs text-magenta-deep" title={`Arrives ${back.day}, local time`}>{shift}</sup>}</p>
         </div>
       </div>
       <ul className="border-t-[1.5px] border-dashed border-navy/30 pt-3 lg:border-l-[1.5px] lg:border-t-0 lg:pl-5 lg:pt-0">
