@@ -7,7 +7,8 @@ import { api } from "@/features/platform/client";
 import { errorMessage } from "@/features/platform/errors";
 
 import { money } from "../format";
-import type { CabinClass, ChangeLeg, FlightChangeResult } from "../types";
+import type { BaggageRules, CabinClass, CancellationTier, ChangeLeg, FlightChangeResult } from "../types";
+import { ChangePolicies } from "./ChangePolicies";
 import { ui } from "../ui";
 
 /**
@@ -27,6 +28,8 @@ export function ChangeFlightOption({
   difference,
   currency,
   airline,
+  baggage,
+  tiers,
   blocked,
 }: {
   bookingId: string;
@@ -39,6 +42,8 @@ export function ChangeFlightOption({
   difference: number;
   currency: string;
   airline: string;
+  baggage: BaggageRules;
+  tiers: CancellationTier[];
   /** Why this option cannot be picked, if it cannot */
   blocked?: string;
 }) {
@@ -115,7 +120,7 @@ export function ChangeFlightOption({
           event.preventDefault();
           if (!busy) setOpen(false);
         }}
-        className="panel m-auto w-[min(30rem,calc(100%-2rem))] p-0 text-navy backdrop:bg-navy/45"
+        className="panel m-auto max-h-[90dvh] w-[min(30rem,calc(100%-2rem))] overflow-y-auto p-0 text-navy backdrop:bg-navy/45"
         aria-labelledby={titleId}
       >
         <div className="flex flex-col gap-4 p-6">
@@ -133,6 +138,7 @@ export function ChangeFlightOption({
                 : "No money changes hands."}{" "}
             <span className="font-normal text-navy/70">The airline&apos;s system works out the exact amount.</span>
           </p>
+          {open && <ChangePolicies baggage={baggage} tiers={tiers} currency={currency} />}
           <label className="flex items-start gap-3 text-sm">
             <input
               type="checkbox"

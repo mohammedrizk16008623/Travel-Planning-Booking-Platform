@@ -1,16 +1,13 @@
 "use server";
 
-import { updateTag } from "next/cache";
-
-import { blogTags } from "@/features/blog/api/tags";
+import { revalidatePath } from "next/cache";
 import { requireUser } from "@/features/platform/server";
 
 /**
- * ITN-20, BLG-13: a blog post shows its attached trip's title, countries and
- * dates, and public posts are cached. After a trip is made private, edited or
- * deleted they are read again, so nobody is shown the old trip.
+ * Refresh the editor's previously visited blog pages. Guest requests always
+ * read current visibility, even if the editor disconnects before this call.
  */
 export async function refreshPostsWithTrips(): Promise<void> {
   await requireUser("/itineraries", ["user"]);
-  updateTag(blogTags.all);
+  revalidatePath("/blog/[id]", "page");
 }

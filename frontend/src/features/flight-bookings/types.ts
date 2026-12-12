@@ -183,6 +183,7 @@ export interface PendingFlightChange {
   leg: ChangeLeg;
   replaces: string;
   newFlight: BookedSegment;
+  policies: FlightBookingDetail["policies"][number];
   amountDue: number;
   currency: string;
   expiresAt: string;
@@ -210,7 +211,15 @@ export interface SearchFlight {
   arrivalTimeLocal: string;
   currency: string;
   airline: { id: string; code: string; name: string };
-  cabins: { id: string; cabinClass: CabinClass; price: number; availableSeats: number; totalFare: number }[];
+  cancellationTiers: CancellationTier[];
+  cabins: {
+    id: string;
+    cabinClass: CabinClass;
+    price: number;
+    availableSeats: number;
+    totalFare: number;
+    baggage: BaggageRules;
+  }[];
 }
 
 /** GET /api/flight-bookings/:id/cancellation-preview (FLT-26) */

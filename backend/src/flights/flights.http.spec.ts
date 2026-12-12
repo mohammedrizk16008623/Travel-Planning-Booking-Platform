@@ -854,6 +854,59 @@ describe('POST /api/flights', () => {
       ],
     };
 
+    it('FLT-27: filters by airline before paging and quotes current policies', async () => {
+      await search()
+        .query({ ...typedQuery, airlineId: 'bad' })
+        .expect(400);
+      searchResults.mockResolvedValueOnce([
+        {
+          items: [
+            {
+              ...outboundItem,
+              airline: {
+                ...outboundItem.airline,
+                baggagePolicy: {
+                  extraBagPrice: 200,
+                  maxExtraBagsPerPassenger: 2,
+                },
+                cancellationPolicy: {
+                  tiers: [{ daysBeforeDeparture: 3, refundPercentage: 70 }],
+                },
+              },
+              cabins: [
+                {
+                  ...outboundItem.cabins[0],
+                  freeBaggageAllowance: 1,
+                  maxWeightPerBagKg: 23,
+                },
+              ],
+            },
+          ],
+          totals: [{ count: 11 }],
+        },
+      ]);
+      const response = await search()
+        .query({ ...typedQuery, airlineId: airline.toString(), page: 2 })
+        .expect(200);
+      expect(flightModel.aggregate.mock.calls[0][0][0]).toMatchObject({
+        $match: { airlineId: airline },
+      });
+      expect(response.body.totalPages).toBe(2);
+      expect(response.body.items[0]).toMatchObject({
+        cancellationTiers: [{ hoursBeforeDeparture: 72, refundPercentage: 70 }],
+        cabins: [
+          {
+            baggage: {
+              includedBags: 1,
+              maxKgPerBag: 23,
+              extraBagPrice: 200,
+              maxExtraBags: 2,
+            },
+          },
+        ],
+      });
+    });
+
     it('FLT-22: frees the seats of expired holds first, and still answers when that fails', async () => {
       searchResults.mockResolvedValue([]);
       await search().query(query).expect(200);

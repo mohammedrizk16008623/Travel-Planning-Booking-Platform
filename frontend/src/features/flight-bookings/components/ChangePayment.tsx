@@ -28,28 +28,37 @@ export function ChangePaymentResult({ bookingId, paymentId, redirect }: { bookin
   const done = payment !== null && paymentConfirmed(payment);
   const refunded = payment !== null && paymentRefundedInstead(payment);
   const failed = payment !== null && (payment.status === "failed" || payment.status === "canceled");
-  const turnedDown = failed || (redirect === "failed" && !done && !refunded);
-  const settled = done || turnedDown || error !== null || (refunded && payment.refundStatus !== "pending");
+  // A redirect may belong to an earlier card attempt. Only the matching
+  // payment record can settle this change or enable a retry.
+  const settled = done || failed || error !== null || (refunded && payment.refundStatus !== "pending");
 
   useEffect(() => {
     if (settled) return;
     let on = true;
-    const look = () =>
-      api<PaymentDetails>(`/payments/${encodeURIComponent(paymentId)}`).then(
-        (found) => {
-          if (!on) return;
-          if (found.bookingType !== "flight_change" || found.bookingId !== bookingId) setError("This payment is not for a change to this booking.");
-          else setPayment(paymentAfterCard(found, redirect === "succeeded"));
-        },
-        // An unreachable server is not proof of a failed payment
-        (cause) => on && cause instanceof ApiError && cause.status === 404 && setError(cause.message),
-      );
+    let timer: ReturnType<typeof setTimeout>;
+    const look = async () => {
+      try {
+        const found = await api<PaymentDetails>(`/payments/${encodeURIComponent(paymentId)}`);
+        if (!on) return;
+        if (found.paymentId !== paymentId || found.bookingType !== "flight_change" || found.bookingId !== bookingId) {
+          setError("This payment is not for a change to this booking.");
+          return;
+        }
+        setPayment(paymentAfterCard(found, redirect === "succeeded"));
+      } catch (cause) {
+        if (on && cause instanceof ApiError && cause.status === 404) {
+          setError(cause.message);
+          return;
+        }
+      }
+      // Keep at most one request in flight, including on a slow connection.
+      if (on) timer = setTimeout(look, POLL_MS);
+    };
     void look();
-    const timer = setInterval(() => void look(), POLL_MS);
     const late = setTimeout(() => setSlow(true), SLOW_MS);
     return () => {
       on = false;
-      clearInterval(timer);
+      clearTimeout(timer);
       clearTimeout(late);
     };
   }, [settled, paymentId, bookingId, redirect]);
@@ -95,12 +104,12 @@ export function ChangePaymentResult({ bookingId, paymentId, redirect }: { bookin
           <p>The payment arrived after the seats on the new flight were released, so you keep your original flight. {refundStatusText(payment.refundStatus)}</p>
           {bookingLink}
         </>
-      ) : turnedDown ? (
+      ) : failed ? (
         <>
           <h1 id="change-payment" className={ui.title}>
             The payment did not go through
           </h1>
-          <p>Nothing was charged and you still have your original flight. While the seats are held you can try again, with this card or another.</p>
+          <p>This payment failed or was cancelled. Check your booking before trying again while the new seats are held.</p>
           <div className="flex flex-wrap items-center gap-4">
             {/* A full load, so the card form starts again */}
             <a href={`${booking}/change/pay`} className="btn-slant">

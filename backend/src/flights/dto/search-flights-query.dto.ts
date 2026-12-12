@@ -4,6 +4,7 @@ import {
   IsDateString,
   IsIn,
   IsInt,
+  IsMongoId,
   IsNumber,
   Matches,
   Max,
@@ -103,6 +104,14 @@ export class SearchFlightsQueryDto {
   @Matches(DATE_ONLY)
   @IsDateString({ strict: true })
   returnDate?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Filter by airline before pagination and include current cabin policies (FLT-27)',
+  })
+  @OptionalButNotNull()
+  @IsMongoId()
+  airlineId?: string;
 
   @ApiPropertyOptional({ enum: CABIN_CLASSES, example: 'Economy' })
   @OptionalButNotNull()

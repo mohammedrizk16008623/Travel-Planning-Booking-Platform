@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { ChangePaymentResult } from "@/features/flight-bookings/components/ChangePayment";
+import { ChangePolicies } from "@/features/flight-bookings/components/ChangePolicies";
 import { HoldTimer } from "@/features/flight-bookings/components/HoldTimer";
 import { Empty, ErrorNote, Loading, SegmentCard } from "@/features/flight-bookings/components/parts";
 import { money } from "@/features/flight-bookings/format";
@@ -85,6 +86,9 @@ async function PayChange({ params, searchParams }: { params: Params; searchParam
           </div>
         </div>
         <SegmentCard segment={pending.newFlight} label="New flight" />
+        <div className="panel bg-cream p-5">
+          <ChangePolicies baggage={pending.policies.baggage} tiers={pending.policies.cancellationTiers} currency={pending.currency} />
+        </div>
       </aside>
     </div>
   );

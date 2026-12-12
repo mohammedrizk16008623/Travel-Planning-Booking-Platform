@@ -4,10 +4,12 @@ import { Suspense } from "react";
 
 import "@/features/flight-bookings/components/poster2d.css";
 import { ChangeFlightOption } from "@/features/flight-bookings/components/ChangeFlight";
-import { Empty, ErrorNote, Loading, SegmentCard } from "@/features/flight-bookings/components/parts";
+import { Empty, ErrorNote, Loading, Pager, SegmentCard } from "@/features/flight-bookings/components/parts";
+import { changeQuote } from "@/features/flight-bookings/change-quote";
 import { durationBetween, localDay, money, splitLocal, travellers } from "@/features/flight-bookings/format";
 import { changeableLegs, loadBooking, todayIso } from "@/features/flight-bookings/server";
-import type { ChangeLeg, SearchFlight } from "@/features/flight-bookings/types";
+import type { ChangeLeg, PageMeta, SearchFlight } from "@/features/flight-bookings/types";
+import { pageFromQuery } from "@/features/platform/pagination";
 import { ui } from "@/features/flight-bookings/ui";
 import { errorMessage } from "@/features/platform/errors";
 import { serverApi } from "@/features/platform/server";
@@ -73,14 +75,19 @@ async function ChangeFlight({ params, searchParams }: { params: Params; searchPa
     children: String(counts.children),
     infants: String(counts.infants),
     sortBy: "departureTime",
-    page: "1",
+    airlineId: current.airline.id,
+    page: String(pageFromQuery(query.page)),
   });
 
   let flights: SearchFlight[] = [];
+  let meta: PageMeta | undefined;
   let searchError: string | null = null;
   try {
-    const found = await serverApi<{ items: SearchFlight[] }>(`/flights/search?${search.toString()}`);
-    flights = found.items.filter((flight) => flight.airline.id === current.airline.id);
+    const found = await serverApi<{ items: SearchFlight[]; page: number; total: number; pageSize: number; totalPages: number }>(
+      `/flights/search?${search.toString()}`,
+    );
+    flights = found.items;
+    meta = { page: found.page, pageSize: found.pageSize, totalItems: found.total, totalPages: found.totalPages };
   } catch (error) {
     searchError = errorMessage(error);
   }
@@ -88,8 +95,7 @@ async function ChangeFlight({ params, searchParams }: { params: Params; searchPa
   // What was paid for this leg, and the extra bags the change carries over
   const paid = booking.price.segments[index];
   const paidTotal = paid.fareTotal + paid.baggageTotal;
-  const extraBags = booking.passengers.reduce((sum, passenger) => sum + passenger.extraBags, 0);
-  const bagPrice = booking.policies[index]?.baggage.extraBagPrice ?? paid.extraBagPrice;
+
   const other = booking.segments[index === 0 ? 1 : 0];
   const href = (day: string) => `/flight-bookings/${booking.id}/change?leg=${leg}&date=${day}`;
 
@@ -172,7 +178,10 @@ async function ChangeFlight({ params, searchParams }: { params: Params; searchPa
 
         {searchError && <p role="alert" className={ui.error}>{searchError}</p>}
 
-        {!searchError && flights.length === 0 && (
+        {meta && meta.page > 1 && flights.length === 0 && (
+          <Link href={href(date)} className={ui.link}>No flights on this page. Return to the first page</Link>
+        )}
+        {meta?.page === 1 && flights.length === 0 && (
           <Empty title={`No other ${current.airline.name} flights that day`}>
             <p className={ui.muted}>Try the next or previous day. Only flights of the same airline between the same airports can replace this one.</p>
           </Empty>
@@ -207,7 +216,7 @@ async function ChangeFlight({ params, searchParams }: { params: Params; searchPa
                   <ul className="divide-y divide-dashed divide-navy/25 border-y-[1.5px] border-navy/20">
                     {flight.cabins.map((cabin) => {
                       const same = flight.id === current.flightId && cabin.cabinClass === current.cabinClass;
-                      const difference = Math.round((cabin.totalFare + extraBags * bagPrice - paidTotal) * 100) / 100;
+                      const quote = changeQuote(cabin, booking.passengers, paidTotal);
                       const blocked = same
                         ? "Your current flight and cabin"
                         : cabin.availableSeats < seats
@@ -232,10 +241,12 @@ async function ChangeFlight({ params, searchParams }: { params: Params; searchPa
                             cabinClass={cabin.cabinClass}
                             flightNumber={flight.flightNumber}
                             when={`${localDay(dep.date)} at ${dep.time}`}
-                            difference={difference}
+                            difference={quote.difference}
+                            baggage={cabin.baggage}
+                            tiers={flight.cancellationTiers}
                             currency={booking.price.currency}
                             airline={flight.airline.name}
-                            blocked={blocked}
+                            blocked={blocked ?? quote.blocked}
                           />
                         </li>
                       );
@@ -246,6 +257,9 @@ async function ChangeFlight({ params, searchParams }: { params: Params; searchPa
             );
           })}
         </ul>
+        {meta && flights.length > 0 && (
+          <Pager meta={meta} label="Replacement flights" href={(page) => `${href(date)}&page=${page}`} />
+        )}
       </section>
     </div>
   );

@@ -50,6 +50,7 @@ import {
   type FlightSearchLeg,
   type FlightSearchPage,
 } from './flight-search.pipeline';
+import { baggageRules, cancellationTiers } from './flight-policies';
 import { effectiveFlightStatus } from './flight-status';
 import type { CabinInventory } from './schemas/cabin-inventory.schema';
 import { Flight, FlightStatus } from './schemas/flight.schema';
@@ -233,6 +234,9 @@ export class FlightsService implements OnModuleInit {
     // computing round-trip bounds, totals, sorting and pagination.
     const cutoff = new Date(Date.now() + HOLD_MINUTES * 60_000);
     const outbound: FlightSearchLeg = {
+      airlineId: query.airlineId
+        ? new Types.ObjectId(query.airlineId)
+        : undefined,
       departureAirport: query.departureAirport,
       arrivalAirport: query.arrivalAirport,
       departureDate: query.departureDate,
@@ -350,7 +354,13 @@ export class FlightsService implements OnModuleInit {
         flightSearchPipeline(query, after, arriveBefore),
       )
       .exec();
-    return this.flightSearchView(result, query.page, timeZones, passengers);
+    return this.flightSearchView(
+      result,
+      query.page,
+      timeZones,
+      passengers,
+      !!query.airlineId,
+    );
   }
 
   private flightSearchView(
@@ -358,6 +368,7 @@ export class FlightsService implements OnModuleInit {
     page: number,
     { departureTimeZone, arrivalTimeZone }: FlightTimeZones,
     passengers?: SearchPassengers,
+    includePolicies = false,
   ) {
     const total = result?.totals[0]?.count ?? 0;
     const formatDeparture = airportLocalTimeFormatter(departureTimeZone);
@@ -379,15 +390,27 @@ export class FlightsService implements OnModuleInit {
         code: flight.airline.code,
         name: flight.airline.name,
       },
-      cabins: flight.cabins.map(
-        ({ _id, cabinClass, price, availableSeats }) => ({
-          id: _id.toString(),
-          cabinClass,
-          price,
-          availableSeats,
-          ...(passengers && estimateCabinFare(price, passengers)),
-        }),
-      ),
+      ...(includePolicies && {
+        cancellationTiers: cancellationTiers(flight.airline.cancellationPolicy),
+      }),
+      cabins: flight.cabins.map((cabin) => ({
+        id: cabin._id.toString(),
+        cabinClass: cabin.cabinClass,
+        price: cabin.price,
+        availableSeats: cabin.availableSeats,
+        ...(passengers && estimateCabinFare(cabin.price, passengers)),
+        ...(includePolicies &&
+          cabin.freeBaggageAllowance != null &&
+          cabin.maxWeightPerBagKg != null && {
+            baggage: baggageRules(
+              {
+                freeBaggageAllowance: cabin.freeBaggageAllowance,
+                maxWeightPerBagKg: cabin.maxWeightPerBagKg,
+              },
+              flight.airline.baggagePolicy,
+            ),
+          }),
+      })),
     }));
     return {
       items,
