@@ -14,6 +14,8 @@ this page lists which screens use them.
 | FLT-25 | `/flight-bookings` | My flights on a departures board, grouped as Upcoming, Awaiting payment, Past and Cancelled, 10 per page | `GET /api/flight-bookings` |
 | FLT-25 | `/flight-bookings/[id]` | Full booking: route, status, legs, passengers, receipt, hold countdown while payment is pending, the airline's refund tiers | `GET /api/flight-bookings/{id}` |
 | FLT-26 | `/flight-bookings/[id]` | Shows the refund first, asks for confirmation, then cancels; blocked after departure | `GET /api/flight-bookings/{id}/cancellation-preview`, `POST /api/flight-bookings/{id}/cancel` |
+| FLT-27 | `/flight-bookings/[id]/change` | Page through same-airline options on the route, review the fare difference including current bag fees, and accept the displayed replacement policies. The same price changes at once, a cheaper flight is refunded, a dearer one holds the new seats for 10 minutes | `GET /api/flight-bookings/{id}`, `GET /api/flights/search`, `PATCH /api/flight-bookings/{id}/change-flight` |
+| FLT-27, PAY-01, PAY-03 | `/flight-bookings/[id]/change/pay` | Pay the difference by card and resume after leaving the page. Verify the payment ID and booking with the backend even on a failed return. A late payment is refunded and the original flight stays. | `POST /api/payments`, `GET /api/payments/{id}` |
 | FLT-06, FLT-29 | `/account/airline` | Airline moderator overview: the airline's flights with seats left per cabin, its refund tiers and bag policy, and cancelling a Scheduled flight (with confirmation) | `GET /api/airlines/mine`, `GET /api/flights/mine`, `POST /api/flights/{id}/cancel` |
 | FLT-29 | `/account/airline/flights/[id]` | One flight's bookings filtered by status, seats remaining per cabin, passenger CSV export, and cancelling the flight | `GET /api/flights/{id}/bookings`, `GET /api/flights/{id}/passengers/export`, `POST /api/flights/{id}/cancel` |
 | FLT-09 | `/account/airline/policy` | Edit the cancellation tiers (unique day thresholds, 0 to 100%) | `PUT /api/airlines/{id}/cancellation-policy` |
@@ -22,9 +24,8 @@ this page lists which screens use them.
 `GET /api/airlines/mine` and `GET /api/flights/mine` were added to the backend
 for the moderator overview (airline moderator role only; FLT-06, FLT-29).
 
-Not used by a page yet: the optional FLT-27 change flight
-(`PATCH /api/flight-bookings/{id}/change-flight`). FLT-28 seat selection is
-used by the 3D journey on `/flight-bookings/new`.
+FLT-28 seat selection is used by the 3D journey on `/flight-bookings/new` and
+by `/flight-bookings/[id]`.
 
 All pages use the Contrail styles (GEN-17), fit a 390 px phone, show loading,
 empty and error states (GEN-04, GEN-16), ask for confirmation before

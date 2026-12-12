@@ -36,6 +36,7 @@ describe('POST /api/flights', () => {
   const beforeScheduleUpdate = jest.fn();
   const sendNotificationEmail = jest.fn(() => Promise.resolve());
   const transactionSession = { flightScheduleTest: true };
+  const releaseExpiredHolds = jest.fn<Promise<void>, []>();
   const confirmedUserIds = jest.fn<
     Promise<Types.ObjectId[]>,
     [Types.ObjectId, object]
@@ -376,7 +377,7 @@ describe('POST /api/flights', () => {
         },
         {
           provide: FLIGHT_SCHEDULE_BOOKING_READER,
-          useValue: { confirmedUserIds },
+          useValue: { confirmedUserIds, releaseExpiredHolds },
         },
         {
           provide: AuthService,
@@ -421,6 +422,7 @@ describe('POST /api/flights', () => {
     flightModel.aggregate.mockClear();
     searchResults.mockReset();
     confirmedUserIds.mockReset().mockResolvedValue([]);
+    releaseExpiredHolds.mockReset().mockResolvedValue(undefined);
     insertNotifications.mockReset().mockResolvedValue(undefined);
     sendNotificationEmail.mockClear();
     jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-20T00:00:00Z'));
@@ -851,6 +853,70 @@ describe('POST /api/flights', () => {
         },
       ],
     };
+
+    it('FLT-27: filters by airline before paging and quotes current policies', async () => {
+      await search()
+        .query({ ...typedQuery, airlineId: 'bad' })
+        .expect(400);
+      searchResults.mockResolvedValueOnce([
+        {
+          items: [
+            {
+              ...outboundItem,
+              airline: {
+                ...outboundItem.airline,
+                baggagePolicy: {
+                  extraBagPrice: 200,
+                  maxExtraBagsPerPassenger: 2,
+                },
+                cancellationPolicy: {
+                  tiers: [{ daysBeforeDeparture: 3, refundPercentage: 70 }],
+                },
+              },
+              cabins: [
+                {
+                  ...outboundItem.cabins[0],
+                  freeBaggageAllowance: 1,
+                  maxWeightPerBagKg: 23,
+                },
+              ],
+            },
+          ],
+          totals: [{ count: 11 }],
+        },
+      ]);
+      const response = await search()
+        .query({ ...typedQuery, airlineId: airline.toString(), page: 2 })
+        .expect(200);
+      expect(flightModel.aggregate.mock.calls[0][0][0]).toMatchObject({
+        $match: { airlineId: airline },
+      });
+      expect(response.body.totalPages).toBe(2);
+      expect(response.body.items[0]).toMatchObject({
+        cancellationTiers: [{ hoursBeforeDeparture: 72, refundPercentage: 70 }],
+        cabins: [
+          {
+            baggage: {
+              includedBags: 1,
+              maxKgPerBag: 23,
+              extraBagPrice: 200,
+              maxExtraBags: 2,
+            },
+          },
+        ],
+      });
+    });
+
+    it('FLT-22: frees the seats of expired holds first, and still answers when that fails', async () => {
+      searchResults.mockResolvedValue([]);
+      await search().query(query).expect(200);
+      expect(releaseExpiredHolds).toHaveBeenCalledTimes(1);
+      expect(releaseExpiredHolds.mock.invocationCallOrder[0]).toBeLessThan(
+        searchResults.mock.invocationCallOrder.at(-1)!,
+      );
+      releaseExpiredHolds.mockRejectedValueOnce(new Error('busy'));
+      await search().query(query).expect(200);
+    });
 
     it('returns selectable cabins and displays both airport-local times without a login', async () => {
       const flightId = new Types.ObjectId();

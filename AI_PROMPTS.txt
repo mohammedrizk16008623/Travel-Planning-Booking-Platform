@@ -3190,3 +3190,44 @@ and applied the hold cutoff before paginating flight search. Author pages
 request current public trips. Added backend regression checks and a browser
 scenario, and documented Vercel sandbox webhooks in the README.
 ================================================
+
+Date: 2026-12-12
+Student: Amr
+Tool: Claude Code
+Related Requirement: FLT-27, FLT-11, FLT-19, FLT-22, PAY-01, PAY-03, ITN-20,
+BLG-13, GEN-16
+
+Prompt:
+Finish changing a booked flight, then test the whole traveler workflow and
+merge the kiosk payment fix.
+
+How the output was used:
+Added the change page and card payment for a dearer flight, with refunds that
+can cover several charges. Testing every traveler page in a disposable
+sandbox showed the passenger form missing on phones, payments that could not
+be resumed and an old "failed" status after a paid retry; fixed all three.
+Added backend and frontend tests. Payments were checked with a stand-in for
+Stripe. Then replayed a second audit of the checkout: closed the card form
+and kiosk when the hold ends, kept waiting for a payment after a reload or a
+return on a phone, stopped showing a cancelled booking as confirmed, freed
+expired seat holds in flight search (FLT-11) and refreshed blog posts when
+their trip is made private (ITN-20, BLG-13).
+================================================
+
+Date: 2026-12-12
+Student: Amr
+Tool: ChatGPT (Codex)
+Related Requirement: PAY-01, FLT-23, GEN-04
+
+Prompt:
+On deployment the flight kiosk says nothing was charged even though My
+Flights shows confirmed bookings. Do the Stripe console warnings explain it?
+
+How the output was used:
+Traced the message to the restored kiosk page. Changed the return from
+the card form to reload the booking, resume submitted payments in the
+same tab and wait for a verified ticket. Removed the automatic decline on
+Back and added a booking link for slow responses. Kept the hidden canvas
+from blocking fallback payment controls. Added tests for return URLs and
+tab storage and checked the flow with simulated checkout responses.
+================================================

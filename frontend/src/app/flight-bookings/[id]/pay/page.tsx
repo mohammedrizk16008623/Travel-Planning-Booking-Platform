@@ -35,7 +35,7 @@ async function Pay({ params }: { params: Params }) {
   if (!holdOpen(booking)) {
     return (
       <Empty title="This hold has run out">
-        <p className={ui.muted}>Seats are kept for 10 minutes. Nothing was charged; start again from the flight to hold new seats.</p>
+        <p className={ui.muted}>Seats are kept for 10 minutes. If you submitted payment, check the booking status before starting again.</p>
         <Link href={`/flight-bookings/${booking.id}`} className={ui.secondary}>
           View the booking
         </Link>

@@ -32,6 +32,22 @@ export enum PaymentRefundStatus {
 export enum BookingType {
   FLIGHT = 'flight',
   HOTEL = 'hotel',
+  /**
+   * FLT-27: the fare difference of a dearer flight change. `bookingId` is the
+   * flight booking; `holdExpiresAt` says which change the payment is for.
+   */
+  FLIGHT_CHANGE = 'flight_change',
+}
+
+/** The payments that make up what a flight booking cost (FLT-21, FLT-27). */
+export const FLIGHT_PAYMENT_TYPES: readonly BookingType[] = [
+  BookingType.FLIGHT,
+  BookingType.FLIGHT_CHANGE,
+];
+
+/** A fare difference belongs to its flight booking, like the booking's own payment. */
+export function bookingTypeOfPayment(type: BookingType): BookingType {
+  return type === BookingType.FLIGHT_CHANGE ? BookingType.FLIGHT : type;
 }
 
 @Schema({

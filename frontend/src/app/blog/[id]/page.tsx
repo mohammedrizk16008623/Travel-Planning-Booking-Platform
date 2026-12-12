@@ -12,9 +12,8 @@ import type { PostDetail } from "@/features/blog/types";
 import { ui } from "@/features/blog/ui";
 
 /**
- * BLG-02: a published post. Static with background refresh (ISR, section 9):
- * the cached article is shared by every visitor, and likes, comments and the
- * author's actions load per visitor in client components.
+ * BLG-02, BLG-13: render each post on request because an attached itinerary
+ * can become private without any change to the post.
  *
  * A post that is not public (a draft, or hidden by a moderator) is rendered
  * per request with the visitor's login instead (dynamic SSR), so only its

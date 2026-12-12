@@ -4,36 +4,43 @@ import { BookingType } from '../schemas/payment.schema';
 export type BookingPaymentTerms = Pick<
   PayableBooking,
   'amountMinor' | 'currency'
->;
+> & {
+  /** FLT-27: the hold of the flight change the payment was opened for. */
+  holdExpiresAt?: Date;
+};
+
+export type PayableBookingType = 'flight' | 'hotel' | 'flight_change';
 
 export interface BookingPaymentProvider {
   getPayableBooking(
-    bookingType: 'flight' | 'hotel',
+    bookingType: PayableBookingType,
     bookingId: string,
     userId: string,
     lockForPayment?: boolean,
   ): Promise<PayableBooking | null>;
 
   confirmPaidBooking(
-    bookingType: 'flight' | 'hotel',
+    bookingType: PayableBookingType,
     bookingId: string,
     paymentReference: string,
   ): Promise<void>;
 
   expireBookingHold(
-    bookingType: 'flight' | 'hotel',
+    bookingType: PayableBookingType,
     bookingId: string,
   ): Promise<void>;
 
   getBookingForUser(
-    bookingType: 'flight' | 'hotel',
+    bookingType: PayableBookingType,
     bookingId: string,
     userId: string,
   ): Promise<{ bookingId: string; userId: string } | null>;
 
+  /** `paymentHoldExpiresAt` tells one flight change from a later one (FLT-27). */
   getBookingExpirationState(
-    bookingType: 'flight' | 'hotel',
+    bookingType: PayableBookingType,
     bookingId: string,
+    paymentHoldExpiresAt?: Date,
   ): Promise<{
     bookingId: string;
     status: string;

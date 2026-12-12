@@ -16,12 +16,12 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { KioskLink } from "@/components/checkout/kioskRig";
 import type { PassData, ScreenState } from "@/components/checkout/passArt";
 import type { CabinId } from "@/components/scene/cabinShape";
-import { refundStatusText, type PaymentDetails } from "@/features/payments/types";
+import { paymentAfterCard, paymentRefundedInstead, type PaymentDetails } from "@/features/payments/types";
 import { api } from "@/features/platform/client";
 
 import { BoardingPass } from "../components/BoardingPass";
@@ -32,6 +32,7 @@ import type { FlightBookingDetail, FlightConfirmation, FlightTicket } from "../t
 import { TripCheck } from "./TripCheck";
 import { ui } from "../ui";
 import { SceneGuard } from "./SceneGuard";
+import { holdOver, kioskUrl, submittedPayment, trackSubmission } from "./paymentReturn";
 
 const KioskScene = dynamic(() => import("@/components/checkout/KioskScene"), { ssr: false });
 
@@ -154,6 +155,9 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
   const [phase, setPhase] = useState<Phase>(resumePayment ? "waiting" : "review");
   const [stage, setStage] = useState<ScreenState>(resumePayment ? "paying" : "idle");
   const paymentId = resumePayment;
+  const [delayed, setDelayed] = useState(false);
+  // FLT-22: the seats' hold has run out, so no card is taken any more
+  const [out, setOut] = useState(false);
   // The card on the reader came off (the bank has answered)
   const [off, setOff] = useState(false);
   const [ticket, setTicket] = useState<FlightTicket | null>(null);
@@ -198,7 +202,10 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
     l.payEl = payButton.current;
     l.paneEl = glass.current;
     // The seats' hold, counting down on the kiosk's screen
-    const tick = () => (l.form.hold = left(booking.holdExpiresAt ?? null, Date.now()) ?? undefined);
+    const tick = () => {
+      l.form.hold = left(booking.holdExpiresAt ?? null, Date.now()) ?? undefined;
+      setOut(holdOver(booking.holdExpiresAt));
+    };
     tick();
     const clock = setInterval(tick, 1_000);
     return () => clearInterval(clock);
@@ -265,84 +272,89 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
     if (plain && ticket && done.current) done.current.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [plain, ticket]);
 
-  // Paid and confirmed: the real pass goes to the printer, with a beep
-  const confirmed = useCallback(async () => {
-    const result = await api<FlightConfirmation>(`/flight-bookings/${booking.id}/confirmation`);
-    if (!result.ticket) return false;
-    const t = result.ticket;
-    const l = link.current;
-    l.data = passFrom(t.flights[0], leadName(t.passengers.map((p) => p.name)), t.bookingReference, "SHOW THE E-TICKET AT THE AIRPORT");
-    if (l.stage === "idle") l.pay();
-    l.waiting = false;
-    setTicket(t);
-    setOff(true);
-    setPhase("printed");
-    beep(true);
-    return true;
-  }, [booking.id]);
+  // A restored page only tells us that the traveller left the card form.
+  // Re-read the booking on the server, including after browser Back. If the
+  // card was submitted, keep checking that payment until we know its outcome.
+  const sentToPay = useRef(false);
+  useEffect(() => {
+    const restore = () => {
+      const submitted = submittedPayment(booking.id);
+      if (!sentToPay.current && (resumePayment || !submitted)) return;
+      sentToPay.current = false;
+      window.location.replace(kioskUrl(booking.id, submitted));
+    };
+    restore();
+    const shown = (e: PageTransitionEvent) => e.persisted && restore();
+    window.addEventListener("pageshow", shown);
+    return () => window.removeEventListener("pageshow", shown);
+  }, [booking.id, resumePayment]);
 
-  // While the bank answers, ask the backend every few seconds
+  // The booking's own ticket is authoritative, even if payment processing
+  // or notification delivery has not yet finished. Never overlap polls.
   useEffect(() => {
     if (phase !== "waiting" || !paymentId) return;
-    let stop = false;
+    let stopped = false;
+    let timer: number;
+    const accepted = new URLSearchParams(window.location.search).get("redirect_status") === "succeeded";
+    const slow = window.setTimeout(() => setDelayed(true), 15000);
     const look = async () => {
       try {
-        const p = await api<PaymentDetails>(`/payments/${encodeURIComponent(paymentId)}`);
-        if (stop) return;
-        if (p.status === "succeeded" && p.bookingConfirmationStatus === "confirmed") await confirmed();
-        else if (p.status === "failed" || p.status === "canceled" || (p.status === "succeeded" && p.refundStatus && p.refundStatus !== "not_required")) {
-          // Paid after the hold ran out: the backend refunds it in full (PAY-01) instead of confirming
-          setError(
-            p.status === "succeeded"
-              ? `The seats were released before the bank answered, so the booking was not made. ${refundStatusText(p.refundStatus)} Start again from the flight to book.`
-              : "The bank turned the payment down. Nothing was charged; try another card.",
-          );
-          link.current.waiting = false;
-          link.current.again();
+        const result = await api<FlightConfirmation>(`/flight-bookings/${booking.id}/confirmation`);
+        if (stopped) return;
+        const l = link.current;
+        if (result.ticket) {
+          const t = result.ticket;
+          trackSubmission(booking.id, null);
+          l.data = passFrom(t.flights[0], leadName(t.passengers.map((p) => p.name)), t.bookingReference, "SHOW THE E-TICKET AT THE AIRPORT");
+          if (l.stage === "idle") l.pay();
+          l.waiting = false;
+          setTicket(t);
+          setOff(true);
+          setPhase("printed");
+          beep(true);
+          return;
+        }
+        const p = paymentAfterCard(await api<PaymentDetails>(`/payments/${encodeURIComponent(paymentId)}`), accepted);
+        if (stopped) return;
+        if (p.bookingType !== "flight" || p.bookingId !== booking.id || p.paymentId !== paymentId) {
+          window.location.replace(`/flight-bookings/${booking.id}`);
+          return;
+        }
+        if (paymentRefundedInstead(p) || result.status === "Expired" || result.status === "Cancelled") {
+          trackSubmission(booking.id, null);
+          window.location.replace(`/flight-bookings/${booking.id}`);
+          return;
+        }
+        if (p.status === "failed" || p.status === "canceled") {
+          trackSubmission(booking.id, null);
+          setError("This payment failed or was canceled. Check your booking before retrying.");
+          l.waiting = false;
+          l.again();
           setOff(true);
           setPhase("failed");
           beep(false);
+          return;
         }
       } catch {
-        // An unreachable server is not proof of a failed payment
+        // An unreachable server is not proof of a failed payment.
       }
+      if (!stopped) timer = window.setTimeout(look, 2500);
     };
     void look();
-    const timer = setInterval(() => void look(), 2500);
     return () => {
-      stop = true;
-      clearInterval(timer);
+      stopped = true;
+      window.clearTimeout(timer);
+      window.clearTimeout(slow);
     };
-  }, [phase, paymentId, confirmed]);
-
-  // Gone to the payment page and come back with the browser's Back, no
-  // payment made: Next keeps this page as it was left (cacheComponents keeps
-  // it hidden, not unmounted), card on the reader. Its effects run again when
-  // it shows, so this one treats the payment as declined: the card comes off,
-  // the sad beep, and Pay by card works again. A page loaded afresh starts
-  // with nothing sent, so this does nothing then.
-  const sentToPay = useRef(false);
-  useEffect(() => {
-    const back = () => {
-      if (!sentToPay.current) return;
-      sentToPay.current = false;
-      if (link.current.stage !== "idle") link.current.again();
-      link.current.waiting = false;
-      setError("The payment was not finished, so nothing was charged. Tap Pay by card to try again.");
-      setOff(true);
-      setPhase("failed");
-      beep(false);
-    };
-    back();
-    // A full page brought back from the browser's cache
-    const shown = (e: PageTransitionEvent) => e.persisted && back();
-    window.addEventListener("pageshow", shown);
-    return () => window.removeEventListener("pageshow", shown);
-  }, []);
+  }, [booking.id, paymentId, phase]);
 
   /** The card comes down onto the reader, then on to the payment page */
   function pay() {
     if (phase === "card") return;
+    if (holdOver(booking.holdExpiresAt)) {
+      setOut(true);
+      return;
+    }
     setError(null);
     setOff(false);
     setPhase("card");
@@ -381,7 +393,7 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
             ref={payButton}
             type="button"
             aria-label={phase === "failed" ? `Try another card: pay ${total}` : `Pay ${total} by card`}
-            disabled={!live || !(phase === "review" || phase === "failed")}
+            disabled={!live || out || !(phase === "review" || phase === "failed")}
             onClick={pay}
             onFocus={() => (link.current.form.focus = "pay")}
             onBlur={() => (link.current.form.focus = null)}
@@ -421,17 +433,25 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
                 ? plain
                   ? "Your boarding passes are below."
                   : "Take your boarding pass from the kiosk."
-                : phase === "card"
-                  ? "Reading the card…"
-                  : phase === "waiting"
-                    ? "Checking the payment with the bank…"
-                    : phase === "failed"
-                      ? `Tap Pay by card${plain ? "" : " on the kiosk's screen"} to try another card.`
-                      : plain
-                        ? "Check your trip, then tap Pay by card."
-                        : "Check your trip on the kiosk, then tap Pay by card on its screen."}
+                : out && (phase === "review" || phase === "failed")
+                  ? "The hold on your seats has run out. Start again from the flight."
+                  : phase === "card"
+                    ? "Reading the card…"
+                    : phase === "waiting"
+                      ? "Checking the payment with the bank…"
+                      : phase === "failed"
+                        ? `Tap Pay by card${plain ? "" : " on the kiosk's screen"} to try another card.`
+                        : plain
+                          ? "Check your trip, then tap Pay by card."
+                          : "Check your trip on the kiosk, then tap Pay by card on its screen."}
             </span>
           </p>
+          {phase === "waiting" && delayed && (
+            <p role="status" className="mt-3 max-w-sm text-sm">
+              Still checking. Please don’t pay again.{" "}
+              <Link href={`/flight-bookings/${booking.id}`} className="underline">View booking status</Link>
+            </p>
+          )}
           {/* FLT-21: the kiosk's screen holds the lead name and total; the
               whole trip (every leg, passenger and bag) opens here */}
           {!plain && live && (phase === "review" || phase === "failed") && (
@@ -487,7 +507,7 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
             {error && <p className={`${ui.note} mt-4`}>{error}</p>}
             <div className="mt-5">
               {phase === "review" || phase === "failed" ? (
-                <button type="button" className="btn-slant" onClick={pay}>
+                <button type="button" className="btn-slant" disabled={out} onClick={pay}>
                   <span>{phase === "failed" ? "Try another card" : "Pay by card"}</span>
                 </button>
               ) : phase === "card" ? (

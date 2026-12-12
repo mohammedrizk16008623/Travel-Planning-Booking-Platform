@@ -5,7 +5,12 @@ import { Model, Types } from 'mongoose';
 import { HotelBooking } from '../../hotel-bookings/schemas/hotel-booking.schema';
 import { FlightBooking } from '../../flight-bookings/schemas/flight-booking.schema';
 import { BookingType } from '../schemas/payment.schema';
-import { BookingRefund, BookingRefundStatus } from './booking-refund.schema';
+import { BookingRefund } from './booking-refund.schema';
+import {
+  baseReason,
+  publicRefundStatus,
+  refundPartsFilter,
+} from './refund-parts';
 
 @Injectable()
 export class RefundDetailsService {
@@ -49,22 +54,22 @@ export class RefundDetailsService {
       throw new NotFoundException('Refund not found');
     }
 
-    const status =
-      refund.status === BookingRefundStatus.SUCCEEDED
-        ? 'Refunded'
-        : refund.status === BookingRefundStatus.FAILED
-          ? 'Failed'
-          : 'Pending';
+    // FLT-27: one refund to the traveller, even when it went back to two
+    // charges. Only flight bookings can have more than one.
+    const parts =
+      refund.bookingType === BookingType.FLIGHT
+        ? await this.refunds.find(refundPartsFilter(refund)).exec()
+        : [refund];
 
     return {
       id: refund._id.toString(),
       bookingType: refund.bookingType,
       bookingId: refund.bookingId,
       paymentId: refund.paymentId.toString(),
-      reason: refund.reason,
-      amountMinor: refund.amountMinor,
+      reason: baseReason(refund.reason),
+      amountMinor: parts.reduce((sum, part) => sum + part.amountMinor, 0),
       currency: refund.currency,
-      status,
+      status: publicRefundStatus(parts.map((part) => part.status)),
       stripeRefundId: refund.stripeRefundId ?? null,
       createdAt: refund.createdAt,
       updatedAt: refund.updatedAt,

@@ -35,6 +35,7 @@ import { JourneyKiosk } from "./JourneyKiosk";
 import { RouteChart } from "./RouteChart";
 import { SceneGuard } from "./SceneGuard";
 import { draftProblems, emptyDraft, PassengerCard, PoliciesCard, type Draft } from "./PassengerCard";
+import { checkoutUrl, submittedPayment } from "./paymentReturn";
 import { passengerBody } from "../passengerRules";
 import type { JourneyLink, Leg, Scene, SeatMap, SeatShow } from "./types";
 
@@ -95,10 +96,16 @@ export function Journey({
   // The classic pages: the cabin cards, or the booking's own next page
   useEffect(() => {
     if (mode !== "classic" || !resumed) return;
+    // Back from paying (PAY-01): wait for that payment, not the review again
+    const submitted = paymentId ?? submittedPayment(resumed.id);
+    if (submitted) {
+      router.replace(checkoutUrl(resumed.id, submitted, window.location.search));
+      return;
+    }
     router.replace(resumed.detailsSubmittedAt ? `/flight-bookings/${resumed.id}/review` : `/flight-bookings/${resumed.id}/passengers`);
-  }, [mode, resumed, router]);
+  }, [mode, resumed, paymentId, router]);
 
-  if (mode === null) return <div className="journey-stage grid place-items-center text-sm font-semibold text-navy/70">Getting the plane ready…</div>;
+  if (mode === null) return <div className="booking-stage grid place-items-center text-sm font-semibold text-navy/70">Getting the plane ready…</div>;
   if (mode === "classic")
     return resumed ? (
       <p className={`${ui.page} ${ui.muted}`}>Taking you to your booking…</p>
@@ -499,7 +506,7 @@ function Journey3D({
 
   return (
     <div className="journey">
-      <section ref={stage} className="journey-stage relative overflow-clip" aria-label="Your booking, on the plane">
+      <section ref={stage} className="booking-stage relative overflow-clip" aria-label="Your booking, on the plane">
         <div ref={host} className="absolute inset-0 select-none">
           <SceneGuard>
             <JourneyScene link={link} host={host} paused={false} />
@@ -573,7 +580,7 @@ function Journey3D({
             {chosenCabin && (
               <div className="journey-go" data-going={busy ? "" : undefined}>
                 <button type="button" className="ticket-button" disabled={busy || !!travellerProblem} onClick={goOn}>
-                  <span className="ticket-stub">
+                  <span className="fare-stub">
                     <span className="block text-[0.6rem] font-bold uppercase tracking-[0.16em] text-navy/70">{legs.length > 1 ? (active === 0 ? "Outbound" : "Return") : "Your cabin"}</span>
                     <span className="block font-display text-base font-extrabold italic leading-tight">{chosenCabin.cabinClass}</span>
                     <span className="block text-[0.65rem] font-bold uppercase tracking-[0.12em] text-navy/80">{money(chosenCabin.price, chosenCabin.currency)}</span>
@@ -709,7 +716,7 @@ function Journey3D({
                     const seat = lap ? null : legPicks[i] ?? null;
                     const kind = seat ? seatKind(seat, map?.seatLetters) : "";
                     return (
-                      <li key={i} className="manifest-row" data-on={isCur ? "" : undefined}>
+                      <li key={i} className="traveller-row" data-on={isCur ? "" : undefined}>
                         <button type="button" disabled={lap} onClick={() => setCur(i)} className="min-w-0 flex-1 text-left">
                           <span className="block text-[0.65rem] font-bold uppercase tracking-[0.12em] text-navy/60">{PASSENGER_LABEL[t]}</span>
                           <span className="block truncate font-display text-lg font-extrabold italic leading-tight tracking-[-0.02em] text-navy">{name || `Passenger ${i + 1}`}</span>
@@ -793,7 +800,7 @@ function Journey3D({
             {/* One ticket, torn in two: back on the stub, on along the rest */}
             <div className="journey-nav">
               <div className="ticket-button ticket-split" role="group" aria-label="Seats">
-                <button type="button" className="ticket-stub ticket-half" disabled={busy} onClick={backFromSeats}>
+                <button type="button" className="fare-stub ticket-half" disabled={busy} onClick={backFromSeats}>
                   <span className="ticket-arrow ticket-arrow-back" aria-hidden>
                     ←
                   </span>

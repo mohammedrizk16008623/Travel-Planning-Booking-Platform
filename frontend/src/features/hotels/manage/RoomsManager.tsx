@@ -37,6 +37,8 @@ function NumberInputs({ room }: { room?: ManagedRoom }) {
 export function AddRoomForm({ hotelId, currency }: { hotelId: string; currency: string }) {
   const { busy, error, success, run, setError } = useAction();
 
+  const roomError = error && /room number|roomNumber|already exists in this hotel/i.test(error) ? error : null;
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -56,7 +58,13 @@ export function AddRoomForm({ hotelId, currency }: { hotelId: string; currency: 
     <form onSubmit={submit} className={`${ui.card} flex flex-col gap-4`} aria-labelledby="add-room">
       <h2 id="add-room" className={ui.subtitle}>Add a room</h2>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <label className={ui.label}>Room number or name<input name="roomNumber" required maxLength={40} className={ui.input} /></label>
+        <div>
+          <label className={ui.label} htmlFor="new-room-number">Room number or name</label>
+          <input id="new-room-number" name="roomNumber" required maxLength={40} className={ui.input}
+            aria-invalid={!!roomError} aria-describedby={roomError ? "new-room-number-error" : undefined}
+            onChange={() => { if (roomError) setError(null); }} />
+          {roomError && <p role="alert" id="new-room-number-error" className={ui.error}>{roomError}</p>}
+        </div>
         <label className={ui.label}>
           Type
           <select name="type" required defaultValue="Double" className={ui.input}>
@@ -66,7 +74,7 @@ export function AddRoomForm({ hotelId, currency }: { hotelId: string; currency: 
         <NumberInputs />
       </div>
       <p className={ui.muted}>Prices are in {currency}. Room numbers must be unique within your hotel.</p>
-      <Status error={error} success={success} />
+      <Status error={roomError ? null : error} success={roomError ? null : success} />
       <div><button type="submit" disabled={busy} className={ui.primary}><span>{busy ? "Adding…" : "Add room"}</span></button></div>
     </form>
   );
@@ -82,6 +90,9 @@ const RANGE_ACTIONS: { value: RangeAction; label: string; help: string }[] = [
 function RangeForm({ hotelId, room }: { hotelId: string; room: ManagedRoom }) {
   const { busy, error, success, run, setError } = useAction();
   const [action, setAction] = useState<RangeAction>("open");
+  const endId = `room-${room._id}-end`;
+  const dateError = error && /end date|endDate|both dates/i.test(error) ? error : null;
+  const clearDateError = () => { if (dateError) setError(null); };
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -112,12 +123,17 @@ function RangeForm({ hotelId, room }: { hotelId: string; room: ManagedRoom }) {
             {RANGE_ACTIONS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
           </select>
         </label>
-        <label className={ui.label}>From<input type="date" name="startDate" required defaultValue={isoDay(1)} className={ui.input} /></label>
-        <label className={ui.label}>To (last check-out)<input type="date" name="endDate" required defaultValue={isoDay(31)} className={ui.input} /></label>
+        <label className={ui.label}>From<input type="date" name="startDate" required onChange={clearDateError} defaultValue={isoDay(1)} className={ui.input} /></label>
+        <div>
+          <label className={ui.label} htmlFor={endId}>To (last check-out)</label>
+          <input id={endId} type="date" name="endDate" required defaultValue={isoDay(31)} className={ui.input}
+            aria-invalid={!!dateError} aria-describedby={dateError ? `${endId}-error` : undefined} onChange={clearDateError} />
+          {dateError && <p role="alert" id={`${endId}-error`} className={ui.error}>{dateError}</p>}
+        </div>
       </div>
       {action === "block" && <label className={ui.label}>Reason <span className="normal-case tracking-normal text-navy/50">(optional)</span><input name="reason" maxLength={200} placeholder="Maintenance" className={ui.input} /></label>}
       <p className={ui.muted}>{RANGE_ACTIONS.find((a) => a.value === action)?.help}</p>
-      <Status error={error} success={success} />
+      <Status error={dateError ? null : error} success={dateError ? null : success} />
       <div><button type="submit" disabled={busy} className={action === "block" ? ui.danger : ui.button}>{busy ? "Saving…" : RANGE_ACTIONS.find((a) => a.value === action)?.label}</button></div>
     </form>
   );

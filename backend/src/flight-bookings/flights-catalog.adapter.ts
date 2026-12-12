@@ -12,6 +12,7 @@ import {
   RefAirport,
   RefCity,
 } from '../itineraries/schemas/reference-data.schema';
+import { baggageRules, cancellationTiers } from '../flights/flight-policies';
 import { CabinClass } from './flight-bookings.constants';
 import type {
   AirportInfo,
@@ -104,22 +105,11 @@ export class FlightsCatalogAdapter implements FlightCatalogPort {
           child: cabin.price,
           infant: cabin.price * INFANT_FARE_SHARE,
         },
-        baggage: {
-          includedBags: cabin.freeBaggageAllowance,
-          maxKgPerBag: cabin.maxWeightPerBagKg,
-          // FLT-08: no baggage policy means no extra bags can be bought.
-          extraBagPrice: policy?.extraBagPrice ?? 0,
-          maxExtraBags: policy?.maxExtraBagsPerPassenger ?? 0,
-        },
+        baggage: baggageRules(cabin, policy),
       })),
       // Snapshots use hours so bookings created with the existing shape
       // retain their agreed thresholds.
-      cancellationTiers: (airline.cancellationPolicy?.tiers ?? []).map(
-        ({ daysBeforeDeparture, refundPercentage }) => ({
-          hoursBeforeDeparture: daysBeforeDeparture * 24,
-          refundPercentage,
-        }),
-      ),
+      cancellationTiers: cancellationTiers(airline.cancellationPolicy),
     };
   }
 

@@ -6,7 +6,9 @@ import type Stripe from 'stripe';
 
 import {
   BookingType,
+  FLIGHT_PAYMENT_TYPES,
   Payment,
+  PaymentDocument,
   PaymentRefundStatus,
   PaymentStatus,
 } from '../schemas/payment.schema';
@@ -17,6 +19,11 @@ import {
   BookingRefundStatus,
 } from './booking-refund.schema';
 import { RefundAuthorizationService } from './refund-authorization.service';
+import {
+  partReason,
+  publicRefundStatus,
+  refundPartsFilter,
+} from './refund-parts';
 
 export const REFUNDS_STRIPE = 'REFUNDS_STRIPE';
 export type StripeProvider = () => Stripe;
@@ -40,12 +47,6 @@ export interface RefundPortImpl {
 
 const LOCK_MS = 30_000;
 
-function publicStatus(status: BookingRefundStatus): RefundOutcome['status'] {
-  if (status === BookingRefundStatus.SUCCEEDED) return 'Refunded';
-  if (status === BookingRefundStatus.FAILED) return 'Failed';
-  return 'Pending';
-}
-
 @Injectable()
 export class BookingRefundsService {
   private readonly logger = new Logger(BookingRefundsService.name);
@@ -66,11 +67,53 @@ export class BookingRefundsService {
     };
   }
 
-  private result(refund: BookingRefundDocument): RefundOutcome {
+  /** The refund already made for this reason, all its parts together. */
+  private async previousRefund(key: {
+    bookingType: BookingType;
+    bookingId: string;
+    reason: string;
+  }): Promise<RefundOutcome | null> {
+    const parts = await this.refunds
+      .find(refundPartsFilter(key))
+      .sort({ _id: 1 })
+      .exec();
+    if (parts.length === 0) return null;
+    const first = parts.find((part) => part.reason === key.reason) ?? parts[0];
     return {
-      status: publicStatus(refund.status),
-      refundId: refund._id.toString(),
+      status: publicRefundStatus(parts.map((part) => part.status)),
+      refundId: first._id.toString(),
     };
+  }
+
+  /**
+   * How much of the refund comes from each charge: one charge when it can
+   * cover all of it, otherwise several (FLT-27). Null when they cannot.
+   */
+  private async split(
+    payments: PaymentDocument[],
+    amountMinor: number,
+  ): Promise<{ payment: PaymentDocument; amountMinor: number }[] | null> {
+    // reserveRefund checks the balance of a single charge under its lock.
+    if (payments.length === 1) return [{ payment: payments[0], amountMinor }];
+
+    const charges: { payment: PaymentDocument; left: number }[] = [];
+    for (const payment of payments) {
+      const left =
+        payment.amountMinor - (await this.allocatedAmount(payment._id));
+      if (left > 0) charges.push({ payment, left });
+    }
+    const whole = charges.find(({ left }) => left >= amountMinor);
+    if (whole) return [{ payment: whole.payment, amountMinor }];
+
+    const parts: { payment: PaymentDocument; amountMinor: number }[] = [];
+    let rest = amountMinor;
+    for (const { payment, left } of charges) {
+      if (rest === 0) break;
+      const part = Math.min(left, rest);
+      parts.push({ payment, amountMinor: part });
+      rest -= part;
+    }
+    return rest === 0 ? parts : null;
   }
 
   private async acquirePaymentLock(paymentId: Types.ObjectId) {
@@ -217,42 +260,45 @@ export class BookingRefundsService {
       reason,
     };
 
-    const existing = await this.refunds.findOne(key).exec();
+    const existing = await this.previousRefund(key);
 
     // Existing attempts are never sent again directly.
     // A recovery service must first establish the Stripe outcome.
     if (existing) {
-      return this.result(existing);
+      return existing;
     }
 
-    const payment = await this.payments
-      .findOne({
-        bookingType,
+    // The booking's own payment first, then the fare differences paid for
+    // dearer flight changes (FLT-27). A charge refunded on its own, because
+    // its hold had lapsed, has nothing left to give back.
+    const payments = await this.payments
+      .find({
+        bookingType: {
+          $in:
+            bookingType === BookingType.FLIGHT
+              ? FLIGHT_PAYMENT_TYPES
+              : [bookingType],
+        },
         bookingId: input.bookingId,
         status: PaymentStatus.SUCCEEDED,
         stripePaymentIntentId: { $type: 'string' },
+        refundStatus: { $in: [PaymentRefundStatus.NOT_REQUIRED, null] },
       })
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: 1 })
       .exec();
 
-    if (!payment?.stripePaymentIntentId) {
+    if (payments.length === 0) {
       this.logger.warn(
-        `Refund ineligible: no successful payment for ${bookingType}:${input.bookingId}`,
+        `Refund ineligible: no refundable payment for ${bookingType}:${input.bookingId}`,
       );
       return { status: 'Failed' };
     }
 
-    if (
-      payment.refundStatus &&
-      payment.refundStatus !== PaymentRefundStatus.NOT_REQUIRED
-    ) {
-      return { status: 'Failed' };
-    }
-
+    const currency = payments[0].currency;
     let amountMinor: number;
 
     try {
-      amountMinor = toStripeMinorUnits(input.amount, payment.currency);
+      amountMinor = toStripeMinorUnits(input.amount, currency);
     } catch {
       return { status: 'Failed' };
     }
@@ -261,31 +307,61 @@ export class BookingRefundsService {
       return { status: 'Failed' };
     }
 
-    let record: BookingRefundDocument;
-
     await this.authorization.assertAuthorized(
       bookingType,
       input,
-      payment.currency,
+      currency,
       amountMinor,
     );
 
+    const parts = await this.split(payments, amountMinor);
+    const reserved: {
+      record: BookingRefundDocument;
+      payment: PaymentDocument;
+    }[] = [];
+
     try {
-      record = await this.reserveRefund(
-        payment,
-        bookingType,
-        input,
-        reason,
-        amountMinor,
-      );
+      if (!parts || parts.some((p) => p.payment.currency !== currency)) {
+        throw new ConflictException(
+          'Refund exceeds the remaining refundable balance',
+        );
+      }
+      // Every part is recorded before the first one is sent to Stripe.
+      for (const [index, part] of parts.entries()) {
+        reserved.push({
+          payment: part.payment,
+          record: await this.reserveRefund(
+            part.payment,
+            bookingType,
+            input,
+            partReason(reason, index),
+            part.amountMinor,
+          ),
+        });
+      }
     } catch (error) {
       if (error instanceof ConflictException) {
         this.logger.warn(error.message);
-        return { status: 'Failed' };
+        return (await this.previousRefund(key)) ?? { status: 'Failed' };
       }
       throw error;
     }
 
+    const statuses: BookingRefundStatus[] = [];
+    for (const { record, payment } of reserved) {
+      statuses.push(await this.sendToStripe(record, payment));
+    }
+    return {
+      status: publicRefundStatus(statuses),
+      refundId: reserved[0].record._id.toString(),
+    };
+  }
+
+  /** Sends one recorded refund to Stripe, at most once, and saves the outcome. */
+  private async sendToStripe(
+    record: BookingRefundDocument,
+    payment: PaymentDocument,
+  ): Promise<BookingRefundStatus> {
     // READY -> REQUESTING is a single atomic claim.
     // The losing process must not submit a second Stripe operation.
     const claimed = await this.refunds
@@ -305,7 +381,7 @@ export class BookingRefundsService {
 
     if (!claimed) {
       const current = await this.refunds.findById(record._id).exec();
-      return current ? this.result(current) : { status: 'Pending' };
+      return current?.status ?? BookingRefundStatus.PENDING;
     }
 
     let stripeRefund: Stripe.Refund;
@@ -317,9 +393,9 @@ export class BookingRefundsService {
           amount: claimed.amountMinor,
           metadata: {
             localRefundId: claimed._id.toString(),
-            bookingType,
-            bookingId: input.bookingId,
-            reason,
+            bookingType: claimed.bookingType,
+            bookingId: claimed.bookingId,
+            reason: claimed.reason,
             paymentId: payment._id.toString(),
           },
         },
@@ -346,10 +422,7 @@ export class BookingRefundsService {
         )
         .exec();
 
-      return {
-        status: 'Pending',
-        refundId: claimed._id.toString(),
-      };
+      return BookingRefundStatus.RECONCILIATION_REQUIRED;
     }
 
     const stripeStatus = stripeRefund.status;
@@ -378,9 +451,6 @@ export class BookingRefundsService {
       )
       .exec();
 
-    return {
-      status: publicStatus(status),
-      refundId: claimed._id.toString(),
-    };
+    return status;
   }
 }

@@ -27,7 +27,8 @@ export interface PaymentSession {
 
 export interface PaymentDetails {
   paymentId: string;
-  bookingType: BookingType;
+  /** "flight_change": the fare difference of a flight change (FLT-27) */
+  bookingType: BookingType | "flight_change";
   bookingId: string;
   amountMinor: number;
   currency: string;
@@ -58,6 +59,20 @@ export function paymentConfirmed(
     payment.status === "succeeded" &&
     payment.bookingConfirmationStatus === "confirmed"
   );
+}
+
+/**
+ * PAY-01: the payment as it stands once Stripe has taken the card. "failed"
+ * is then what an earlier card left behind: Stripe's word on this one has not
+ * reached the backend yet, so the payment is still being processed.
+ */
+export function paymentAfterCard(
+  payment: PaymentDetails,
+  accepted: boolean,
+): PaymentDetails {
+  return accepted && payment.status === "failed"
+    ? { ...payment, status: "processing" }
+    : payment;
 }
 
 /**
