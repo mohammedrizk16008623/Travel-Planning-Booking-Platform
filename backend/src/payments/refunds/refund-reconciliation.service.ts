@@ -6,7 +6,11 @@ import type Stripe from 'stripe';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { HotelBooking } from '../../hotel-bookings/schemas/hotel-booking.schema';
 import { FlightBooking } from '../../flight-bookings/schemas/flight-booking.schema';
-import { BookingType, Payment } from '../schemas/payment.schema';
+import {
+  BookingType,
+  bookingTypeOfPayment,
+  Payment,
+} from '../schemas/payment.schema';
 import { toStripeMinorUnits } from '../stripe-booking-money';
 import {
   BookingRefund,
@@ -15,6 +19,11 @@ import {
 } from './booking-refund.schema';
 import { REFUNDS_STRIPE } from './booking-refunds.service';
 import type { StripeProvider } from './booking-refunds.service';
+import {
+  baseReason,
+  publicRefundStatus,
+  refundPartsFilter,
+} from './refund-parts';
 import { HotelBookingStatus } from '../../hotel-bookings/hotel-bookings.constants';
 import { FlightBookingStatus } from '../../flight-bookings/flight-bookings.constants';
 
@@ -124,20 +133,29 @@ export class RefundReconciliationService {
   private async syncBooking(
     record: BookingRefundDocument,
   ): Promise<string | null> {
-    const status = this.publicStatus(record.status);
-
     if (!Types.ObjectId.isValid(record.bookingId)) {
       return null;
     }
 
     const bookingId = new Types.ObjectId(record.bookingId);
 
+    // The booking shows one refund, also when it came from several charges.
+    const parts = await this.refunds
+      .find(refundPartsFilter(record))
+      .sort({ _id: 1 })
+      .exec();
+    const status = publicRefundStatus(parts.map((part) => part.status));
+    const reason = baseReason(record.reason);
+    const refundId = (
+      parts.find((part) => part.reason === reason) ?? record
+    )._id.toString();
+
     if (record.bookingType === BookingType.HOTEL) {
       const booking = await this.hotels.findById(bookingId).exec();
 
       if (!booking) return null;
 
-      if (record.reason === 'cancellation') {
+      if (reason === 'cancellation') {
         await this.hotels
           .updateOne(
             {
@@ -147,7 +165,7 @@ export class RefundReconciliationService {
             {
               $set: {
                 refundStatus: status,
-                refundId: record._id.toString(),
+                refundId,
               },
             },
           )
@@ -162,7 +180,7 @@ export class RefundReconciliationService {
 
       if (!booking) return null;
 
-      if (record.reason === 'cancellation') {
+      if (reason === 'cancellation') {
         await this.flights
           .updateOne(
             {
@@ -172,13 +190,13 @@ export class RefundReconciliationService {
             {
               $set: {
                 refundStatus: status,
-                refundId: record._id.toString(),
+                refundId,
               },
             },
           )
           .exec();
       } else {
-        const match = /^change:(\d+)$/.exec(record.reason);
+        const match = /^change:(\d+)$/.exec(reason);
 
         if (match) {
           const index = Number(match[1]);
@@ -194,7 +212,7 @@ export class RefundReconciliationService {
                 {
                   $set: {
                     [`changes.${index}.refundStatus`]: status,
-                    [`changes.${index}.refundId`]: record._id.toString(),
+                    [`changes.${index}.refundId`]: refundId,
                   },
                 },
               )
@@ -267,7 +285,7 @@ export class RefundReconciliationService {
         : refund.payment_intent?.id;
     if (
       !payment?.stripePaymentIntentId ||
-      payment.bookingType !== record.bookingType ||
+      bookingTypeOfPayment(payment.bookingType) !== record.bookingType ||
       payment.bookingId !== record.bookingId ||
       payment.stripePaymentIntentId !== intent ||
       refund.amount !== record.amountMinor ||

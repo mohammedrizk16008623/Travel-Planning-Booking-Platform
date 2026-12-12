@@ -3,7 +3,7 @@
 
 /* The stage runs up under the navbar and the section links (Journey measures
    how far as --journey-lift), so its sky is the page's sky, with no seam */
-.journey-stage {
+.booking-stage {
   --lift: var(--journey-lift, 0px);
   --stage-h: max(38rem, 100svh);
   height: var(--stage-h);
@@ -12,15 +12,15 @@
   /* Painted sky until the 3D one has compiled */
   background: linear-gradient(var(--color-sky-deep), var(--color-sky) 45%, #a9c8e8 80%, #f3dcc0);
 }
-nav:has(~ #main-content .journey-stage) {
+nav:has(~ #main-content .booking-stage) {
   position: relative;
   z-index: 20;
 }
-.journey-stage:has(.terminal-wall) {
+.booking-stage:has(.terminal-wall) {
   height: auto;
   min-height: var(--stage-h);
 }
-.journey-stage > div:first-child {
+.booking-stage > div:first-child {
   height: var(--stage-h);
   bottom: auto;
 }
@@ -300,7 +300,7 @@ nav:has(~ #main-content .journey-stage) {
 .ticket-button:disabled {
   opacity: 0.7;
 }
-.ticket-stub {
+.fare-stub {
   padding: 0.55rem 1.1rem 0.55rem 1.3rem;
   text-align: left;
   border-right: 2px dashed color-mix(in srgb, var(--color-navy) 45%, transparent);
@@ -348,7 +348,7 @@ nav:has(~ #main-content .journey-stage) {
   translate: -0.25rem 0;
 }
 /* The stub here is a button too: the same italic caps as the rest, smaller */
-.ticket-split .ticket-stub {
+.ticket-split .fare-stub {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -504,7 +504,7 @@ nav:has(~ #main-content .journey-stage) {
   margin-inline: -1.1rem;
   border-top: 1px solid color-mix(in srgb, var(--color-navy) 20%, transparent);
 }
-.manifest-row {
+.traveller-row {
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -512,7 +512,7 @@ nav:has(~ #main-content .journey-stage) {
   border-left: 3px solid transparent;
   border-bottom: 1px solid color-mix(in srgb, var(--color-navy) 20%, transparent);
 }
-.manifest-row[data-on] {
+.traveller-row[data-on] {
   border-left-color: var(--color-magenta);
   background: var(--color-cream);
 }
@@ -840,6 +840,11 @@ nav:has(~ #main-content .journey-stage) {
   padding: calc(var(--lift) + 2rem) max(1.25rem, 5vw) 2rem;
   background: var(--color-sky);
 }
+/* Keep the canvas sized while it loads, but leave fallback controls clickable. */
+.terminal-hall[data-flat] .terminal-kiosk {
+  visibility: hidden;
+  pointer-events: none;
+}
 .terminal-hall[data-flat] .terminal-title {
   position: static;
   width: auto;
@@ -850,11 +855,15 @@ nav:has(~ #main-content .journey-stage) {
   translate: 0 0;
 }
 .terminal-flat {
+  grid-row: 2;
   width: 100%;
   max-width: 30rem;
   padding: 1.25rem;
 }
 @media (min-width: 48rem) {
+  .terminal-hall[data-flat] .terminal-flat {
+    grid-area: 1 / 2;
+  }
   .terminal-hall[data-flat] {
     grid-template-columns: minmax(0, 34rem) minmax(0, 30rem);
     justify-content: center;

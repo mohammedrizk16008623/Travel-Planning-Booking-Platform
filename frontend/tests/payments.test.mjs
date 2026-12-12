@@ -4,6 +4,7 @@ import test from "node:test";
 
 import {
   canStartPayment,
+  paymentAfterCard,
   paymentConfirmed,
   paymentNeedsAttention,
   formatPaymentAmount,
@@ -159,4 +160,12 @@ test("currency formatting converts minor units", () => {
     formatPaymentAmount(150000, "EGP"),
     expected,
   );
+});
+
+test("a card taken after a declined one is processing, not failed", () => {
+  const failed = payment({ status: "failed" });
+  assert.equal(paymentAfterCard(failed, true).status, "processing");
+  assert.equal(paymentAfterCard(failed, false).status, "failed");
+  const paid = payment({ status: "succeeded" });
+  assert.equal(paymentAfterCard(paid, true), paid);
 });

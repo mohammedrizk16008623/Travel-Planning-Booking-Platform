@@ -24,3 +24,16 @@ export function holdOpen(booking: FlightBookingDetail): boolean {
 export function hasDeparted(booking: FlightBookingDetail): boolean {
   return new Date(booking.segments[0].departureTime).getTime() <= Date.now();
 }
+
+/** FLT-27: the legs that can still be changed (departing more than 10 minutes from now). */
+export function changeableLegs(booking: FlightBookingDetail): ("outbound" | "return")[] {
+  const soonest = Date.now() + 10 * 60_000;
+  return booking.segments.flatMap((segment, index) =>
+    new Date(segment.departureTime).getTime() > soonest ? [index === 1 ? ("return" as const) : ("outbound" as const)] : [],
+  );
+}
+
+/** Today's date (UTC), for a date picker's minimum */
+export function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}

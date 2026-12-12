@@ -22,6 +22,7 @@ import type {
 import {
   canStartPayment,
   formatPaymentAmount,
+  paymentAfterCard,
   paymentConfirmed,
   paymentNeedsAttention,
   paymentRefundedInstead,
@@ -48,8 +49,11 @@ export function PaymentCheckout({
     useState<BookingPolicies | null>(null);
   const [session, setSession] =
     useState<PaymentSession | null>(null);
-  const [payment, setPayment] =
+  const [latest, setPayment] =
     useState<PaymentDetails | null>(null);
+  // Stripe took the card: see paymentAfterCard
+  const [accepted, setAccepted] = useState(false);
+  const payment = latest && paymentAfterCard(latest, accepted);
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -142,6 +146,9 @@ export function PaymentCheckout({
           setSubmitted(
             returnedFromStripe ||
             existing.status === "succeeded",
+          );
+          setAccepted(
+            params.get("redirect_status") === "succeeded",
           );
         }
       } catch (cause) {
@@ -310,6 +317,7 @@ export function PaymentCheckout({
 
       setSession(retried);
       setSubmitted(false);
+      setAccepted(false);
       await refreshPayment(retried.paymentId);
     } catch (cause) {
       setError(errorMessage(cause));
@@ -571,6 +579,7 @@ export function PaymentCheckout({
                 onSubmitted={() => {
                   setSession(null);
                   setSubmitted(true);
+                  setAccepted(true);
                 }}
                 onError={setError}
               />

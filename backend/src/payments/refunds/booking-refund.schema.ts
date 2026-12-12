@@ -27,7 +27,10 @@ export class BookingRefund {
   @Prop({ type: String, required: true })
   bookingId!: string;
 
-  /** 'cancellation', or e.g. 'change:0' for the first flight change. */
+  /**
+   * 'cancellation', or e.g. 'change:0' for the first flight change. A refund
+   * spread over several charges adds '#2', '#3' (see refund-parts.ts).
+   */
   @Prop({ type: String, required: true })
   reason!: string;
 

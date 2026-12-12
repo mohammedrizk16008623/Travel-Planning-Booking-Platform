@@ -177,7 +177,7 @@ Optional per section 12 of the brief; built after the mandatory set.
 |---|---|---|---|
 | ACC-02 | Email verification | `POST /api/auth/register`<br>`POST /api/auth/resend-verification`<br>`GET /api/auth/verify-email`<br>`POST /api/auth/verify-email` | Done |
 | ACC-07 | Email-based forgotten-password recovery | `POST /api/auth/forgot-password`<br>`POST /api/auth/reset-password` | Done |
-| FLT-27 | Flight booking change | `PATCH /api/flight-bookings/{id}/change-flight` | Done |
+| FLT-27 | Flight booking change, with the fare difference paid or refunded | `PATCH /api/flight-bookings/{id}/change-flight`<br>`POST /api/payments` (`flight_change`) | Done |
 | FLT-28 | Seat selection | `PATCH /api/flight-bookings/{id}/seat`<br>`GET /api/flight-bookings/{id}/seats` | Done |
 | HTL-26 | Hotel moderator replies to reviews | `POST /api/reviews/{id}/reply` | Done |
 | ITN-27 | Attach confirmed bookings to an itinerary | `POST /api/itineraries/{id}/bookings` | Done |
