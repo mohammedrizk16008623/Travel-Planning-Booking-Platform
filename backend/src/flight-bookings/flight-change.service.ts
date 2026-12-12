@@ -18,6 +18,8 @@ import {
   HOLD_MINUTES,
 } from './flight-bookings.constants';
 import type { RefundPort } from './flight-bookings.constants';
+import type { BookingPaymentTerms } from '../payments/interfaces/booking-payment.interface';
+import { toStripeMinorUnits } from '../payments/stripe-booking-money';
 import {
   cabinKeys,
   FlightBookingsService,
@@ -280,23 +282,59 @@ export class FlightChangeService {
         'There is no flight change awaiting payment on this booking.',
       );
     }
+    // Checked again when it is paid; here it saves a charge and its refund.
+    await this.assertStillBookable(pending.segment, 'choose another flight.');
     return {
       bookingId: booking._id.toString(),
       purpose: 'flight_change' as const,
       amount: pending.amountDue,
       currency: booking.currency,
       expiresAt: pending.expiresAt,
+      policiesAcceptedAt: pending.requestedAt,
       description: `Flight change ${booking.bookingReference}: ${booking.segments[pending.segmentIndex].flightNumber} to ${pending.segment.flightNumber}`,
+    };
+  }
+
+  /**
+   * Whether a payment opened for the change held until `holdExpiresAt` may
+   * still complete. A change that lapsed, was replaced by another one or went
+   * with its cancelled booking is over, so its payment can be closed.
+   */
+  async getChangeExpirationState(bookingId: string, holdExpiresAt?: Date) {
+    const booking = await this.bookingModel
+      .findById(toObjectId(bookingId, 'booking id'))
+      .select('status pendingChange')
+      .lean()
+      .exec();
+    if (!booking) return null;
+    const now = new Date();
+    const pending = booking.pendingChange;
+    const waiting =
+      booking.status === FlightBookingStatus.CONFIRMED &&
+      pending &&
+      pending.expiresAt > now &&
+      pending.expiresAt.getTime() === holdExpiresAt?.getTime();
+    return {
+      bookingId: booking._id.toString(),
+      status: waiting
+        ? FlightBookingStatus.PENDING_PAYMENT
+        : FlightBookingStatus.EXPIRED,
+      holdExpiresAt: waiting ? pending.expiresAt : now,
     };
   }
 
   /**
    * Called by the payments module once the fare difference is paid: applies
    * the pending change. Safe to call twice with the same paymentId. Throws
-   * 409 if the change hold expired, the booking was cancelled or the new
-   * flight can no longer be booked: the payments module must then refund.
+   * 409 if the change hold expired, the payment was for another change or
+   * amount, the booking was cancelled or the new flight can no longer be
+   * booked: the payments module must then refund.
    */
-  async confirmChangePayment(bookingId: string, paymentId?: string) {
+  async confirmChangePayment(
+    bookingId: string,
+    paymentId?: string,
+    terms?: BookingPaymentTerms,
+  ) {
     const _id = toObjectId(bookingId, 'booking id');
     const booking = (await this.bookingModel
       .findById(_id)
@@ -307,9 +345,10 @@ export class FlightChangeService {
     const alreadyApplied = (b: StoredBooking) =>
       Boolean(paymentId) &&
       (b.changes ?? []).some((c) => c.paymentId === paymentId);
+    // First, so that a late retry never applies a newer change for free.
+    if (alreadyApplied(booking)) return detailView(booking);
     const pending = booking.pendingChange;
     if (!pending) {
-      if (alreadyApplied(booking)) return detailView(booking);
       throw new ConflictException(
         'There is no flight change awaiting payment on this booking.',
       );
@@ -323,14 +362,22 @@ export class FlightChangeService {
         'The flight change hold has expired or the booking is no longer Confirmed; the payment must be refunded.',
       );
     }
-    const flight = await this.bookings
-      .requireCatalog()
-      .findFlightForBooking(pending.segment.flightId.toString());
-    if (!flight || !flight.bookable || flight.departureTime <= now) {
+    if (
+      terms &&
+      (terms.currency !== booking.currency ||
+        terms.amountMinor !==
+          toStripeMinorUnits(pending.amountDue, booking.currency) ||
+        (terms.holdExpiresAt &&
+          terms.holdExpiresAt.getTime() !== pending.expiresAt.getTime()))
+    ) {
       throw new ConflictException(
-        `Flight ${pending.segment.flightNumber} can no longer be booked; the payment must be refunded.`,
+        'The payment was for another flight change; it must be refunded.',
       );
     }
+    await this.assertStillBookable(
+      pending.segment,
+      'the payment must be refunded.',
+    );
 
     const index = pending.segmentIndex;
     const targetKeys = cabinKeys({ segments: [pending.segment] });
@@ -414,6 +461,18 @@ export class FlightChangeService {
   // ==========================================================================
   // Helpers
   // ==========================================================================
+
+  /** 409 when the flight of a pending change was cancelled or has left. */
+  private async assertStillBookable(segment: BookedSegment, then: string) {
+    const flight = await this.bookings
+      .requireCatalog()
+      .findFlightForBooking(segment.flightId.toString());
+    if (!flight || !flight.bookable || flight.departureTime <= new Date()) {
+      throw new ConflictException(
+        `Flight ${segment.flightNumber} can no longer be booked; ${then}`,
+      );
+    }
+  }
 
   /** Matches only while the booking is Confirmed and still on its old flight. */
   private unchanged(booking: StoredBooking, index: number) {

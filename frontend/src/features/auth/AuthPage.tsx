@@ -36,6 +36,6 @@ export function AuthPage({ mode, searchParams }: { mode: AuthMode; searchParams:
 async function Fields({ mode, searchParams }: { mode: AuthMode; searchParams: SearchParams }) {
   const params = await searchParams;
   const get = (key: string) => typeof params[key] === "string" ? params[key] as string : undefined;
-  const notices: Record<string, string> = { password: "Password changed. Log in with your new password.", logout: "You have been logged out.", deactivated: "Your account has been deactivated.", expired: "Your session ended. Log in to continue." };
+  const notices: Record<string, string> = { password: "Password changed. Log in with your new password.", logout: "You have been logged out.", deactivated: "Your account has been deactivated.", expired: "Log in to continue. If you were logged in, your session has ended." };
   return <AuthForm mode={mode} next={get("next")} initialEmail={get("email")} initialToken={get("token")} notice={notices[get("notice") ?? ""]} />;
 }

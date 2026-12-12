@@ -20,4 +20,10 @@ export interface FlightScheduleBookingReader {
     times: { departureTime: Date; arrivalTime: Date },
     session: ClientSession,
   ): Promise<void>;
+
+  /**
+   * FLT-22: give the seats of holds that have run out back to their flights'
+   * counters, so FLT-11 does not show them as taken until the next sweep.
+   */
+  releaseExpiredHolds?(): Promise<void>;
 }

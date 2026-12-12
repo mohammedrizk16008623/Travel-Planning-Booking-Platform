@@ -7,6 +7,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
 import { FlightBookingPayments } from '../flight-bookings/flight-booking-payments';
+import { FlightChangeService } from '../flight-bookings/flight-change.service';
 import { HotelBookingsService } from '../hotel-bookings/hotel-bookings.service';
 import {
   HotelBooking,
@@ -18,6 +19,7 @@ import {
   BookingConfirmationOutcome,
   BookingPaymentTerms,
   BookingPaymentProvider,
+  PayableBookingType,
 } from './interfaces/booking-payment.interface';
 import { PayableBooking } from './payment-eligibility';
 import {
@@ -26,7 +28,7 @@ import {
 } from './stripe-booking-money';
 import { HotelBookingStatus } from '../hotel-bookings/hotel-bookings.constants';
 
-type SupportedBookingType = 'hotel' | 'flight';
+type SupportedBookingType = PayableBookingType;
 
 @Injectable()
 export class BookingPaymentAdapter implements BookingPaymentProvider {
@@ -41,6 +43,9 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
 
     // Flight bookings (FLT-21) answer the same questions for 'flight'.
     private readonly flightBookings: FlightBookingPayments,
+
+    // A dearer flight change (FLT-27) does so for 'flight_change'.
+    private readonly flightChanges: FlightChangeService,
   ) {}
 
   private assertHotelBooking(type: SupportedBookingType): void {
@@ -63,7 +68,7 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
     bookingId: string,
     userId: string,
   ): Promise<{ bookingId: string; userId: string } | null> {
-    if (bookingType === 'flight') {
+    if (bookingType === 'flight' || bookingType === 'flight_change') {
       return this.flightBookings.getBookingForUser(bookingId, userId);
     }
     this.assertHotelBooking(bookingType);
@@ -101,6 +106,9 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
         userId,
         lockForPayment,
       );
+    }
+    if (bookingType === 'flight_change') {
+      return this.payableChange(bookingId, userId);
     }
     this.assertHotelBooking(bookingType);
 
@@ -158,9 +166,32 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
     };
   }
 
+  /** FLT-27: the fare difference of the pending change, as a payable hold. */
+  private async payableChange(
+    bookingId: string,
+    userId: string,
+  ): Promise<PayableBooking | null> {
+    if (!(await this.flightBookings.getBookingForUser(bookingId, userId))) {
+      return null;
+    }
+    const change = await this.flightChanges.getChangePayable(userId, bookingId);
+    const currency = normalizeBookingCurrency(change.currency);
+    return {
+      bookingId: change.bookingId,
+      userId,
+      status: HotelBookingStatus.PENDING_PAYMENT,
+      holdExpiresAt: change.expiresAt,
+      // The change itself is refused unless the policies are accepted.
+      policiesAcceptedAt: change.policiesAcceptedAt,
+      amountMinor: toStripeMinorUnits(change.amount, currency),
+      currency,
+    };
+  }
+
   async getBookingExpirationState(
     bookingType: SupportedBookingType,
     bookingId: string,
+    paymentHoldExpiresAt?: Date,
   ): Promise<{
     bookingId: string;
     status: string;
@@ -168,6 +199,12 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
   } | null> {
     if (bookingType === 'flight') {
       return this.flightBookings.getBookingExpirationState(bookingId);
+    }
+    if (bookingType === 'flight_change') {
+      return this.flightChanges.getChangeExpirationState(
+        bookingId,
+        paymentHoldExpiresAt,
+      );
     }
     this.assertHotelBooking(bookingType);
 
@@ -198,6 +235,8 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
     if (bookingType === 'flight') {
       return this.flightBookings.expireBookingHold(bookingId);
     }
+    // An unpaid change lapses on its own; the booking itself never expires.
+    if (bookingType === 'flight_change') return;
     this.assertHotelBooking(bookingType);
 
     if (!this.validIds(bookingId)) {
@@ -230,6 +269,20 @@ export class BookingPaymentAdapter implements BookingPaymentProvider {
         stripePaymentIntentId,
         terms,
       );
+    }
+    if (bookingType === 'flight_change') {
+      try {
+        await this.flightChanges.confirmChangePayment(
+          bookingId,
+          stripePaymentIntentId,
+          terms,
+        );
+        return 'confirmed';
+      } catch (error) {
+        // The change lapsed or was replaced: payments refunds the charge.
+        if (error instanceof ConflictException) return 'expired';
+        throw error;
+      }
     }
     this.assertHotelBooking(bookingType);
 

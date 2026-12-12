@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
   OnModuleInit,
   Optional,
@@ -49,6 +50,7 @@ import {
   type FlightSearchLeg,
   type FlightSearchPage,
 } from './flight-search.pipeline';
+import { baggageRules, cancellationTiers } from './flight-policies';
 import { effectiveFlightStatus } from './flight-status';
 import type { CabinInventory } from './schemas/cabin-inventory.schema';
 import { Flight, FlightStatus } from './schemas/flight.schema';
@@ -98,6 +100,8 @@ function localDepartureDate(instant: Date, timeZone: string): string {
 
 @Injectable()
 export class FlightsService implements OnModuleInit {
+  private readonly logger = new Logger(FlightsService.name);
+
   constructor(
     @InjectModel(Flight.name) private readonly flights: Model<Flight>,
     @InjectModel(ITINERARY_AIRPORT_MODEL)
@@ -115,7 +119,21 @@ export class FlightsService implements OnModuleInit {
     await this.flights.init();
   }
 
+  /**
+   * FLT-11, FLT-22: seats of holds that ran out count as free at once, not
+   * only after the next sweep. A failure here must not stop the reading; the
+   * counters then are at most one sweep old.
+   */
+  private async releaseExpiredHolds(): Promise<void> {
+    try {
+      await this.scheduleBookings?.releaseExpiredHolds?.();
+    } catch (error) {
+      this.logger.warn(`Releasing expired holds failed: ${String(error)}`);
+    }
+  }
+
   async getDetails(id: string) {
+    await this.releaseExpiredHolds();
     const flight = await this.flights.findById(id).lean().exec();
     if (!flight) throw new NotFoundException('Flight not found');
 
@@ -211,10 +229,14 @@ export class FlightsService implements OnModuleInit {
       query.departureAirport,
       query.arrivalAirport,
     );
+    await this.releaseExpiredHolds();
     // FLT-22: the entire hold must fit before departure. Apply this before
     // computing round-trip bounds, totals, sorting and pagination.
     const cutoff = new Date(Date.now() + HOLD_MINUTES * 60_000);
     const outbound: FlightSearchLeg = {
+      airlineId: query.airlineId
+        ? new Types.ObjectId(query.airlineId)
+        : undefined,
       departureAirport: query.departureAirport,
       arrivalAirport: query.arrivalAirport,
       departureDate: query.departureDate,
@@ -332,7 +354,13 @@ export class FlightsService implements OnModuleInit {
         flightSearchPipeline(query, after, arriveBefore),
       )
       .exec();
-    return this.flightSearchView(result, query.page, timeZones, passengers);
+    return this.flightSearchView(
+      result,
+      query.page,
+      timeZones,
+      passengers,
+      !!query.airlineId,
+    );
   }
 
   private flightSearchView(
@@ -340,6 +368,7 @@ export class FlightsService implements OnModuleInit {
     page: number,
     { departureTimeZone, arrivalTimeZone }: FlightTimeZones,
     passengers?: SearchPassengers,
+    includePolicies = false,
   ) {
     const total = result?.totals[0]?.count ?? 0;
     const formatDeparture = airportLocalTimeFormatter(departureTimeZone);
@@ -361,15 +390,27 @@ export class FlightsService implements OnModuleInit {
         code: flight.airline.code,
         name: flight.airline.name,
       },
-      cabins: flight.cabins.map(
-        ({ _id, cabinClass, price, availableSeats }) => ({
-          id: _id.toString(),
-          cabinClass,
-          price,
-          availableSeats,
-          ...(passengers && estimateCabinFare(price, passengers)),
-        }),
-      ),
+      ...(includePolicies && {
+        cancellationTiers: cancellationTiers(flight.airline.cancellationPolicy),
+      }),
+      cabins: flight.cabins.map((cabin) => ({
+        id: cabin._id.toString(),
+        cabinClass: cabin.cabinClass,
+        price: cabin.price,
+        availableSeats: cabin.availableSeats,
+        ...(passengers && estimateCabinFare(cabin.price, passengers)),
+        ...(includePolicies &&
+          cabin.freeBaggageAllowance != null &&
+          cabin.maxWeightPerBagKg != null && {
+            baggage: baggageRules(
+              {
+                freeBaggageAllowance: cabin.freeBaggageAllowance,
+                maxWeightPerBagKg: cabin.maxWeightPerBagKg,
+              },
+              flight.airline.baggagePolicy,
+            ),
+          }),
+      })),
     }));
     return {
       items,

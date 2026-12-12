@@ -13,6 +13,7 @@ describe('PAY-03: RefundDetailsService', () => {
 
   const refunds = {
     findById: jest.fn(),
+    find: jest.fn(),
   };
 
   const hotelBookings = {
@@ -109,8 +110,36 @@ describe('PAY-03: RefundDetailsService', () => {
     expect(result.currency).toBe('EGP');
   });
 
+  it('shows a flight refund from two charges as one (FLT-27)', async () => {
+    mockRefund(BookingRefundStatus.SUCCEEDED, BookingType.FLIGHT);
+    refunds.find.mockReturnValue({
+      exec: jest.fn().mockResolvedValue([
+        { amountMinor: 5000, status: BookingRefundStatus.SUCCEEDED },
+        { amountMinor: 1500, status: BookingRefundStatus.PENDING },
+      ]),
+    });
+    flightBookings.findOne.mockReturnValue({
+      exec: jest.fn().mockResolvedValue({ _id: bookingId, userId }),
+    });
+
+    await expect(
+      service.getForUser(refundId.toString(), userId.toString()),
+    ).resolves.toMatchObject({
+      reason: 'cancellation',
+      amountMinor: 6500,
+      status: 'Pending',
+    });
+  });
+
   it('verifies flight booking ownership', async () => {
     mockRefund(BookingRefundStatus.SUCCEEDED, BookingType.FLIGHT);
+    refunds.find.mockReturnValue({
+      exec: jest
+        .fn()
+        .mockResolvedValue([
+          { amountMinor: 5000, status: BookingRefundStatus.SUCCEEDED },
+        ]),
+    });
 
     flightBookings.findOne.mockReturnValue({
       exec: jest.fn().mockResolvedValue({

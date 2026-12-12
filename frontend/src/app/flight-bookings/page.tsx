@@ -153,7 +153,7 @@ async function BookingList({ searchParams }: { searchParams: SearchParams }) {
 
 const STATUS_WORD: Record<string, string> = {
   "Pending Payment": "PAY NOW",
-  Confirmed: "ON TIME",
+  Confirmed: "CONFIRMED",
   Completed: "LANDED",
   Expired: "EXPIRED",
   Cancelled: "CANCELLED",

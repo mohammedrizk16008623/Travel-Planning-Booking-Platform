@@ -21,6 +21,7 @@ import {
 import {
   BookingConfirmationStatus,
   BookingType,
+  bookingTypeOfPayment,
   Payment,
   PaymentDocument,
   PaymentStatus,
@@ -150,7 +151,9 @@ export class PaymentsService {
     if (
       booking.bookingId !== payment.bookingId ||
       booking.amountMinor !== payment.amountMinor ||
-      booking.currency !== payment.currency
+      booking.currency !== payment.currency ||
+      (payment.bookingType === BookingType.FLIGHT_CHANGE &&
+        !this.isForHold(payment, booking))
     ) {
       throw new ConflictException('Booking payment details have changed');
     }
@@ -404,6 +407,52 @@ export class PaymentsService {
     return this.paymentResponse(claim.payment.id, intent);
   }
 
+  /** The payment that stops a second one from being opened, if any. */
+  private findOpenPayment(
+    bookingType: BookingType,
+    bookingId: string,
+  ): Promise<PaymentDocument | null> {
+    const open = [
+      PaymentStatus.PENDING,
+      PaymentStatus.PROCESSING,
+      PaymentStatus.RECONCILIATION_REQUIRED,
+      PaymentStatus.RECONCILING,
+      PaymentStatus.FAILED,
+    ];
+    if (bookingType === BookingType.FLIGHT_CHANGE) {
+      // FLT-27: a booking can be changed again after a paid change, so a
+      // payment that is settled (applied or refunded) does not count.
+      return this.paymentModel
+        .findOne({
+          bookingType,
+          bookingId,
+          $or: [
+            { status: { $in: open } },
+            {
+              status: PaymentStatus.SUCCEEDED,
+              bookingConfirmationStatus: {
+                $ne: BookingConfirmationStatus.CONFIRMED,
+              },
+              refundStatus: PaymentRefundStatus.NOT_REQUIRED,
+            },
+          ],
+        })
+        .exec();
+    }
+    return this.paymentModel
+      .findOne({
+        bookingType,
+        bookingId,
+        status: { $in: [...open, PaymentStatus.SUCCEEDED] },
+      })
+      .exec();
+  }
+
+  /** FLT-27: whether a payment was opened for this hold and not an older one. */
+  private isForHold(payment: PaymentDocument, booking: PayableBooking) {
+    return payment.holdExpiresAt?.getTime() === booking.holdExpiresAt.getTime();
+  }
+
   async createPayment(
     bookingType: BookingType,
     bookingId: string,
@@ -418,25 +467,33 @@ export class PaymentsService {
 
     assertPaymentEligible(booking, authenticatedUserId);
 
-    const existing = await this.paymentModel
-      .findOne({
-        bookingType,
-        bookingId,
-        status: {
-          $in: [
-            PaymentStatus.PENDING,
-            PaymentStatus.PROCESSING,
-            PaymentStatus.RECONCILIATION_REQUIRED,
-            PaymentStatus.RECONCILING,
-            PaymentStatus.FAILED,
-            PaymentStatus.SUCCEEDED,
-          ],
-        },
-      })
-      .exec();
+    let existing = await this.findOpenPayment(bookingType, bookingId);
+
+    // FLT-27: the traveller chose another flight since that payment was
+    // opened. Close it at Stripe first, so only one of the two can be paid.
+    if (
+      existing &&
+      bookingType === BookingType.FLIGHT_CHANGE &&
+      existing.status !== PaymentStatus.SUCCEEDED &&
+      !this.isForHold(existing, booking)
+    ) {
+      const closed = await this.cancelPaymentForExpiredBooking(existing.id);
+      if (closed !== 'canceled' && closed !== 'already_canceled') {
+        throw new ConflictException(
+          'The payment for your previous flight change is still being processed. Please try again shortly.',
+        );
+      }
+      existing = await this.findOpenPayment(bookingType, bookingId);
+    }
 
     if (existing) {
-      if (existing.status === PaymentStatus.FAILED) {
+      // Failed, or opened and left (another tab, a lost address): the traveller
+      // continues the same PaymentIntent instead of waiting out the hold.
+      if (
+        existing.status === PaymentStatus.FAILED ||
+        (existing.status === PaymentStatus.PROCESSING &&
+          existing.stripePaymentIntentId)
+      ) {
         return this.retryPayment(existing.id, authenticatedUserId);
       }
       if (
@@ -576,6 +633,9 @@ export class PaymentsService {
       const booking = await this.bookingProvider.getBookingExpirationState(
         current.bookingType,
         current.bookingId,
+        ...(current.bookingType === BookingType.FLIGHT_CHANGE
+          ? [current.holdExpiresAt]
+          : []),
       );
 
       if (!isBookingSafelyExpired(booking, current.bookingId)) {
@@ -1039,7 +1099,7 @@ export class PaymentsService {
     ) {
       try {
         await this.refundNotifications?.publish({
-          bookingType: payment.bookingType,
+          bookingType: bookingTypeOfPayment(payment.bookingType),
           bookingId: payment.bookingId,
           amountMinor: payment.amountMinor,
           currency: payment.currency,
@@ -1239,6 +1299,10 @@ export class PaymentsService {
               {
                 amountMinor: currentPayment.amountMinor,
                 currency: currentPayment.currency,
+                // FLT-27: which of the booking's changes was paid for.
+                ...(currentPayment.bookingType === BookingType.FLIGHT_CHANGE
+                  ? { holdExpiresAt: currentPayment.holdExpiresAt }
+                  : {}),
               },
             );
 

@@ -1,4 +1,5 @@
 import type { PipelineStage, Types } from 'mongoose';
+import type { Airline } from '../airlines/schemas/airline.schema';
 import type { CabinClass } from '../itineraries/flight-search.port';
 import {
   FLIGHT_SEARCH_PAGE_SIZE,
@@ -18,12 +19,14 @@ export interface FlightSearchPage {
       _id: Types.ObjectId;
       code: string;
       name: string;
-    };
+    } & Partial<Pick<Airline, 'baggagePolicy' | 'cancellationPolicy'>>;
     cabins: {
       _id: Types.ObjectId;
       cabinClass: CabinClass;
       price: number;
       availableSeats: number;
+      freeBaggageAllowance?: number;
+      maxWeightPerBagKg?: number;
     }[];
   }[];
   totals: { count: number }[];
@@ -35,6 +38,7 @@ export interface FlightSearchLeg {
   departureDate: string;
   passengers: number;
   page: number;
+  airlineId?: Types.ObjectId;
   cabinClass?: CabinClass;
   minPrice?: number;
   maxPrice?: number;
@@ -70,6 +74,7 @@ function eligibleFlights(
         departureAirport: query.departureAirport,
         arrivalAirport: query.arrivalAirport,
         departureLocalDate: query.departureDate,
+        ...(query.airlineId && { airlineId: query.airlineId }),
         status: FlightStatus.SCHEDULED,
         departureTimeUtc: { $gt: now },
         ...(arrivalBefore && { arrivalTimeUtc: { $lt: arrivalBefore } }),
@@ -85,6 +90,10 @@ function eligibleFlights(
               _id: '$$cabin._id',
               cabinClass: '$$cabin.cabinClass',
               price: '$$cabin.price',
+              ...(query.airlineId && {
+                freeBaggageAllowance: '$$cabin.freeBaggageAllowance',
+                maxWeightPerBagKg: '$$cabin.maxWeightPerBagKg',
+              }),
               availableSeats: {
                 $subtract: [
                   '$$cabin.totalSeats',
@@ -194,6 +203,10 @@ export function flightSearchPipeline(
               'airline._id': 1,
               'airline.code': 1,
               'airline.name': 1,
+              ...(query.airlineId && {
+                'airline.baggagePolicy': 1,
+                'airline.cancellationPolicy.tiers': 1,
+              }),
               cabins: 1,
             },
           },

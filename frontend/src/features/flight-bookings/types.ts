@@ -150,7 +150,76 @@ export interface FlightBookingDetail {
     refundStatus: BookingRefundStatus;
     refundId: string | null;
   } | null;
+  /** FLT-27: a dearer change waiting for its fare difference */
+  pendingChange?: PendingFlightChange | null;
+  /** FLT-27: changes already applied, oldest first */
+  changes?: FlightChangeRecord[];
   createdAt: string;
+}
+
+export type ChangeLeg = "outbound" | "return";
+
+/** One flight of a change record (FLT-27) */
+export interface ChangedFlight {
+  flightId: string;
+  flightNumber: string;
+  cabinClass: CabinClass;
+  departureTime: string;
+  total: number;
+}
+
+export interface FlightChangeRecord {
+  changedAt: string;
+  leg: ChangeLeg;
+  from: ChangedFlight;
+  to: ChangedFlight;
+  priceDifference: number;
+  refundAmount: number;
+  refundStatus: BookingRefundStatus;
+  refundId: string | null;
+}
+
+export interface PendingFlightChange {
+  leg: ChangeLeg;
+  replaces: string;
+  newFlight: BookedSegment;
+  policies: FlightBookingDetail["policies"][number];
+  amountDue: number;
+  currency: string;
+  expiresAt: string;
+}
+
+/** PATCH /api/flight-bookings/:id/change-flight (FLT-27) */
+export interface FlightChangeResult {
+  result: "changed" | "awaiting_payment";
+  amountDue: number;
+  refundAmount: number;
+  currency: string;
+  expiresAt: string | null;
+  booking: FlightBookingDetail;
+}
+
+/** One flight of GET /api/flights/search, as the change page uses it */
+export interface SearchFlight {
+  id: string;
+  flightNumber: string;
+  departureAirport: string;
+  arrivalAirport: string;
+  departureTimeUtc: string;
+  arrivalTimeUtc: string;
+  departureTimeLocal: string;
+  arrivalTimeLocal: string;
+  currency: string;
+  airline: { id: string; code: string; name: string };
+  cancellationTiers: CancellationTier[];
+  cabins: {
+    id: string;
+    cabinClass: CabinClass;
+    price: number;
+    availableSeats: number;
+    totalFare: number;
+    baggage: BaggageRules;
+  }[];
 }
 
 /** GET /api/flight-bookings/:id/cancellation-preview (FLT-26) */

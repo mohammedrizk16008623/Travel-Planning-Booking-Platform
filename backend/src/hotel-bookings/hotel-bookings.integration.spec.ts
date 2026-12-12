@@ -11,6 +11,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { Connection, Types } from 'mongoose';
 
 import { FlightBookingPayments } from '../flight-bookings/flight-booking-payments';
+import { FlightChangeService } from '../flight-bookings/flight-change.service';
 import { RoomAvailabilityService } from '../hotels/room-availability.service';
 import { Hotel, HotelSchema } from '../hotels/schemas/hotel.schema';
 import {
@@ -85,6 +86,7 @@ describe('Hotel bookings and reviews (MongoDB)', () => {
         RoomAvailabilityService,
         BookingPaymentAdapter,
         { provide: FlightBookingPayments, useValue: {} },
+        { provide: FlightChangeService, useValue: {} },
         { provide: HOTEL_NOTIFICATIONS_PORT, useValue: { notify } },
       ],
     }).compile();

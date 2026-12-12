@@ -115,6 +115,7 @@ function pendingChangeView(booking: StoredBooking) {
     leg: pending.segmentIndex === 1 ? 'return' : 'outbound',
     replaces: booking.segments[pending.segmentIndex].flightNumber,
     newFlight: segmentView(pending.segment),
+    policies: policiesView(pending.segment),
     newPrice: {
       fareTotal: pending.segment.fareTotal,
       baggageTotal: pending.segment.baggageTotal,

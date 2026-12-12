@@ -55,6 +55,12 @@ Authenticated request:
 Supported booking types:
 - flight
 - hotel
+- flight_change (FLT-27): the fare difference of a pending change to a dearer
+  flight. `bookingId` is the flight booking's ID. The payment belongs to the
+  change it was opened for; choosing another flight closes it first.
+
+Calling this again while the payment is still open returns the same payment,
+so a traveler who lost the page can carry on.
 
 The backend must not trust client-supplied payment amounts,
 currencies, booking ownership, or expiration timestamps.

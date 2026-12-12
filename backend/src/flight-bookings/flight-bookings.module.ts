@@ -50,7 +50,8 @@ import {
  * - itineraries (ITN-27): FLIGHT_BOOKINGS_PORT (exported).
  * - flights (schedule changes): FLIGHT_SCHEDULE_BOOKING_READER (exported).
  * - payments, dearer flight change (FLT-27): FlightChangeService (exported)
- *   getChangePayable, confirmChangePayment and releaseChange.
+ *   getChangePayable, getChangeExpirationState and confirmChangePayment,
+ *   reached through the payments adapter as bookingType 'flight_change'.
  * - payments (PAY-03): FLIGHT_REFUND_PORT is filled by RefundsModule's
  *   BookingRefundsService, which refunds through Stripe.
  */
@@ -95,7 +96,7 @@ import {
   ],
   exports: [
     FlightBookingsService,
-    // The payments module confirms or releases a dearer change (FLT-27).
+    // The payments module charges and confirms a dearer change (FLT-27).
     FlightChangeService,
     FlightBookingPayments,
     FLIGHT_BOOKINGS_PORT,
