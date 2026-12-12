@@ -22,7 +22,7 @@ export function PayStep({ booking }: { booking: FlightBookingDetail }) {
 
   return (
     <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] md:items-start">
-      <CardPayment bookingType="flight" bookingId={booking.id} total={total} backTo={kiosk} checkoutHref={`/checkout/flight/${booking.id}/payment`} />
+      <CardPayment bookingType="flight" bookingId={booking.id} total={total} expiresAt={booking.holdExpiresAt ?? null} backTo={kiosk} checkoutHref={`/checkout/flight/${booking.id}/payment`} />
 
       <aside className="panel bg-cream p-5 sm:p-6" aria-label="Trip">
         <p className={ui.kicker}>The trip</p>

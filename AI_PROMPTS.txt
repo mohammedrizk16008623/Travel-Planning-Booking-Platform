@@ -3194,7 +3194,8 @@ scenario, and documented Vercel sandbox webhooks in the README.
 Date: 2026-12-12
 Student: Amr
 Tool: Claude Code
-Related Requirement: FLT-27, FLT-19, PAY-01, PAY-03, GEN-16
+Related Requirement: FLT-27, FLT-11, FLT-19, FLT-22, PAY-01, PAY-03, ITN-20,
+BLG-13, GEN-16
 
 Prompt:
 Finish changing a booked flight, then test the whole traveler workflow and
@@ -3206,7 +3207,11 @@ can cover several charges. Testing every traveler page in a disposable
 sandbox showed the passenger form missing on phones, payments that could not
 be resumed and an old "failed" status after a paid retry; fixed all three.
 Added backend and frontend tests. Payments were checked with a stand-in for
-Stripe.
+Stripe. Then replayed a second audit of the checkout: closed the card form
+and kiosk when the hold ends, kept waiting for a payment after a reload or a
+return on a phone, stopped showing a cancelled booking as confirmed, freed
+expired seat holds in flight search (FLT-11) and refreshed blog posts when
+their trip is made private (ITN-20, BLG-13).
 ================================================
 
 Date: 2026-12-12

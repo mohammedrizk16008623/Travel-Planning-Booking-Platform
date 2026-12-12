@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
   OnModuleInit,
   Optional,
@@ -98,6 +99,8 @@ function localDepartureDate(instant: Date, timeZone: string): string {
 
 @Injectable()
 export class FlightsService implements OnModuleInit {
+  private readonly logger = new Logger(FlightsService.name);
+
   constructor(
     @InjectModel(Flight.name) private readonly flights: Model<Flight>,
     @InjectModel(ITINERARY_AIRPORT_MODEL)
@@ -115,7 +118,21 @@ export class FlightsService implements OnModuleInit {
     await this.flights.init();
   }
 
+  /**
+   * FLT-11, FLT-22: seats of holds that ran out count as free at once, not
+   * only after the next sweep. A failure here must not stop the reading; the
+   * counters then are at most one sweep old.
+   */
+  private async releaseExpiredHolds(): Promise<void> {
+    try {
+      await this.scheduleBookings?.releaseExpiredHolds?.();
+    } catch (error) {
+      this.logger.warn(`Releasing expired holds failed: ${String(error)}`);
+    }
+  }
+
   async getDetails(id: string) {
+    await this.releaseExpiredHolds();
     const flight = await this.flights.findById(id).lean().exec();
     if (!flight) throw new NotFoundException('Flight not found');
 
@@ -211,6 +228,7 @@ export class FlightsService implements OnModuleInit {
       query.departureAirport,
       query.arrivalAirport,
     );
+    await this.releaseExpiredHolds();
     // FLT-22: the entire hold must fit before departure. Apply this before
     // computing round-trip bounds, totals, sorting and pagination.
     const cutoff = new Date(Date.now() + HOLD_MINUTES * 60_000);

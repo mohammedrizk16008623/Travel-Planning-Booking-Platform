@@ -8,6 +8,7 @@ import {
   type FormEvent,
 } from "react";
 
+import { refreshPostsWithTrips } from "../actions";
 import { api } from "../client";
 import type {
   Country,
@@ -104,12 +105,13 @@ export function ItineraryForm({
     };
 
     if (itinerary) {
-      const done = await run(() =>
-        api(`/itineraries/${itinerary.id}`, {
+      const done = await run(async () => {
+        await api(`/itineraries/${itinerary.id}`, {
           method: "PATCH",
           body: payload,
-        }),
-      );
+        });
+        await refreshPostsWithTrips().catch(() => {});
+      });
 
       if (done.ok) onDone?.();
     } else {

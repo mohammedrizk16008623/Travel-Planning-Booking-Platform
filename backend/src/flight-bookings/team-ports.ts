@@ -1,4 +1,4 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model, Types } from 'mongoose';
 
@@ -8,6 +8,7 @@ import type {
   LinkableFlightBooking,
 } from '../itineraries/flight-bookings.port';
 import { FlightBookingStatus } from './flight-bookings.constants';
+import { FlightBookingsService } from './flight-bookings.service';
 import {
   FlightBooking,
   FlightBookingDocument,
@@ -70,7 +71,13 @@ export class FlightScheduleBookingsReader implements FlightScheduleBookingReader
   constructor(
     @InjectModel(FlightBooking.name)
     private readonly bookingModel: Model<FlightBookingDocument>,
+    @Optional() private readonly bookings?: FlightBookingsService,
   ) {}
+
+  /** FLT-22: the same release the once-a-minute sweep does, on demand. */
+  async releaseExpiredHolds(): Promise<void> {
+    await this.bookings?.expireStaleHolds();
+  }
 
   async confirmedUserIds(
     flightId: Types.ObjectId,

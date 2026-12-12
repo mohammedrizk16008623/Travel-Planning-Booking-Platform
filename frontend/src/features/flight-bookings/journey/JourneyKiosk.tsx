@@ -32,7 +32,7 @@ import type { FlightBookingDetail, FlightConfirmation, FlightTicket } from "../t
 import { TripCheck } from "./TripCheck";
 import { ui } from "../ui";
 import { SceneGuard } from "./SceneGuard";
-import { kioskUrl, submittedPayment, trackSubmission } from "./paymentReturn";
+import { holdOver, kioskUrl, submittedPayment, trackSubmission } from "./paymentReturn";
 
 const KioskScene = dynamic(() => import("@/components/checkout/KioskScene"), { ssr: false });
 
@@ -156,6 +156,8 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
   const [stage, setStage] = useState<ScreenState>(resumePayment ? "paying" : "idle");
   const paymentId = resumePayment;
   const [delayed, setDelayed] = useState(false);
+  // FLT-22: the seats' hold has run out, so no card is taken any more
+  const [out, setOut] = useState(false);
   // The card on the reader came off (the bank has answered)
   const [off, setOff] = useState(false);
   const [ticket, setTicket] = useState<FlightTicket | null>(null);
@@ -200,7 +202,10 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
     l.payEl = payButton.current;
     l.paneEl = glass.current;
     // The seats' hold, counting down on the kiosk's screen
-    const tick = () => (l.form.hold = left(booking.holdExpiresAt ?? null, Date.now()) ?? undefined);
+    const tick = () => {
+      l.form.hold = left(booking.holdExpiresAt ?? null, Date.now()) ?? undefined;
+      setOut(holdOver(booking.holdExpiresAt));
+    };
     tick();
     const clock = setInterval(tick, 1_000);
     return () => clearInterval(clock);
@@ -346,6 +351,10 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
   /** The card comes down onto the reader, then on to the payment page */
   function pay() {
     if (phase === "card") return;
+    if (holdOver(booking.holdExpiresAt)) {
+      setOut(true);
+      return;
+    }
     setError(null);
     setOff(false);
     setPhase("card");
@@ -384,7 +393,7 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
             ref={payButton}
             type="button"
             aria-label={phase === "failed" ? `Try another card: pay ${total}` : `Pay ${total} by card`}
-            disabled={!live || !(phase === "review" || phase === "failed")}
+            disabled={!live || out || !(phase === "review" || phase === "failed")}
             onClick={pay}
             onFocus={() => (link.current.form.focus = "pay")}
             onBlur={() => (link.current.form.focus = null)}
@@ -424,15 +433,17 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
                 ? plain
                   ? "Your boarding passes are below."
                   : "Take your boarding pass from the kiosk."
-                : phase === "card"
-                  ? "Reading the card…"
-                  : phase === "waiting"
-                    ? "Checking the payment with the bank…"
-                    : phase === "failed"
-                      ? `Tap Pay by card${plain ? "" : " on the kiosk's screen"} to try another card.`
-                      : plain
-                        ? "Check your trip, then tap Pay by card."
-                        : "Check your trip on the kiosk, then tap Pay by card on its screen."}
+                : out && (phase === "review" || phase === "failed")
+                  ? "The hold on your seats has run out. Start again from the flight."
+                  : phase === "card"
+                    ? "Reading the card…"
+                    : phase === "waiting"
+                      ? "Checking the payment with the bank…"
+                      : phase === "failed"
+                        ? `Tap Pay by card${plain ? "" : " on the kiosk's screen"} to try another card.`
+                        : plain
+                          ? "Check your trip, then tap Pay by card."
+                          : "Check your trip on the kiosk, then tap Pay by card on its screen."}
             </span>
           </p>
           {phase === "waiting" && delayed && (
@@ -496,7 +507,7 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
             {error && <p className={`${ui.note} mt-4`}>{error}</p>}
             <div className="mt-5">
               {phase === "review" || phase === "failed" ? (
-                <button type="button" className="btn-slant" onClick={pay}>
+                <button type="button" className="btn-slant" disabled={out} onClick={pay}>
                   <span>{phase === "failed" ? "Try another card" : "Pay by card"}</span>
                 </button>
               ) : phase === "card" ? (

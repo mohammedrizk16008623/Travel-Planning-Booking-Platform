@@ -35,6 +35,7 @@ import { JourneyKiosk } from "./JourneyKiosk";
 import { RouteChart } from "./RouteChart";
 import { SceneGuard } from "./SceneGuard";
 import { draftProblems, emptyDraft, PassengerCard, PoliciesCard, type Draft } from "./PassengerCard";
+import { checkoutUrl, submittedPayment } from "./paymentReturn";
 import { passengerBody } from "../passengerRules";
 import type { JourneyLink, Leg, Scene, SeatMap, SeatShow } from "./types";
 
@@ -95,8 +96,14 @@ export function Journey({
   // The classic pages: the cabin cards, or the booking's own next page
   useEffect(() => {
     if (mode !== "classic" || !resumed) return;
+    // Back from paying (PAY-01): wait for that payment, not the review again
+    const submitted = paymentId ?? submittedPayment(resumed.id);
+    if (submitted) {
+      router.replace(checkoutUrl(resumed.id, submitted, window.location.search));
+      return;
+    }
     router.replace(resumed.detailsSubmittedAt ? `/flight-bookings/${resumed.id}/review` : `/flight-bookings/${resumed.id}/passengers`);
-  }, [mode, resumed, router]);
+  }, [mode, resumed, paymentId, router]);
 
   if (mode === null) return <div className="booking-stage grid place-items-center text-sm font-semibold text-navy/70">Getting the plane ready…</div>;
   if (mode === "classic")

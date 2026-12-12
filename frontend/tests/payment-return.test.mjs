@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { kioskUrl, submittedPayment, trackSubmission } from "../src/features/flight-bookings/journey/paymentReturn.ts";
+import { checkoutUrl, holdOver, kioskUrl, submittedPayment, trackSubmission } from "../src/features/flight-bookings/journey/paymentReturn.ts";
 
 const booking = "507f1f77bcf86cd799439011";
 const payment = "507f1f77bcf86cd799439012";
@@ -36,4 +36,17 @@ test("disabled storage does not prevent a normal Stripe return", (t) => {
   trackSubmission(booking, payment);
   assert.equal(submittedPayment(booking), null);
   assert.equal(kioskUrl(booking, payment), `/flight-bookings/new?booking=${booking}&payment_id=${payment}`);
+});
+
+test("a phone waits on the check-out page with the payment and Stripe's answer", () => {
+  const page = `/checkout/flight/${booking}/payment?payment_id=${payment}`;
+  assert.equal(checkoutUrl(booking, payment), page);
+  assert.equal(checkoutUrl(booking, payment, "?booking=x&redirect_status=succeeded&payment_intent_client_secret=s"), `${page}&redirect_status=succeeded`);
+});
+
+test("no card is taken once the hold has run out", () => {
+  const end = "2026-12-12T10:00:00.000Z";
+  assert.equal(holdOver(end, Date.parse(end) - 1), false);
+  assert.equal(holdOver(end, Date.parse(end)), true);
+  assert.equal(holdOver(null), false);
 });

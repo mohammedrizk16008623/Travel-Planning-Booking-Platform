@@ -531,6 +531,17 @@ describe('Flight bookings wired to the team modules (MongoDB)', () => {
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
+  it('FLT-11: a hold that ran out gives its seats back when flights are read, before any sweep', async () => {
+    const held = await hold(1, 0);
+    await bookingModel.updateOne(
+      { _id: held.id },
+      { $set: { holdExpiresAt: new Date(Date.now() - 1000) } },
+    );
+    expect(await cabin()).toMatchObject({ heldSeats: 1 });
+    await schedule.releaseExpiredHolds();
+    expect(await cabin()).toMatchObject({ heldSeats: 0 });
+  });
+
   it('the lifecycle sweep refreshes counters of holds that ran out', async () => {
     const held = await hold(1, 0);
     await bookingModel.updateOne(

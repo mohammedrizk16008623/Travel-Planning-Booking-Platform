@@ -41,6 +41,16 @@ interface Props {
   bookingId: string;
 }
 
+/** Stripe's answer to a card, out of the address before another is tried */
+function forgetCardAnswer(url: URL) {
+  for (const name of [
+    "redirect_status",
+    "payment_intent",
+    "payment_intent_client_secret",
+  ])
+    url.searchParams.delete(name);
+}
+
 export function PaymentCheckout({
   bookingType,
   bookingId,
@@ -174,13 +184,16 @@ export function PaymentCheckout({
     return () => clearInterval(timer);
   }, []);
 
+  const cardFormOpen = session !== null;
   const trackedPaymentId = payment?.paymentId;
   const trackedStatus = payment?.status;
   const trackedConfirmation = payment?.bookingConfirmationStatus;
   const trackedRefund = payment?.refundStatus;
 
   useEffect(() => {
-    if (!submitted || !trackedPaymentId) return;
+    // Follow the payment whenever the card form is not open: after a card was
+    // sent, and on a payment this page was reopened on
+    if ((!submitted && cardFormOpen) || !trackedPaymentId) return;
 
     if (
       (trackedStatus === "succeeded" &&
@@ -208,6 +221,7 @@ export function PaymentCheckout({
     return () => clearInterval(timer);
   }, [
     submitted,
+    cardFormOpen,
     trackedPaymentId,
     trackedStatus,
     trackedConfirmation,
@@ -268,6 +282,7 @@ export function PaymentCheckout({
       );
 
       // Never place the client secret in the URL.
+      forgetCardAnswer(url);
       window.history.replaceState(
         null,
         "",
@@ -315,6 +330,11 @@ export function PaymentCheckout({
         );
       }
 
+      // A new card: Stripe's answer to the last one no longer holds
+      const url = new URL(window.location.href);
+      forgetCardAnswer(url);
+      window.history.replaceState(null, "", url.toString());
+
       setSession(retried);
       setSubmitted(false);
       setAccepted(false);
@@ -360,6 +380,10 @@ export function PaymentCheckout({
 
   const confirmed =
     payment !== null && paymentConfirmed(payment);
+
+  // Paid and confirmed, then cancelled (PAY-03): the payment still says
+  // confirmed, the booking does not
+  const cancelled = policies?.status === "Cancelled";
 
   const requiresReview =
     policies !== null && !policies.accepted;
@@ -423,7 +447,31 @@ export function PaymentCheckout({
         </section>
       )}
 
-      {!loading && confirmed && (
+      {!loading && confirmed && cancelled && (
+        <section className={`${ui.card} space-y-4`}>
+          <h2 className={ui.subtitle}>
+            Booking cancelled
+          </h2>
+
+          <p role="status" className={ui.muted}>
+            This booking was paid and then cancelled.
+            Its page shows any refund.
+          </p>
+
+          <Link
+            href={
+              bookingType === "hotel"
+                ? `/hotel-bookings/${bookingId}`
+                : `/flight-bookings/${bookingId}`
+            }
+            className={ui.button}
+          >
+            View booking
+          </Link>
+        </section>
+      )}
+
+      {!loading && confirmed && !cancelled && (
         <section className={`${ui.card} space-y-4`}>
           <h2 className={ui.subtitle}>
             Booking confirmed
@@ -577,6 +625,18 @@ export function PaymentCheckout({
                   policies?.holdExpiresAt ?? null
                 }
                 onSubmitted={() => {
+                  // Kept in the address, as Stripe's own return does, so
+                  // a reload still waits for this card
+                  const url = new URL(window.location.href);
+                  url.searchParams.set(
+                    "redirect_status",
+                    "succeeded",
+                  );
+                  window.history.replaceState(
+                    null,
+                    "",
+                    url.toString(),
+                  );
                   setSession(null);
                   setSubmitted(true);
                   setAccepted(true);

@@ -47,7 +47,7 @@ async function PayChange({ params, searchParams }: { params: Params; searchParam
   if (!pending) {
     return (
       <Empty title="No change is waiting for payment">
-        <p className={ui.muted}>The seats on a new flight are kept for 10 minutes. If they ran out, nothing was charged and you still have your original flight.</p>
+        <p className={ui.muted}>The seats on a new flight are kept for 10 minutes. If they ran out, you still have your original flight, and a payment that arrived after that is refunded in full.</p>
         <Link href={href} className={ui.secondary}>
           View the booking
         </Link>
@@ -59,7 +59,7 @@ async function PayChange({ params, searchParams }: { params: Params; searchParam
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:items-start">
       {/* A newer change is another payment: start the form afresh */}
-      <CardPayment key={pending.expiresAt} bookingType="flight_change" bookingId={booking.id} total={total} backTo={`${href}/change/pay?paid=1`} />
+      <CardPayment key={pending.expiresAt} bookingType="flight_change" bookingId={booking.id} total={total} expiresAt={pending.expiresAt} backTo={`${href}/change/pay?paid=1`} />
 
       <aside className="space-y-5" aria-label="The change">
         <div className="panel space-y-4 bg-cream p-5 sm:p-6">

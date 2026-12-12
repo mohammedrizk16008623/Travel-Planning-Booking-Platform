@@ -47,7 +47,7 @@ async function Confirmation({ params }: { params: Params }) {
         ) : (
           <p className={ui.muted}>
             {result.status === "Expired"
-              ? "The seat hold ran out before the payment went through, so no ticket was issued and nothing was charged."
+              ? "The seat hold ran out before the payment was confirmed, so no ticket was issued. A payment that arrived after that is refunded in full."
               : "No ticket is issued for this booking."}
           </p>
         )}

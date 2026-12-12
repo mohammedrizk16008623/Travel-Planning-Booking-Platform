@@ -19,6 +19,27 @@ export function kioskUrl(bookingId: string, paymentId?: string | null) {
   return `/flight-bookings/new?${q}`;
 }
 
+/**
+ * FLT-22: whether a hold has run out by this device's clock. The card form
+ * then stops taking cards; the backend decides for itself and refunds a
+ * payment that still arrives late.
+ */
+export function holdOver(expiresAt: string | null | undefined, now = Date.now()) {
+  return !!expiresAt && Date.parse(expiresAt) <= now;
+}
+
+/**
+ * Where a phone (or reduced motion) waits for a payment sent from the kiosk's
+ * card form: those get the classic pages, so the plain check-out page takes
+ * over with the payment's id and Stripe's answer, when there is one.
+ */
+export function checkoutUrl(bookingId: string, paymentId: string, search = "") {
+  const q = new URLSearchParams({ payment_id: paymentId });
+  const answer = new URLSearchParams(search).get("redirect_status");
+  if (answer) q.set("redirect_status", answer);
+  return `/checkout/flight/${bookingId}/payment?${q}`;
+}
+
 export function submittedPayment(bookingId: string) {
   try {
     const id = sessionStorage.getItem(key(bookingId));

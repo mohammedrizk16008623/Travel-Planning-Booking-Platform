@@ -16,7 +16,7 @@ import { api } from "@/features/platform/client";
 import { errorMessage } from "@/features/platform/errors";
 
 import { ui } from "../ui";
-import { trackSubmission } from "./paymentReturn";
+import { holdOver, trackSubmission } from "./paymentReturn";
 
 const KEY = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? "";
 const stripePromise = KEY.startsWith("pk_test_") ? loadStripe(KEY) : null;
@@ -55,12 +55,15 @@ export function CardPayment({
   bookingType,
   bookingId,
   total,
+  expiresAt,
   backTo,
   checkoutHref,
 }: {
   bookingType: CardPaymentType;
   bookingId: string;
   total: string;
+  /** When the seats' hold ends (FLT-22): no card is sent after it */
+  expiresAt: string | null;
   /** Where to wait for the confirmation; the payment's id is added to it */
   backTo: string;
   /** The plain check-out page, for a payment that has one */
@@ -129,7 +132,7 @@ export function CardPayment({
           </p>
         ) : session ? (
           <Elements stripe={stripePromise} options={{ clientSecret: session.clientSecret, appearance: APPEARANCE }}>
-            <CardForm bookingId={bookingId} paymentId={session.paymentId} total={total} backTo={backTo} checkoutHref={checkoutHref} />
+            <CardForm bookingId={bookingId} paymentId={session.paymentId} total={total} expiresAt={expiresAt} backTo={backTo} checkoutHref={checkoutHref} />
           </Elements>
         ) : (
           <div role="status" aria-label="Opening the card form" className="space-y-3">
@@ -144,13 +147,36 @@ export function CardPayment({
 }
 
 /** Stripe's card form; once sent, on to the page that waits for the bank */
-function CardForm({ bookingId, paymentId, total, backTo, checkoutHref }: { bookingId: string; paymentId: string; total: string; backTo: string; checkoutHref?: string }) {
+function CardForm({
+  bookingId,
+  paymentId,
+  total,
+  expiresAt,
+  backTo,
+  checkoutHref,
+}: {
+  bookingId: string;
+  paymentId: string;
+  total: string;
+  expiresAt: string | null;
+  backTo: string;
+  checkoutHref?: string;
+}) {
   const stripe = useStripe();
   const elements = useElements();
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [broken, setBroken] = useState<string | null>(null);
+  const [out, setOut] = useState(false);
+
+  // FLT-22: the form closes with the hold
+  useEffect(() => {
+    const tick = () => setOut(holdOver(expiresAt));
+    tick();
+    const clock = setInterval(tick, 1_000);
+    return () => clearInterval(clock);
+  }, [expiresAt]);
 
   // Still nothing after a while: say so rather than show an empty box
   useEffect(() => {
@@ -165,6 +191,10 @@ function CardForm({ bookingId, paymentId, total, backTo, checkoutHref }: { booki
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!stripe || !elements || busy) return;
+    if (holdOver(expiresAt)) {
+      setOut(true);
+      return;
+    }
     setBusy(true);
     setError(null);
     const next = new URL(backTo, window.location.origin);
@@ -221,7 +251,12 @@ function CardForm({ bookingId, paymentId, total, backTo, checkoutHref }: { booki
           {error}
         </p>
       )}
-      <button type="submit" className="btn-slant" disabled={!stripe || !ready || busy}>
+      {out && !busy && (
+        <p role="alert" className={ui.error}>
+          The hold on your seats has run out, so this payment is closed.
+        </p>
+      )}
+      <button type="submit" className="btn-slant" disabled={!stripe || !ready || busy || out}>
         <span>{busy ? "Paying…" : `Pay ${total}`}</span>
       </button>
     </form>

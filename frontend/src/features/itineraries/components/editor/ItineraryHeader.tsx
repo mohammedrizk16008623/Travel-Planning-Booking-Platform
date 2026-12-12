@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { refreshPostsWithTrips } from "../../actions";
 import { api } from "../../client";
 import { dateRange, plural } from "../../format";
 import type { Country, ItineraryDetail } from "../../types";
@@ -70,7 +71,12 @@ export function ItineraryHeader({ itinerary, countries }: { itinerary: Itinerary
               type="button"
               className={ui.secondary}
               disabled={visibility.busy}
-              onClick={() => visibility.run(() => api(`/itineraries/${itinerary.id}`, { method: "PATCH", body: { visibility: isPublic ? "private" : "public" } }))}
+              onClick={() =>
+                visibility.run(async () => {
+                  await api(`/itineraries/${itinerary.id}`, { method: "PATCH", body: { visibility: isPublic ? "private" : "public" } });
+                  await refreshPostsWithTrips().catch(() => {});
+                })
+              }
             >
               {visibility.busy ? "Saving…" : isPublic ? "Make private" : "Make public"}
             </button>
@@ -98,7 +104,13 @@ export function ItineraryHeader({ itinerary, countries }: { itinerary: Itinerary
         busy={remove.busy}
         error={remove.error}
         onConfirm={async () => {
-          const done = await remove.run(() => api(`/itineraries/${itinerary.id}`, { method: "DELETE" }), { refresh: false });
+          const done = await remove.run(
+            async () => {
+              await api(`/itineraries/${itinerary.id}`, { method: "DELETE" });
+              await refreshPostsWithTrips().catch(() => {});
+            },
+            { refresh: false },
+          );
           if (done.ok) router.replace("/itineraries");
         }}
         onCancel={() => {
