@@ -67,6 +67,8 @@ import {
   UserSchema,
   UserStatus,
 } from '../users/schemas/user.schema';
+import { Airline, AirlineSchema } from '../airlines/schemas/airline.schema';
+import { AdminNamesService } from './admin-names.service';
 import { AuditLogsService } from './audit-logs.service';
 import { ModerationController } from './moderation.controller';
 import { ModerationService } from './moderation.service';
@@ -117,6 +119,7 @@ describe('Reports and moderation (GEN-07, GEN-09, GEN-10, MongoDB)', () => {
           { name: Review.name, schema: ReviewSchema },
           { name: HotelBooking.name, schema: HotelBookingSchema },
           { name: Hotel.name, schema: HotelSchema },
+          { name: Airline.name, schema: AirlineSchema },
           { name: Itinerary.name, schema: ItinerarySchema },
           { name: Activity.name, schema: ActivitySchema },
           { name: BudgetEntry.name, schema: BudgetEntrySchema },
@@ -136,6 +139,7 @@ describe('Reports and moderation (GEN-07, GEN-09, GEN-10, MongoDB)', () => {
         },
         JwtAuthGuard,
         RolesGuard,
+        AdminNamesService,
         AuditLogsService,
         ModerationService,
         // Real hooks of the content modules.

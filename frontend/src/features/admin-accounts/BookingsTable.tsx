@@ -1,4 +1,5 @@
 import Link from "next/link";
+import "@/features/platform/stack-table.css";
 import { formatDate } from "./query";
 import type { AdminBooking } from "./types";
 import { ui } from "./ui";
@@ -22,7 +23,7 @@ function BookingTime({ booking, end = false }: { booking: AdminBooking; end?: bo
   if (local) {
     return (
       <>
-        <time dateTime={value}>{local.date} · {local.time}</time>
+        <time dateTime={value}>{formatDate(local.date)}, {local.time}</time>
         <p className={ui.muted}>{local.timeZone} (UTC{local.utcOffset})</p>
       </>
     );
@@ -37,11 +38,11 @@ function BookingTime({ booking, end = false }: { booking: AdminBooking; end?: bo
 export function BookingsTable({ bookings }: { bookings: AdminBooking[] }) {
   return (
     <div className="min-w-0 overflow-x-auto border border-navy/20 bg-cream-light">
-      <table className={ui.table}>
+      <table className={`${ui.table} stack-table`}>
         <caption className="sr-only">Flight and hotel bookings</caption>
         <thead>
           <tr>
-            {["Booking", "Departure / check-in", "Arrival / check-out", "Total", "Status", "Details"].map((label) => (
+            {["Booking", "Traveller", "Provider", "From", "To", "Total", "Status"].map((label) => (
               <th key={label} className={ui.th} scope="col">{label}</th>
             ))}
           </tr>
@@ -49,40 +50,35 @@ export function BookingsTable({ bookings }: { bookings: AdminBooking[] }) {
         <tbody>
           {bookings.map((booking) => (
             <tr key={`${booking.type}:${booking.id}`}>
-              <td className={ui.td}>
-                <p className="font-medium">{booking.reference ?? "Reference not issued"}</p>
+              <td className={ui.td} data-label="">
+                <p className="font-semibold">{booking.reference ?? "No reference yet"}</p>
                 <p className={ui.muted}>
-                  {booking.type === "flight" ? "Flight" : "Hotel"}
-                  {booking.providerName && ` · ${booking.providerName}`}
+                  {booking.type === "flight" ? "Flight" : "Hotel"}, booked {formatDate(booking.createdAt)}
                 </p>
-                <p className={ui.muted}>Booked {formatDate(booking.createdAt)}</p>
               </td>
-              <td className={`${ui.td} min-w-40`}><BookingTime booking={booking} /></td>
-              <td className={`${ui.td} min-w-40`}><BookingTime booking={booking} end /></td>
-              <td className={`${ui.td} whitespace-nowrap`}>{money(booking)}</td>
-              <td className={`${ui.td} whitespace-nowrap`}>{booking.status}</td>
-              <td className={ui.td}>
-                <details className="min-w-40 text-sm">
-                  <summary className="cursor-pointer font-medium">Inspect booking</summary>
-                  <dl className="mt-3 space-y-2 break-all">
-                    <div><dt className={ui.muted}>Booking ID</dt><dd>{booking.id}</dd></div>
-                    <div><dt className={ui.muted}>Traveller ID</dt><dd>{booking.userId}</dd></div>
-                    <div><dt className={ui.muted}>Provider ID</dt><dd>{booking.providerId ?? "Unavailable"}</dd></div>
-                  </dl>
-                  {booking.providerId && (
-                    <Link
-                      className="mt-3 inline-block underline"
-                      href={`/admin/providers?${new URLSearchParams({
-                        type: booking.type === "flight" ? "airline" : "hotel",
-                        id: booking.providerId,
-                      })}`}
-                      prefetch={false}
-                    >
-                      Manage provider availability
+              <td className={ui.td} data-label="Traveller">
+                <div className="min-w-0">
+                  <p>{booking.userName ?? "Unknown account"}</p>
+                  {booking.userEmail && (
+                    <Link className={`${ui.muted} break-all underline decoration-navy/30 underline-offset-2 hover:decoration-magenta`}
+                      href={`/admin/accounts?${new URLSearchParams({ search: booking.userEmail })}`} prefetch={false}>
+                      {booking.userEmail}
                     </Link>
                   )}
-                </details>
+                </div>
               </td>
+              <td className={ui.td} data-label="Provider">
+                {booking.providerName ? (
+                  <Link className="underline decoration-navy/30 underline-offset-2 hover:decoration-magenta"
+                    href={`/admin/providers?${new URLSearchParams({ search: booking.providerName })}`} prefetch={false}>
+                    {booking.providerName}
+                  </Link>
+                ) : "Unavailable"}
+              </td>
+              <td className={ui.td} data-label="From"><div><BookingTime booking={booking} /></div></td>
+              <td className={ui.td} data-label="To"><div><BookingTime booking={booking} end /></div></td>
+              <td className={`${ui.td} whitespace-nowrap`} data-label="Total">{money(booking)}</td>
+              <td className={`${ui.td} whitespace-nowrap`} data-label="Status">{booking.status}</td>
             </tr>
           ))}
         </tbody>

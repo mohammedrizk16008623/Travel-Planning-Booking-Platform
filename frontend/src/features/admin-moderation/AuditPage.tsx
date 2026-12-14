@@ -88,12 +88,12 @@ async function Audit({ searchParams }: { searchParams: SearchParams }) {
                   <time className={ui.muted} dateTime={log.createdAt}>{dateTime(log.createdAt)}</time>
                 </div>
                 <dl className="grid gap-3 text-sm sm:grid-cols-2">
-                  <div><dt className={ui.muted}>Administrator</dt><dd className="break-all">{log.adminId}</dd></div>
+                  <div><dt className={ui.muted}>Administrator</dt><dd>{log.adminName ?? "Deleted account"}</dd></div>
                   <div>
                     <dt className={ui.muted}>Target</dt>
                     <dd className="break-all">
                       {log.targetType ? readable(log.targetType) : "Platform"}
-                      {log.targetId && ` · ${log.targetId}`}
+                      {(log.targetName ?? log.targetId) && `: ${log.targetName ?? log.targetId}`}
                     </dd>
                   </div>
                 </dl>

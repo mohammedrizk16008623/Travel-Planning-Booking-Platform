@@ -37,6 +37,7 @@ import {
   UserSchema,
   UserStatus,
 } from '../users/schemas/user.schema';
+import { AdminNamesService } from './admin-names.service';
 import { AuditLogsService } from './audit-logs.service';
 import { ModeratorsController } from './moderators.controller';
 import { ModeratorsService } from './moderators.service';
@@ -89,6 +90,7 @@ describe('Admin: moderators and providers (ACC-13, ACC-15, MongoDB)', () => {
         },
         JwtAuthGuard,
         RolesGuard,
+        AdminNamesService,
         AuditLogsService,
         NotificationsService,
         ModeratorsService,
@@ -316,6 +318,91 @@ describe('Admin: moderators and providers (ACC-13, ACC-15, MongoDB)', () => {
         .set('Cookie', await cookieFor(travellerId, UserRole.USER))
         .send(body(UserRole.HOTEL_MODERATOR, hotelId))
         .expect(403);
+    });
+  });
+
+  describe('GET /api/admin/providers (ACC-13, ACC-15)', () => {
+    const list = async (query = '') => {
+      const response = await http()
+        .get(`/api/admin/providers${query}`)
+        .set('Cookie', await asAdmin());
+      return {
+        status: response.status,
+        body: response.body as {
+          data: { name: string }[];
+          pagination: Record<string, number>;
+        },
+      };
+    };
+
+    it('lists hotels and airlines by name with their moderators', async () => {
+      const moderatorId = new Types.ObjectId();
+      await col('users').insertOne({
+        _id: moderatorId,
+        name: 'Sherif',
+        email: 'sherif@example.com',
+      });
+      const hotelId = await createHotel({ cityId: 'cairo', moderatorId });
+      await col('airlines').insertOne({
+        name: 'Air Cairo',
+        code: 'SM',
+        isActive: false,
+        moderatorId: null,
+      });
+
+      const all = await list();
+      expect(all.status).toBe(200);
+      expect(all.body.data).toMatchObject([
+        {
+          type: 'airline',
+          name: 'Air Cairo',
+          code: 'SM',
+          isActive: false,
+          moderator: null,
+        },
+        {
+          type: 'hotel',
+          id: hotelId.toString(),
+          cityId: 'cairo',
+          isActive: true,
+          moderator: { id: moderatorId.toString(), name: 'Sherif' },
+        },
+      ]);
+      const names = async (query: string) =>
+        (await list(query)).body.data.map((row) => row.name);
+      expect(await names('?unassigned=true')).toEqual(['Air Cairo']);
+      expect(await names('?active=true')).toEqual(['Nile View']);
+      expect(await names('?type=hotel')).toEqual(['Nile View']);
+      expect(await names('?search=cai')).toEqual(['Air Cairo']);
+      expect(await names('?search=.*')).toEqual([]);
+    });
+
+    it('pages 10 at a time and rejects bad queries', async () => {
+      for (let i = 0; i < 11; i++) await createHotel({ name: `Hotel ${i}` });
+      const second = await list('?page=2');
+      expect(second.body.data).toHaveLength(1);
+      expect(second.body.pagination).toMatchObject({
+        total: 11,
+        totalPages: 2,
+      });
+      for (const bad of [
+        '?type=car',
+        '?page=0',
+        '?limit=50',
+        '?active=maybe',
+        '?extra=1',
+      ]) {
+        expect((await list(bad)).status).toBe(400);
+      }
+    });
+
+    it('is for admins only', async () => {
+      expect((await http().get('/api/admin/providers')).status).toBe(401);
+      const asUser = await cookieFor(travellerId, UserRole.USER);
+      const response = await http()
+        .get('/api/admin/providers')
+        .set('Cookie', asUser);
+      expect(response.status).toBe(403);
     });
   });
 

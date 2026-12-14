@@ -1,6 +1,7 @@
 import Link from "next/link";
-import type { CSSProperties, ReactNode } from "react";
+import { Suspense, type CSSProperties, type ReactNode } from "react";
 import Navbar from "./Navbar";
+import { SectionLinkList, SectionLinks } from "./SectionLinks";
 import SkyBackdrop from "./SkyBackdrop";
 
 export type MenuLink = { href: string; label: string };
@@ -66,14 +67,13 @@ export function SectionMenu({
 }) {
   return (
     <nav aria-label={label} className="text-cream-light [text-shadow:0_1px_8px_rgb(31_62_128/0.5)]">
-      <div className={`mx-auto flex w-full flex-wrap items-center gap-x-6 gap-y-2 px-4 py-4 font-display text-xs font-semibold uppercase tracking-[0.14em] ${width}`}>
-        {links.map((link) => (
-          <Link key={link.href} href={link.href} className="hover:text-magenta">
-            {link.label}
-          </Link>
-        ))}
+      <div className={`mx-auto flex w-full items-center gap-x-6 px-4 py-3 font-display text-xs font-semibold uppercase tracking-[0.14em] ${width}`}>
+        {/* The open page is known in the browser, so the links come first */}
+        <Suspense fallback={<SectionLinkList links={links} />}>
+          <SectionLinks links={links} />
+        </Suspense>
         {action && (
-          <Link href={action.href} className="btn-slant ml-auto text-xs [text-shadow:none]">
+          <Link href={action.href} className="btn-slant ml-auto shrink-0 text-xs [text-shadow:none]">
             <span>{action.label}</span>
           </Link>
         )}

@@ -1,15 +1,15 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { requireUser } from "@/features/platform/server";
-import { ui } from "@/features/platform/ui";
+import { contrailUi as ui } from "@/features/platform/contrail-ui";
 import { Loading } from "@/features/platform/components";
 
 const sections = [
   ["Accounts", "/admin/accounts", "Find travellers and moderators, manage access, and reset passwords."],
-  ["Airlines", "/admin/airlines/new", "Create an airline profile before assigning its airline moderator."],
-  ["Hotels", "/admin/hotels/new", "Create a hotel profile, then assign it a hotel moderator."],
-  ["Moderators", "/admin/moderators", "Create a moderator account assigned to one hotel or airline."],
-  ["Providers", "/admin/providers", "Control whether a hotel or airline can accept new bookings."],
+  ["Providers", "/admin/providers", "See every hotel and airline, and deactivate or reactivate them."],
+  ["Add an airline", "/admin/airlines/new", "Create an airline profile before assigning its moderator."],
+  ["Add a hotel", "/admin/hotels/new", "Create a hotel profile, then assign it a moderator."],
+  ["Add a moderator", "/admin/moderators", "Create a moderator account for one hotel or airline."],
   ["Bookings", "/admin/bookings", "Inspect flight and hotel bookings across the platform."],
   ["Content reports", "/admin/reports", "Review reported content and take moderation action."],
   ["Audit logs", "/admin/audit-logs", "Review the history of administrative actions."],
