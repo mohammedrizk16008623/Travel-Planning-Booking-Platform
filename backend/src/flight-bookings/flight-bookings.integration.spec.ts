@@ -634,11 +634,21 @@ describe('Flight bookings over HTTP', () => {
       expect((await submit(id, [adult(), adult(), infant()])).status).toBe(400);
     });
 
-    it('does not need passports inside one country', async () => {
+    it('takes an ID without an expiry date inside one country, but not no ID', async () => {
       const f = catalog.add(flight({ destination: HRG }));
       const { id } = await heldBooking(undefined, f);
-      const response = await submit(id, [
+      const none = await submit(id, [
         adult('Mona', { passportNumber: undefined, passportExpiry: undefined }),
+      ]);
+      expect(none.status).toBe(400);
+      expect((none.body as { message: string }).message).toMatch(
+        /passport or ID number is required/,
+      );
+      const response = await submit(id, [
+        adult('Mona', {
+          passportNumber: '29501011234567',
+          passportExpiry: undefined,
+        }),
       ]);
       expect(response.status).toBe(201);
     });

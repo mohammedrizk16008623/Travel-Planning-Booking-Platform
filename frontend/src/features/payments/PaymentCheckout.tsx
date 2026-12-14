@@ -4,7 +4,6 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Elements } from "@stripe/react-stripe-js";
-import { loadStripe } from "@stripe/stripe-js";
 
 import type {
   BookingPolicies,
@@ -14,6 +13,7 @@ import { api } from "@/features/platform/client";
 import { errorMessage } from "@/features/platform/errors";
 import { contrailUi as ui } from "@/features/platform/contrail-ui";
 
+import { cardAppearance, cardFonts, stripePromise } from "./stripe";
 import { StripePaymentForm } from "./StripePaymentForm";
 import type {
   PaymentDetails,
@@ -28,13 +28,6 @@ import {
   paymentRefundedInstead,
   refundStatusText,
 } from "./types";
-
-const publishableKey =
-  process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? "";
-
-const stripePromise = publishableKey.startsWith("pk_test_")
-  ? loadStripe(publishableKey)
-  : null;
 
 interface Props {
   bookingType: BookingType;
@@ -616,7 +609,8 @@ export function PaymentCheckout({
               stripe={stripePromise}
               options={{
                 clientSecret: session.clientSecret,
-                appearance: { theme: "stripe" },
+                appearance: cardAppearance,
+                fonts: cardFonts,
               }}
             >
               <StripePaymentForm

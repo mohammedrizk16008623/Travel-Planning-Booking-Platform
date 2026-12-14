@@ -1052,15 +1052,17 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       }
       seen.add(key);
 
-      // Passports: needed across borders, valid until the end of the trip.
-      if (Boolean(p.passportNumber) !== Boolean(p.passportExpiry)) {
+      // FLT-19: every passenger gives a passport or ID number. Crossing a
+      // border needs a passport, valid until the end of the trip; an ID on a
+      // domestic trip may have no expiry date.
+      if (!p.passportNumber) {
         throw new BadRequestException(
-          `${label}: passportNumber and passportExpiry go together.`,
+          `${label}: a ${international ? 'passport number' : 'passport or ID number'} is required.`,
         );
       }
-      if (international && !p.passportNumber) {
+      if (international && !p.passportExpiry) {
         throw new BadRequestException(
-          `${label}: a passport is required for an international trip.`,
+          `${label}: passportExpiry is required for an international trip.`,
         );
       }
       let passportExpiry: Date | undefined;

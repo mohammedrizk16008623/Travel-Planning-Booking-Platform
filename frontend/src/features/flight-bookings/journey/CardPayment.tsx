@@ -7,25 +7,16 @@
 // page waits for the backend's own confirmation (the verified webhook). The
 // backend checks the hold and the amount; nothing here decides a payment.
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
-import { loadStripe } from "@stripe/stripe-js";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { cardAppearance, cardFonts, cardForm, stripePromise } from "@/features/payments/stripe";
 import type { PaymentSession } from "@/features/payments/types";
 import { api } from "@/features/platform/client";
 import { errorMessage } from "@/features/platform/errors";
 
 import { ui } from "../ui";
 import { holdOver, trackSubmission } from "./paymentReturn";
-
-const KEY = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? "";
-const stripePromise = KEY.startsWith("pk_test_") ? loadStripe(KEY) : null;
-
-/** Stripe's form in Contrail's ink: navy on cream, square corners */
-const APPEARANCE = {
-  theme: "flat" as const,
-  variables: { colorPrimary: "#2D3A73", colorText: "#2D3A73", borderRadius: "0px", fontFamily: "Manrope, system-ui, sans-serif" },
-};
 
 /** How long Stripe's form may take to come up before the page says so */
 const FORM_WAIT_MS = 12000;
@@ -131,7 +122,7 @@ export function CardPayment({
             {error}
           </p>
         ) : session ? (
-          <Elements stripe={stripePromise} options={{ clientSecret: session.clientSecret, appearance: APPEARANCE }}>
+          <Elements stripe={stripePromise} options={{ clientSecret: session.clientSecret, appearance: cardAppearance, fonts: cardFonts }}>
             <CardForm bookingId={bookingId} paymentId={session.paymentId} total={total} expiresAt={expiresAt} backTo={backTo} checkoutHref={checkoutHref} />
           </Elements>
         ) : (
@@ -232,7 +223,7 @@ function CardForm({
           setBroken(null);
         }}
         onLoadError={(event) => setBroken(loadProblem(event.error.message))}
-        options={{ layout: "tabs" }}
+        options={cardForm}
       />
       {broken && !ready && (
         <div className="space-y-3">

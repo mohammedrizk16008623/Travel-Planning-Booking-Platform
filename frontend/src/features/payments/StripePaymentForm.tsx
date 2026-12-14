@@ -9,6 +9,7 @@ import {
 } from "@stripe/react-stripe-js";
 
 import { contrailUi as ui } from "@/features/platform/contrail-ui";
+import { cardForm } from "./stripe";
 
 interface Props {
   paymentId: string;
@@ -91,7 +92,7 @@ export function StripePaymentForm({
     >
       <PaymentElement
         onReady={() => setReady(true)}
-        options={{ layout: "tabs" }}
+        options={cardForm}
       />
 
       {expired && (
