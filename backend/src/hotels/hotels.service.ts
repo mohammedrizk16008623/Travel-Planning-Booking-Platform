@@ -714,6 +714,41 @@ export class HotelsService {
   }
 
   /**
+   * DELETE /api/hotels/:id/rooms/:roomId/availability/:rangeId (HTL-06 -
+   * Lift a block). Only BLOCKED ranges: bookable dates are changed with
+   * PATCH, which protects the nights of confirmed stays and active holds.
+   */
+  async unblockRoomDates(
+    hotelId: string,
+    roomId: string,
+    rangeId: string,
+    moderatorId: string,
+  ) {
+    await this.getHotelAndVerifyModerator(hotelId, moderatorId);
+    const { _id } = await this.getRoomOfHotel(hotelId, roomId);
+    if (!Types.ObjectId.isValid(rangeId)) {
+      throw new BadRequestException('Invalid date range id.');
+    }
+
+    await this.roomAvailability.withRoomLocks([_id], async (session) => {
+      const { deletedCount } = await this.availabilityModel.deleteOne(
+        {
+          _id: new Types.ObjectId(rangeId),
+          roomId: _id,
+          type: AvailabilityRangeType.BLOCKED,
+        },
+        { session },
+      );
+      if (deletedCount === 0) {
+        throw new NotFoundException(
+          'These blocked dates no longer exist (HTL-06).',
+        );
+      }
+    });
+    return { message: 'Dates unblocked.' };
+  }
+
+  /**
    * GET /api/hotels/:id/availability (HTL-08 - View each room's status as
    * Available, Booked with ref, or Blocked). Past dates included: a room
    * occupied by a Completed stay shows as Booked with its reference.

@@ -3309,3 +3309,19 @@ every Seed List check passed except FX1, which needs a real FXRATES_API_KEY.
 A seed with D = today confirmed the FB3 (500) and HB4 (450) refunds. Backend
 itineraries and flight-bookings specs (613) pass; lint and build pass.
 ================================================
+
+Date: 2026-12-12
+Student: Amr
+Tool: Claude (Claude Code)
+Related Requirement: HTL-06, FLT-01, FLT-05, FLT-08
+
+Prompt:
+Test the airline and hotel moderator pages, since only the traveler side had
+been tested, and fix what breaks.
+
+How the output was used:
+Ran both workspaces in a browser against a throwaway database. Added a way to
+lift a room block, filled the baggage form with the airline's current rules
+and stopped the airline forms from opening for a moderator of another airline.
+Added a backend test for lifting a block.
+================================================
