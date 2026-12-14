@@ -5,7 +5,7 @@ import { api, refreshSession } from "@/features/platform/client";
 import { ApiError, errorMessage } from "@/features/platform/errors";
 import type { User } from "@/features/platform/types";
 import { ui } from "@/features/platform/ui";
-import { currencies, passwordError } from "./validation";
+import { currencies, passwordError, phoneError } from "./validation";
 import { deactivateAccount } from "./actions";
 
 export function ProfileForm({ user }: { user: User }) {
@@ -21,6 +21,8 @@ export function ProfileForm({ user }: { user: User }) {
     const preferredCurrency = String(data.get("preferredCurrency") ?? "");
     const checks: Record<string, string> = {};
     if (!name) checks.name = "Enter your name.";
+    const phoneIssue = phoneError(phone);
+    if (phoneIssue) checks.phone = phoneIssue;
     if (!currencies.includes(preferredCurrency)) checks.preferredCurrency = "Choose a supported currency.";
     setErrors(checks); setError(""); setSuccess("");
     if (Object.keys(checks).length) return;
@@ -33,7 +35,7 @@ export function ProfileForm({ user }: { user: User }) {
     <form onSubmit={save} noValidate><fieldset disabled={busy} className="space-y-5">
       <div><label className={ui.label} htmlFor="profile-name">Full name</label><input id="profile-name" name="name" className={ui.input} autoComplete="name" defaultValue={user.name} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "profile-name-error" : undefined} />{errors.name && <p id="profile-name-error" className="text-sm text-magenta-deep">{errors.name}</p>}</div>
       <div><label className={ui.label} htmlFor="profile-email">Email address</label><input id="profile-email" className={ui.input} value={user.email} readOnly /><p className={ui.muted}>Your sign-in email cannot be changed here.</p></div>
-      <div><label className={ui.label} htmlFor="profile-phone">Phone number (optional)</label><input id="profile-phone" name="phone" type="tel" className={ui.input} autoComplete="tel" defaultValue={user.phone ?? ""} /></div>
+      <div><label className={ui.label} htmlFor="profile-phone">Phone number (optional)</label><input id="profile-phone" name="phone" type="tel" className={ui.input} autoComplete="tel" defaultValue={user.phone ?? ""} aria-invalid={Boolean(errors.phone)} aria-describedby={errors.phone ? "profile-phone-error" : undefined} />{errors.phone && <p id="profile-phone-error" className="text-sm text-magenta-deep">{errors.phone}</p>}</div>
       <div><label className={ui.label} htmlFor="profile-currency">Preferred currency</label><select id="profile-currency" name="preferredCurrency" className={ui.input} defaultValue={user.preferredCurrency ?? "USD"} aria-invalid={Boolean(errors.preferredCurrency)} aria-describedby="currency-hint">{currencies.map((currency) => <option key={currency}>{currency}</option>)}</select><p id="currency-hint" className={ui.muted}>Used for itinerary display. Booking payments keep the platform settlement currency.</p>{errors.preferredCurrency && <p className="text-sm text-magenta-deep">{errors.preferredCurrency}</p>}</div>
       {error && <p role="alert" className={ui.error}>{error}</p>}{success && <p role="status" className={ui.success}>{success}</p>}
       <button className={ui.button}>{busy ? "Saving…" : "Save profile"}</button>
