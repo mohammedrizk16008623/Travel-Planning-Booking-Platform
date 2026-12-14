@@ -223,7 +223,7 @@ async function createFlight(id, f, base = dates) {
 }
 
 async function seedFlights() {
-  step('F1-F11: flights (local times at each airport)');
+  step('F1-F11 and F4-ALT (BON-CHG): flights (local times at each airport)');
   for (const [id, f] of Object.entries(plan.FLIGHTS)) await createFlight(id, f);
   const f7 = await db.collection('flights').findOne({ _id: oid(S.flights.F7._id) });
   note(`F7 ${plan.FLIGHTS.F7.number} LHR -> JFK: departs ${dates.day(10)} 11:00 Europe/London = ${f7.departureTimeUtc.toISOString()} UTC; arrives ${dates.day(10)} 14:05 America/New_York = ${f7.arrivalTimeUtc.toISOString()} UTC`);
@@ -789,6 +789,8 @@ async function finalChecks() {
   check(free(await flight('F1'), 'Economy') >= 10, 'F1 has at least 10 free Economy seats');
   check(free(await flight('F3'), 'Economy') === 1, 'F3 has exactly 1 Economy seat available');
   check((await flight('F6')).status === 'Departed', 'F6 is Departed');
+  const alt = await u1.get(`/api/flights/search?departureAirport=CAI&arrivalAirport=DXB&departureDate=${dates.day(6)}&adults=1`);
+  check(JSON.stringify(alt).includes(plan.FLIGHTS['F4-ALT'].number), 'F4-ALT (BON-CHG) is there to move FB1 or FB3 to');
   const cl = await u1.get(`/api/flights/search?departureAirport=CAI&arrivalAirport=LXR&departureDate=${dates.day(5)}&adults=1`);
   check(JSON.stringify(cl).includes(plan.FLIGHTS.F1.number), `CAI -> LXR on ${dates.day(5)} finds F1`);
   const empty = await u1.get(`/api/flights/search?departureAirport=${plan.EMPTY_SEARCH.from}&arrivalAirport=${plan.EMPTY_SEARCH.to}&departureDate=${dates.day(plan.EMPTY_SEARCH.day)}&adults=1`);

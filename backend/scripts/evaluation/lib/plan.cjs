@@ -75,6 +75,10 @@ const FLIGHTS = {
   F2: { airline: 'AL1', number: 'NL102', from: 'LXR', to: 'CAI', day: 9, dep: '18:00', arrDay: 9, arr: '19:05', cabins: [economy(), business()] },
   F3: { airline: 'AL1', number: 'NL301', from: 'CAI', to: 'RUH', day: 12, dep: '13:00', arrDay: 12, arr: '15:20', cabins: [economy(1200, 1)] },
   F4: { airline: 'AL1', number: 'NL401', from: 'CAI', to: 'DXB', day: 5, dep: '10:00', arrDay: 5, arr: '15:10', cabins: [economy(), business()] },
+  // BON-CHG: another flight on F4's route, airline and cabins, the day after,
+  // so FB1 or FB3 can be moved to it (FLT-27). It costs more, so the change
+  // shows the card payment; moving back shows the refund.
+  'F4-ALT': { airline: 'AL1', number: 'NL403', from: 'CAI', to: 'DXB', day: 6, dep: '14:00', arrDay: 6, arr: '19:10', cabins: [economy(1300), business(2400)] },
   F5: { airline: 'AL1', number: 'NL501', from: 'CAI', to: 'LHR', day: 14, dep: '09:30', arrDay: 14, arr: '13:45', cabins: [economy(), business()] },
   F6: { airline: 'AL1', number: 'NL601', from: 'CAI', to: 'CDG', day: 20, dep: '07:00', arrDay: 20, arr: '11:30', cabins: [economy()], pastDaysAgo: 10 },
   F7: { airline: 'AL1', number: 'NL701', from: 'LHR', to: 'JFK', day: 10, dep: '11:00', arrDay: 10, arr: '14:05', cabins: [economy(), business()] },

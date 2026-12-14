@@ -138,7 +138,22 @@ the likes and comments behind the P4-P14 scores).
 13. **HOLD-F5** belongs to U7 (the Seed List names no owner), so U1's
     bookings and browser session are not touched. HB3, the expired hotel
     hold, also belongs to U7.
-14. **Deployment bonus.** The pack runs the whole evaluation on the
+14. **Optional features (BON-\*).** Only needed if the team claims them.
+    - BON-CHG (FLT-27): `F4-ALT` (NL403, CAI to DXB on D+6) is on F4's
+      route, airline and cabins and costs more. Moving FB1 or FB3 to it shows
+      the card payment for the difference; moving back shows the refund.
+    - BON-MAIL (ACC-02, ACC-07, GEN-01-B): point `SMTP_URL` and
+      `GEN_SMTP_URL` at the test inbox and set `SMTP_TEST_INBOX`. Every email
+      then arrives there, whatever made-up address the account uses. With
+      `SMTP_URL` set, a live registration (ACC-S01) must be verified with the
+      emailed code before it can log in; leave `SMTP_URL` and `SMTP_FROM`
+      empty if the team does not claim it.
+    - BON-AN (BON-01): the seeded bookings already give every provider
+      revenue for the last 30 days.
+15. **Images.** Set `UPLOADS_STORAGE=database` before seeding when more than
+    one computer, or a deployed copy, uses the database. With `disk`, the
+    photos exist only on the computer whose backend ran the seed.
+16. **Deployment bonus.** The pack runs the whole evaluation on the
     deployed version if this bonus is claimed. On Vercel, uploaded images
     (activities, posts, logos, hotel photos) are not kept between
     requests, and webhooks must reach the deployed backend.
