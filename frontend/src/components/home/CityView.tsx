@@ -83,7 +83,7 @@ const CAIRO_AREAS = [
 const GUESTS = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, String(n)] as const);
 const ROOMS = [1, 2, 3, 4].map((n) => [n, String(n)] as const);
 
-const money = (n: number) => `$${n.toLocaleString("en-US")}`;
+const money = (n: number) => `EGP ${n.toLocaleString("en-US")}`;
 
 // The cities the hotel search knows (GEN-12, the seeded city list). Booking goes to that search for this city and these dates;
 // any other city opens the plain search.
@@ -599,7 +599,7 @@ function City({ sent, open, onLoaded }: { sent: StaySearchSent; open: boolean; o
           )}
         </div>
         <p className="mt-2 border-t-[1.5px] border-dashed border-navy/20 pt-1.5 text-[0.62rem] font-medium leading-snug text-navy/50">
-          Places from OpenStreetMap.
+          Places from OpenStreetMap. Prices here are examples; the hotel search has the rooms you can book.
         </p>
       </div>
     </>
