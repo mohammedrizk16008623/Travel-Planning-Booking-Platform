@@ -190,3 +190,34 @@
     opacity: 0.57;
   }
 }
+
+/* A tall window (a phone): less scrolling for the same story, and the journal's
+   pictures stand upright, so the two fill the room under the nose */
+@media (width < 60rem) and (aspect-ratio < 1) {
+  .journey-section {
+    height: 400svh;
+  }
+
+  /* (The plane lands on the painted runway, so it comes down with it) */
+  .journey-airport {
+    top: clamp(7rem, 20svh, 13rem);
+    height: clamp(18rem, 84vw, 30rem);
+  }
+
+  .journey-stories {
+    top: min(calc(var(--nose-y, 40%) + 0.5rem), calc(100% - 31rem));
+  }
+
+  .journey-logbook-page img {
+    aspect-ratio: 5 / 7;
+  }
+}
+
+@media (width < 40rem) {
+  .journey-intro .btn-slant,
+  .journey-intro .btn-slant-ghost,
+  .journey-stories .btn-slant,
+  .journey-stories .btn-slant-ghost {
+    font-size: 0.875rem;
+  }
+}
