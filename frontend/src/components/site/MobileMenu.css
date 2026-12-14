@@ -1,0 +1,187 @@
+/* MobileMenu.tsx */
+.menu-sheet {
+  position: fixed;
+  inset: 0;
+  isolation: isolate;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+  background: var(--color-cream-light);
+  color: var(--color-navy);
+  /* (It sits in the navbar, whose letters glow over the sky) */
+  text-shadow: none;
+}
+
+.menu-sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.menu-sheet::backdrop {
+  background: none;
+}
+
+.menu-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 4rem;
+  flex: none;
+  padding-inline: 1.25rem;
+}
+
+.menu-mark {
+  font-family: var(--font-display);
+  font-size: 1.65rem;
+  font-style: italic;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.menu-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.menu-close svg {
+  box-sizing: content-box;
+  width: 1.15rem;
+  height: 1.15rem;
+  padding: 0.5rem;
+  border: 1.5px solid var(--color-navy);
+}
+
+.menu-close:focus-visible,
+.menu-mark:focus-visible,
+.menu-body a:focus-visible {
+  outline: 2px solid var(--color-magenta);
+  outline-offset: 3px;
+}
+
+.menu-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  /* The last link stays clear of the clouds */
+  padding: clamp(1rem, 5svh, 3rem) 1.25rem 10.5rem;
+}
+
+.menu-links a,
+.menu-own a {
+  display: flex;
+  align-items: center;
+}
+
+.menu-links a {
+  min-height: 3.35rem;
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-style: italic;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+
+.menu-own {
+  margin-top: 1.5rem;
+}
+
+.menu-own a {
+  min-height: 2.75rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+/* The open page, marked with a slip of the plane's ribbon */
+.menu-body ul a[aria-current]::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.72em;
+  margin-inline-end: 0.75rem;
+  background: var(--color-magenta);
+  transform: skewX(-14deg);
+}
+
+.menu-account {
+  margin-top: 1.75rem;
+  margin-inline-start: 0.35rem;
+  font-size: 1rem;
+}
+
+.cloud-deck.menu-clouds {
+  --deck: clamp(8rem, 19svh, 11rem);
+
+  position: fixed;
+}
+
+/* A phone on its side: the links need the whole height */
+@media (height < 34rem) {
+  .menu-body {
+    padding-bottom: 2rem;
+  }
+
+  .cloud-deck.menu-clouds {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .menu-sheet[open] {
+    animation: menu-sheet 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .menu-sheet[open] .menu-body > * {
+    animation: menu-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+
+  .menu-sheet[open] .menu-body > :nth-child(1) {
+    animation-delay: 60ms;
+  }
+
+  .menu-sheet[open] .menu-body > :nth-child(2) {
+    animation-delay: 110ms;
+  }
+
+  .menu-sheet[open] .menu-body > :nth-child(3) {
+    animation-delay: 160ms;
+  }
+
+  .menu-sheet[open] .menu-clouds {
+    animation: menu-clouds 520ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+}
+
+@keyframes menu-sheet {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    translate: 0 -0.75rem;
+  }
+}
+
+@keyframes menu-clouds {
+  from {
+    translate: 0 60%;
+  }
+}
