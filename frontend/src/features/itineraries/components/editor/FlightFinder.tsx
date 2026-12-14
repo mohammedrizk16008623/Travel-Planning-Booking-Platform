@@ -19,18 +19,22 @@ const CABINS = ["Economy", "Premium Economy", "Business", "First"];
 export function FlightFinder({
   itineraryId,
   firstCity,
+  firstCityId,
   startDate,
   endDate,
 }: {
   itineraryId: string;
   firstCity: string;
+  firstCityId: string;
   startDate: string;
   endDate: string | null;
 }) {
   const id = useId();
   const search = useAction();
   const [airports, setAirports] = useState<Airport[] | null>(null);
-  const [origin, setOrigin] = useState("CAI");
+  const [chosen, setOrigin] = useState<string | null>(null);
+  // Until one is chosen: the first airport outside the city the trip starts in
+  const origin = chosen ?? (airports ?? []).find((a) => a.cityId !== firstCityId)?.iata ?? "";
   const [tripType, setTripType] = useState<"one-way" | "round-trip">(endDate && endDate !== startDate ? "round-trip" : "one-way");
   const [departureDate, setDepartureDate] = useState(startDate);
   const [returnDate, setReturnDate] = useState(endDate ?? startDate);
@@ -90,7 +94,8 @@ export function FlightFinder({
       <form onSubmit={submit} className="mt-4 flex flex-col gap-3">
         <Field id={`${id}-origin`} label="From">
           <select id={`${id}-origin`} className={ui.input} value={origin} onChange={(e) => setOrigin(e.target.value)}>
-            {(airports ?? [{ iata: "CAI", name: "Cairo International Airport" } as Airport]).map((a) => (
+            {airports === null && <option value="">Loading airports…</option>}
+            {(airports ?? []).filter((a) => a.cityId !== firstCityId).map((a) => (
               <option key={a.iata} value={a.iata}>
                 {a.iata} · {a.name}
               </option>

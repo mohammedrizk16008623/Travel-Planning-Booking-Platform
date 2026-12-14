@@ -119,7 +119,9 @@ async function FlightBookingDetails({ params }: { params: Params }) {
           <Legs booking={booking} />
           <Passengers booking={booking} />
           {/* FLT-28 (optional): choose or change seats (flights feature) */}
-          <SeatSelector bookingId={booking.id} legs={booking.tripType === "round-trip" ? ["outbound", "return"] : ["outbound"]} />
+          {(booking.status === "Confirmed" || holdOpen(booking)) && !hasDeparted(booking) && (
+            <SeatSelector bookingId={booking.id} legs={booking.tripType === "round-trip" ? ["outbound", "return"] : ["outbound"]} />
+          )}
         </div>
         <div className="space-y-6">
           <Receipt booking={booking} />

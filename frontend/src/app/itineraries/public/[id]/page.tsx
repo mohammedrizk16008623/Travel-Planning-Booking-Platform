@@ -7,7 +7,7 @@ import { SectionMark } from "@/features/itineraries/components/Frame";
 import { Loading, Problem } from "@/features/itineraries/components/States";
 import { dateRange, longDate, money, namer, plural } from "@/features/itineraries/format";
 import { loadReference, optionalUser, savedIds } from "@/features/itineraries/server";
-import { BUDGET_CATEGORIES, TRANSPORT_MODES, type Day, type PublicItinerary } from "@/features/itineraries/types";
+import { BUDGET_CATEGORIES, SUMMARY_CATEGORIES, TRANSPORT_MODES, type Day, type PublicItinerary } from "@/features/itineraries/types";
 import { ui } from "@/features/itineraries/ui";
 import { errorMessage } from "@/features/platform/errors";
 import { loginUrl } from "@/features/platform/navigation";
@@ -119,6 +119,49 @@ async function PublicItineraryView({ params }: { params: Params }) {
           {itinerary.days.length === 0 && <p className={ui.muted}>This trip has no days yet.</p>}
         </div>
       </div>
+
+      <TripBudget days={itinerary.days} />
+    </div>
+  );
+}
+
+/**
+ * ITN-21: what the whole trip costs, by category. Amounts stay in the
+ * currency their author wrote them in, one column for each.
+ */
+function TripBudget({ days }: { days: Day[] }) {
+  const totals = new Map<string, Map<string, number>>();
+  const add = (category: string, amount: number, currency: string) => {
+    const row = totals.get(category) ?? new Map<string, number>();
+    row.set(currency, (row.get(currency) ?? 0) + amount);
+    totals.set(category, row);
+  };
+  for (const day of days) {
+    for (const entry of day.budgetEntries) add(entry.category, entry.amount, entry.currency);
+    for (const activity of day.activities) if (activity.cost) add("activities", activity.cost.amount, activity.cost.currency);
+    for (const cost of day.transportCosts) add("intercity_transport", cost.amount, cost.currency);
+  }
+  const currencies = [...new Set([...totals.values()].flatMap((row) => [...row.keys()]))].sort();
+  if (currencies.length === 0) return null;
+  const sum = (currency: string) => [...totals.values()].reduce((all, row) => all + (row.get(currency) ?? 0), 0);
+
+  return (
+    <div>
+      <SectionMark number="02">The numbers</SectionMark>
+      <section className="panel max-w-xl p-5">
+        <h2 className={ui.subtitle}>Budget</h2>
+        <p className="mt-2 font-display text-3xl font-extrabold italic tracking-[-0.04em] text-navy">
+          {currencies.map((currency) => money(sum(currency), currency)).join(" + ")}
+        </p>
+        <dl className="mt-4 flex flex-col gap-1.5 text-sm">
+          {SUMMARY_CATEGORIES.filter(([category]) => totals.has(category)).map(([category, label]) => (
+            <div key={category} className="flex justify-between gap-3 border-b border-dashed border-navy/20 pb-1">
+              <dt className="text-navy/70">{label}</dt>
+              <dd className="font-semibold text-navy">{[...totals.get(category)!].map(([currency, amount]) => money(amount, currency)).join(" + ")}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
     </div>
   );
 }
