@@ -2,21 +2,12 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { api } from "@/features/platform/client";
 import { ApiError, errorMessage } from "@/features/platform/errors";
 import { roleHome, safeReturnTo } from "@/features/platform/navigation";
 import type { User } from "@/features/platform/types";
-import { ui } from "@/features/platform/ui";
 
-// GEN-16: the boarding pass's own fields and links, in the Contrail look
-// (cream fields with a navy rule, navy links with a magenta underline; magenta
-// is never a fill, so the main action is the site's slanted cream button)
-const pass = {
-  input: "mt-1 w-full border-[1.5px] border-navy/30 bg-cream px-3 py-2.5 font-display text-base font-semibold text-navy placeholder:font-normal placeholder:text-navy/40 focus:border-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-magenta aria-[invalid=true]:border-magenta",
-  link: "font-semibold text-navy underline decoration-magenta decoration-2 underline-offset-4 hover:text-magenta-deep",
-  primary: "btn-slant w-full justify-center text-sm",
-};
 import { emailError, passwordError, tokenError } from "./validation";
 import type { AuthMode } from "./config";
 
@@ -37,6 +28,7 @@ export function AuthForm({ mode, next, initialEmail = "", initialToken = "", not
   const [complete, setComplete] = useState(false);
   const [email, setEmail] = useState(initialEmail);
   const [verificationNeeded, setVerificationNeeded] = useState(false);
+  const [shown, setShown] = useState(false);
   const returnTo = next ? safeReturnTo(next) : undefined;
   const href = (path: string, withEmail = false) => {
     const query = new URLSearchParams();
@@ -68,7 +60,8 @@ export function AuthForm({ mode, next, initialEmail = "", initialToken = "", not
     if (["reset", "verify"].includes(mode)) add("token", tokenError(value("token").trim()));
     setErrors(check); setFailure(""); setCode(""); setSuccess("");
     if (Object.keys(check).length) {
-      (form.current?.elements.namedItem(Object.keys(check)[0]) as HTMLElement | null)?.focus();
+      // The first wrong field down the page, not the first one checked
+      Array.from(form.current?.elements ?? []).find((element): element is HTMLInputElement => element instanceof HTMLInputElement && element.name in check)?.focus();
       return;
     }
     setBusy(true);
@@ -113,47 +106,51 @@ export function AuthForm({ mode, next, initialEmail = "", initialToken = "", not
     } finally { setBusy(false); }
   }
 
-  function field(name: string, label: string, type = "text", autoComplete?: string, hint?: string, defaultValue?: string) {
-    return <div key={name}>
-      <label className={ui.label} htmlFor={name}>{label}</label>
-      <input className={pass.input} id={name} name={name} type={type} autoComplete={autoComplete} defaultValue={defaultValue}
-        required aria-invalid={Boolean(errors[name])} aria-describedby={errors[name] ? `${name}-error` : hint ? `${name}-hint` : undefined} />
-      {hint && <p id={`${name}-hint`} className={ui.muted}>{hint}</p>}
-      {errors[name] && <p id={`${name}-error`} className="mt-1 text-xs font-semibold text-magenta-deep">{errors[name]}</p>}
+  type Options = { autoComplete?: string; hint?: string; value?: string; aside?: ReactNode; half?: boolean };
+  function field(name: string, label: string, type = "text", { autoComplete, hint, value, aside, half }: Options = {}) {
+    const error = errors[name];
+    return <div key={name} className={`auth-field ${half ? "" : "auth-full"}`} data-wrong={error ? "" : undefined}>
+      <div className="auth-field-top"><label htmlFor={name}>{label}</label>{aside}</div>
+      <input className="auth-input" id={name} name={name} type={type === "password" && shown ? "text" : type} autoComplete={autoComplete} defaultValue={value}
+        autoCapitalize={type === "email" || type === "password" ? "none" : undefined} spellCheck={type === "text" && name === "name" ? undefined : false}
+        required aria-invalid={Boolean(error)} aria-describedby={error ? `${name}-error` : hint ? `${name}-hint` : undefined} />
+      {hint && !error && <p id={`${name}-hint`} className="auth-note">{hint}</p>}
+      {error && <p id={`${name}-error`} className="auth-error">{error}</p>}
     </div>;
   }
+  const show = <button type="button" className="auth-show" aria-pressed={shown} onClick={() => setShown((now) => !now)}>{shown ? "Hide" : "Show"}</button>;
+  const rules = "At least 8 characters, with a letter and a number.";
+  const choosing = ["register", "temporary", "reset"].includes(mode);
 
-  return <div className="space-y-5">
-    {notice && <p role="status" className={ui.success}>{notice}</p>}
-    {success && <p role="status" className={ui.success}>{success}</p>}
-    {failure && <div role="alert" className={ui.error}><p>{failure}</p>
-      {code === "PASSWORD_CHANGE_REQUIRED" && <Link className="mt-2 inline-block font-semibold underline" href={href("/change-temporary-password", true)}>Choose your own password</Link>}
-      {code === "EMAIL_VERIFICATION_REQUIRED" && <Link className="mt-2 inline-block font-semibold underline" href={href("/verify-email", true)}>Verify email or request another code</Link>}
+  return <div className="auth-column" data-wide={choosing || undefined}>
+    {notice && !failure && !success && <p role="status" className="auth-message">{notice}</p>}
+    {success && <p role="status" className="auth-message">{success}</p>}
+    {failure && <div role="alert" className="auth-message"><p>{failure}</p>
+      {code === "PASSWORD_CHANGE_REQUIRED" && <Link className="mt-1 inline-block" href={href("/change-temporary-password", true)}>Choose your own password</Link>}
+      {code === "EMAIL_VERIFICATION_REQUIRED" && <Link className="mt-1 inline-block" href={href("/verify-email", true)}>Verify your email or get another code</Link>}
     </div>}
     {!complete && <form ref={form} onSubmit={submit} noValidate>
-      <fieldset disabled={busy} className="space-y-5">
-        {mode === "register" && field("name", "Full name", "text", "name")}
-        {["login", "register", "temporary", "forgot", "resend"].includes(mode) && field("email", "Email address", "email", "username", undefined, initialEmail)}
-        {["login", "register", "resend"].includes(mode) && field("password", "Password", "password", mode === "register" ? "new-password" : "current-password", mode === "register" ? "At least 8 characters, including a letter and a number." : undefined)}
-        {mode === "temporary" && field("temporaryPassword", "Temporary password", "password", "current-password")}
-        {["verify", "reset"].includes(mode) && field("token", "Email code", "text", "one-time-code", "Paste the complete code from your email.", initialToken)}
-        {["temporary", "reset"].includes(mode) && field("newPassword", "New password", "password", "new-password", "At least 8 characters, including a letter and a number.")}
-        {["register", "temporary", "reset"].includes(mode) && field("confirmPassword", "Confirm password", "password", "new-password")}
-        {mode === "register" && <div>
-          <label className="flex items-start gap-3 text-sm leading-6"><input className="mt-1 size-4 accent-magenta" type="checkbox" name="consent" aria-invalid={Boolean(errors.consent)} aria-describedby={errors.consent ? "consent-error" : undefined} />I accept the platform terms and privacy policy.</label>
-          {errors.consent && <p id="consent-error" className="text-sm text-magenta-deep">{errors.consent}</p>}
+      <fieldset disabled={busy} className="auth-fields">
+        {mode === "register" && field("name", "Full name", "text", { autoComplete: "name", half: true })}
+        {["login", "register", "temporary", "forgot", "resend"].includes(mode) && field("email", "Email address", "email", { autoComplete: "username", value: initialEmail, half: mode === "register" })}
+        {["login", "resend"].includes(mode) && field("password", "Password", "password", { autoComplete: "current-password", aside: <span className="flex gap-4">{mode === "login" && <Link href={href("/forgot-password")}>Forgot password?</Link>}{show}</span> })}
+        {mode === "temporary" && field("temporaryPassword", "Temporary password", "password", { autoComplete: "current-password" })}
+        {["verify", "reset"].includes(mode) && field("token", "Email code", "text", { autoComplete: "one-time-code", hint: "Paste the whole code from your email.", value: initialToken })}
+        {choosing && field(mode === "register" ? "password" : "newPassword", mode === "register" ? "Password" : "New password", "password", { autoComplete: "new-password", hint: rules, aside: show, half: true })}
+        {choosing && field("confirmPassword", "Confirm password", "password", { autoComplete: "new-password", half: true })}
+        {mode === "register" && <div className="auth-field auth-full" data-wrong={errors.consent ? "" : undefined}>
+          <label className="auth-check"><input type="checkbox" name="consent" aria-invalid={Boolean(errors.consent)} aria-describedby={errors.consent ? "consent-error" : undefined} />I accept the terms and the privacy policy.</label>
+          {errors.consent && <p id="consent-error" className="auth-error">{errors.consent}</p>}
         </div>}
-        <button className={pass.primary} type="submit"><span>{busy ? "Please wait…" : actionLabels[mode]}</span></button>
+        <button className="auth-submit auth-full" type="submit">{busy ? "Please wait…" : <>{actionLabels[mode]}<Arrow /></>}</button>
       </fieldset>
     </form>}
-    {complete && <div className="flex flex-wrap gap-3">
-      <Link className="btn-slant text-sm" href={href(verificationNeeded || mode === "resend" ? "/verify-email" : mode === "forgot" ? "/reset-password" : "/login", true)}><span>{verificationNeeded || mode === "resend" ? "Enter verification code" : mode === "forgot" ? "Enter reset code" : "Continue to login"}</span></Link>
-      {verificationNeeded && <Link className={ui.secondary} href={href("/resend-verification", true)}>Resend verification</Link>}
+    {complete && <div className="auth-fields">
+      <Link className="auth-submit auth-full" href={href(verificationNeeded || mode === "resend" ? "/verify-email" : mode === "forgot" ? "/reset-password" : "/login", true)}>{verificationNeeded || mode === "resend" ? "Enter the code" : mode === "forgot" ? "Enter the reset code" : "Continue to log in"}<Arrow /></Link>
     </div>}
-    <div className="flex flex-wrap gap-x-5 gap-y-3 border-t-[1.5px] border-dashed border-navy/25 pt-4 text-sm">
-      {mode !== "login" && <Link className={pass.link} href={href("/login")}>Back to login</Link>}
-      {mode === "login" && <><Link className={pass.link} href={href("/register")}>Create an account</Link><Link className={pass.link} href={href("/forgot-password")}>Forgot password?</Link></>}
-      {mode === "verify" && <Link className={pass.link} href={href("/resend-verification", true)}>Request another email</Link>}
-    </div>
   </div>;
+}
+
+function Arrow() {
+  return <svg aria-hidden viewBox="0 0 20 12" fill="none" stroke="currentColor" strokeWidth="2"><path d="M0 6h17M12 1l5 5-5 5" /></svg>;
 }
