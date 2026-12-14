@@ -143,7 +143,7 @@ export class AuthService {
         error: 'Forbidden',
         code: PASSWORD_CHANGE_REQUIRED,
         message:
-          'You must set a new password before you can log in. Use POST /api/auth/change-temporary-password.',
+          'You must set a new password before you can log in.',
       });
     }
 

@@ -3,7 +3,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { CITIES, COUNTRIES, cityName, countryName, first, isoDay, money } from "@/features/hotels/format";
+import { first, isoDay, money } from "@/features/hotels/format";
+import { loadPlaces } from "@/features/hotels/places";
 import { Loading, Pagination, Stars } from "@/features/hotels/states";
 import type { HotelSearchResult, Paged } from "@/features/hotels/types";
 import { pageFromQuery } from "@/features/platform/pagination";
@@ -74,18 +75,26 @@ async function Search({ searchParams }: { searchParams: SearchParams }) {
   await connection(); // "today" must be read at request time
   const query = readQuery(await searchParams);
   const today = isoDay(0);
+  let places: Places;
+  try {
+    places = await loadPlaces();
+  } catch (error) {
+    return <p role="alert" className={ui.error}>{errorMessage(error)}</p>;
+  }
   return (
     <div className="grid gap-6 lg:grid-cols-[24rem_1fr]">
-      <SearchForm query={query} today={today} />
+      <SearchForm query={query} today={today} places={places} />
       <section aria-labelledby="results-title" aria-live="polite">
         <h2 id="results-title" className="sr-only">Results</h2>
-        <Results query={query} today={today} />
+        <Results query={query} today={today} places={places} />
       </section>
     </div>
   );
 }
 
-function SearchForm({ query, today }: { query: Query; today: string }) {
+type Places = Awaited<ReturnType<typeof loadPlaces>>;
+
+function SearchForm({ query, today, places }: { query: Query; today: string; places: Places }) {
   return (
     <form action="/hotels" method="get" className={`${ui.card} flex flex-col gap-4 self-start`}>
       <label className={ui.label}>
@@ -93,10 +102,10 @@ function SearchForm({ query, today }: { query: Query; today: string }) {
         <select name="where" required defaultValue={query.where} className={ui.input}>
           <option value="" disabled>Choose a city or country</option>
           <optgroup label="Cities">
-            {CITIES.map((c) => <option key={c.id} value={`city:${c.id}`}>{c.name}, {c.country}</option>)}
+            {places.cities.map((c) => <option key={c.id} value={`city:${c.id}`}>{c.name}, {c.country}</option>)}
           </optgroup>
           <optgroup label="Countries">
-            {COUNTRIES.map((c) => <option key={c.code} value={`country:${c.code}`}>{c.name} (all cities)</option>)}
+            {places.countries.map((c) => <option key={c.code} value={`country:${c.code}`}>{c.name} (all cities)</option>)}
           </optgroup>
         </select>
       </label>
@@ -158,7 +167,7 @@ function formProblem(query: Query, today: string): string | null {
   return null;
 }
 
-async function Results({ query, today }: { query: Query; today: string }) {
+async function Results({ query, today, places }: { query: Query; today: string; places: Places }) {
   if (!query.where) {
     return (
       <div className={ui.card}>
@@ -229,7 +238,7 @@ async function Results({ query, today }: { query: Query; today: string }) {
                   <Link href={`/hotels/${hotel._id}?${stay}`} className="hover:text-magenta">{hotel.name}</Link>
                 </h3>
                 <Stars count={hotel.starClass} />
-                <p className={ui.muted}>{cityName(hotel.cityId)}, {countryName(hotel.countryCode)}</p>
+                <p className={ui.muted}>{places.city(hotel.cityId)}, {places.country(hotel.countryCode)}</p>
               </div>
               <div className="sm:text-right">
                 <p className={ui.label}>From</p>

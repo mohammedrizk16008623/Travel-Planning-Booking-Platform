@@ -2,28 +2,32 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { Pagination } from "@/features/blog/components/Pagination";
+import { people, StatusBadge } from "@/features/hotel-bookings/parts";
 import type { HotelReservationList } from "@/features/hotel-bookings/types";
+import { money, shortDate } from "@/features/hotels/format";
+import { HotelTabs } from "@/features/hotels/manage/workspace";
+import { ui } from "@/features/hotels/ui";
 import { Loading } from "@/features/platform/components";
 import { errorMessage } from "@/features/platform/errors";
-import { requireUser, serverApi } from "@/features/platform/server";
-import type { SearchParams } from "@/features/platform/types";
-import { contrailUi as ui } from "@/features/platform/contrail-ui";
 import { pageFromQuery } from "@/features/platform/pagination";
+import { requireUser, serverApi } from "@/features/platform/server";
+import "@/features/platform/stack-table.css";
+import type { SearchParams } from "@/features/platform/types";
+
+export const metadata = { title: "Hotel reservations" };
 
 const STATUSES = ["Pending Payment", "Confirmed", "Completed", "Cancelled", "Expired"];
 
 type Params = Promise<{ id: string }>;
 
+/** HTL-22: the moderator's list of reservations for their hotel. */
 export default function ReservationsPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   return (
-    <>
-      <main className={ui.page}>
-        <h1 className={`${ui.title} mb-6`}>Hotel reservations</h1>
-        <Suspense fallback={<Loading />}>
-          <Reservations params={params} searchParams={searchParams} />
-        </Suspense>
-      </main>
-    </>
+    <main className={ui.page}>
+      <Suspense fallback={<Loading />}>
+        <Reservations params={params} searchParams={searchParams} />
+      </Suspense>
+    </main>
   );
 }
 
@@ -47,35 +51,58 @@ async function Reservations({ params, searchParams }: { params: Params; searchPa
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <nav aria-label="Filter by status" className="flex flex-wrap gap-2">
-        <Link href={base} className={status ? ui.secondary : ui.button}>All</Link>
-        {STATUSES.map((s) => (
-          <Link key={s} href={`${base}?status=${encodeURIComponent(s)}`} className={s === status ? ui.button : ui.secondary}>
-            {s}
+    <div className="flex flex-col gap-6">
+      <header>
+        <p className={ui.kicker}>Hotel moderator workspace</p>
+        <h1 className={ui.title}>Reservations</h1>
+      </header>
+      <HotelTabs active="/reservations" hotelId={id} />
+
+      <nav aria-label="Filter by status" className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+        {[undefined, ...STATUSES].map((s) => (
+          <Link
+            key={s ?? "all"}
+            href={s ? `${base}?status=${encodeURIComponent(s)}` : base}
+            aria-current={s === status ? "page" : undefined}
+            className="border-b-2 border-transparent py-2 font-bold text-navy/70 hover:text-navy aria-[current=page]:border-magenta aria-[current=page]:text-navy"
+          >
+            {s ?? "All"}
           </Link>
         ))}
       </nav>
 
       {data.items.length === 0 ? (
-        <div className={ui.card}>
-          <p className="mb-4">No reservations to show.</p>
-          <Link href={base} className={ui.secondary}>Show all</Link>
-        </div>
+        <p className={`${ui.card} ${ui.muted}`}>{status ? `No ${status.toLowerCase()} reservations.` : "No reservations yet."}</p>
       ) : (
-        data.items.map((item) => (
-          <article key={item.id} className={ui.card}>
-            <p className="font-semibold">{item.guest.name} · {item.status}</p>
-            <p className={ui.muted}>{item.guest.email} {item.bookingReference}</p>
-            <p>{item.checkInDate.slice(0, 10)} to {item.checkOutDate.slice(0, 10)}</p>
-            {item.rooms.map((room) => (
-              <p key={room.roomId} className={ui.muted}>
-                Room {room.roomNumber}: {room.adults} adults, {room.children} children
-              </p>
-            ))}
-            <p className="font-semibold">{item.totalPrice} {item.currency}</p>
-          </article>
-        ))
+        <div className="min-w-0 overflow-x-auto border border-navy/20 bg-cream-light">
+          <table className={`${ui.table} stack-table`}>
+            <caption className="sr-only">Reservations at your hotel</caption>
+            <thead>
+              <tr>{["Guest", "Stay", "Rooms", "Total", "Status"].map((label) => <th key={label} scope="col" className={ui.th}>{label}</th>)}</tr>
+            </thead>
+            <tbody>
+              {data.items.map((item) => (
+                <tr key={item.id}>
+                  <td className={ui.td} data-label="">
+                    <p className="font-semibold">{item.guest.name}</p>
+                    <p className={`${ui.muted} break-all`}>{item.guest.email}</p>
+                  </td>
+                  <td className={ui.td} data-label="Stay">
+                    <div>
+                      <p className="whitespace-nowrap">{shortDate(item.checkInDate)} to {shortDate(item.checkOutDate)}</p>
+                      <p className={ui.muted}>{item.bookingReference ?? "No reference yet"}</p>
+                    </div>
+                  </td>
+                  <td className={ui.td} data-label="Rooms">
+                    <div>{item.rooms.map((room) => <p key={room.roomId}>Room {room.roomNumber}, {people(room.adults, room.children)}</p>)}</div>
+                  </td>
+                  <td className={`${ui.td} whitespace-nowrap font-semibold`} data-label="Total">{money(item.totalPrice, item.currency ?? "EGP")}</td>
+                  <td className={ui.td} data-label="Status"><div><StatusBadge status={item.status} /></div></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       <Pagination basePath={base} params={{ status }} page={data.meta.page} totalPages={data.meta.totalPages} />

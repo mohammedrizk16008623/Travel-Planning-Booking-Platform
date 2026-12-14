@@ -7,11 +7,12 @@ import { Loading } from "@/features/platform/components";
 import { errorMessage } from "@/features/platform/errors";
 import { requireUser, serverApi } from "@/features/platform/server";
 import type { SearchParams } from "@/features/platform/types";
-import { contrailUi as ui } from "@/features/platform/contrail-ui";
+import { shortDate } from "@/features/hotels/format";
+import { ui } from "@/features/hotels/ui";
 
 export default function NewBookingPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <main className={ui.page}>
+    <main className={`${ui.page} max-w-3xl`}>
       <h1 className={`${ui.title} mb-6`}>Review your booking</h1>
       <Suspense fallback={<Loading />}>
         <NewBooking searchParams={searchParams} />
@@ -36,7 +37,9 @@ async function NewBooking({ searchParams }: { searchParams: SearchParams }) {
   const checkOut = String(params.checkOut ?? "");
   const roomIds = [...new Set(String(params.roomIds ?? "").split(",").filter(Boolean))];
 
-  const query = new URLSearchParams({ hotelId, checkIn, checkOut, roomIds: roomIds.join(",") });
+  const guests = Math.min(50, Math.max(1, Math.trunc(Number(params.guests)) || 1));
+
+  const query = new URLSearchParams({ hotelId, checkIn, checkOut, roomIds: roomIds.join(","), guests: String(guests) });
   await requireUser(`/hotel-bookings/new?${query}`, ["user"]);
 
   if (!hotelId || !checkIn || !checkOut || roomIds.length === 0) {
@@ -76,12 +79,12 @@ async function NewBooking({ searchParams }: { searchParams: SearchParams }) {
       <section className={ui.card}>
         <h2 className={ui.subtitle}>{hotel.name}</h2>
         <p className={ui.muted}>{hotel.address}</p>
-        <p>{checkIn} to {checkOut}</p>
+        <p className="mt-2 font-semibold">{shortDate(checkIn)} to {shortDate(checkOut)}, {selected[0].nights} {selected[0].nights === 1 ? "night" : "nights"}</p>
       </section>
 
       <section className={ui.card}>
         <h2 className={ui.subtitle}>Hotel policy</h2>
-        <p>Check-in: {policy.checkInTime} · Check-out: {policy.checkOutTime}</p>
+        <p className="mt-2">Check-in from {policy.checkInTime}, check-out until {policy.checkOutTime}</p>
         {policy.cancellationTiers?.length ? (
           <ul className="mt-2 list-disc pl-5">
             {policy.cancellationTiers.map((tier) => (
@@ -102,6 +105,7 @@ async function NewBooking({ searchParams }: { searchParams: SearchParams }) {
         currency={hotel.currency}
         policyUpdatedAt={policy.updatedAt}
         rooms={selected}
+        guests={guests}
       />
     </div>
   );

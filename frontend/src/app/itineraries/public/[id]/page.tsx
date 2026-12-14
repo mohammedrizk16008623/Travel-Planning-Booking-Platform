@@ -11,6 +11,7 @@ import { BUDGET_CATEGORIES, TRANSPORT_MODES, type Day, type PublicItinerary } fr
 import { ui } from "@/features/itineraries/ui";
 import { errorMessage } from "@/features/platform/errors";
 import { loginUrl } from "@/features/platform/navigation";
+import { ModerateLink } from "@/features/blog/components/ModerateLink";
 import { ReportButton } from "@/features/blog/components/ReportButton";
 import { serverApi } from "@/features/platform/server";
 
@@ -94,6 +95,7 @@ async function PublicItineraryView({ params }: { params: Params }) {
           {saved !== null && <FavouriteButton type="itinerary" id={itinerary.id} saved={saved} />}
           {/* GEN-09: anyone signed in, but the author, can report the trip */}
           {user?.role === "user" && !mine && <ReportButton contentType="itinerary" contentId={itinerary.id} />}
+          {user?.role === "admin" && <ModerateLink contentType="itinerary" contentId={itinerary.id} />}
         </div>
       </section>
 

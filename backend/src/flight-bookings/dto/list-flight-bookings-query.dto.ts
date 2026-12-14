@@ -16,7 +16,7 @@ export class ListFlightBookingsQueryDto {
     enum: BOOKING_GROUPS,
     default: 'upcoming',
     description:
-      'upcoming = Confirmed, pending = awaiting payment (hold active), past = Completed, cancelled = Cancelled',
+      'upcoming = Confirmed, pending = not paid (Pending Payment, then Expired), past = Completed, cancelled = Cancelled',
   })
   @IsOptional()
   @IsIn(BOOKING_GROUPS)

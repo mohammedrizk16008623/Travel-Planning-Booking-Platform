@@ -3,7 +3,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { cityName, countryName, first, isoDay } from "@/features/hotels/format";
+import { first, isoDay } from "@/features/hotels/format";
+import { loadPlaces } from "@/features/hotels/places";
 import { RoomPicker } from "@/features/hotels/RoomPicker";
 import { Loading, Stars } from "@/features/hotels/states";
 import type { HotelDetails } from "@/features/hotels/types";
@@ -72,6 +73,7 @@ async function Hotel({ params, searchParams }: { params: Params; searchParams: S
     );
   }
 
+  const places = await loadPlaces();
   const policy = hotel.policy;
   const tiers = [...(policy?.cancellationTiers ?? [])].sort((a, b) => b.daysBeforeCheckIn - a.daysBeforeCheckIn);
 
@@ -80,7 +82,7 @@ async function Hotel({ params, searchParams }: { params: Params; searchParams: S
       <header>
         <Stars count={hotel.starClass} />
         <h1 className={ui.title}>{hotel.name}</h1>
-        <p className="mt-2 text-navy/75">{hotel.address} · {cityName(hotel.cityId)}, {countryName(hotel.countryCode)}</p>
+        <p className="mt-2 text-navy/75">{hotel.address} · {places.city(hotel.cityId)}, {places.country(hotel.countryCode)}</p>
         <p className="mt-2 text-sm">
           {hotel.averageRating !== null && hotel.ratingsCount > 0
             ? <>Rated <strong>{hotel.averageRating.toFixed(1)}</strong>/5 from {hotel.ratingsCount} {hotel.ratingsCount === 1 ? "review" : "reviews"} · </>

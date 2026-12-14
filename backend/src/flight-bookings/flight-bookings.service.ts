@@ -921,7 +921,10 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
   ): BookedSegment {
     if (!flight.bookable) {
       throw new ConflictException(
-        `Flight ${flight.flightNumber} cannot be booked (${flight.status}).`,
+        // A Scheduled flight is unbookable only when its airline is inactive.
+        flight.status === 'Scheduled'
+          ? `${flight.airline.name} is not taking bookings right now.`
+          : `Flight ${flight.flightNumber} is ${flight.status} and can no longer be booked.`,
       );
     }
     // The hold must end before departure.

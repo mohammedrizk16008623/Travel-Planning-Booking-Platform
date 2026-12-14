@@ -3,7 +3,7 @@
 import { api } from "@/features/platform/client";
 import { ui } from "../ui";
 
-import { CITIES } from "../format";
+import type { PlaceCity } from "../format";
 import type { HotelProfile } from "../types";
 import { Status } from "./Status";
 import { useAction } from "./useAction";
@@ -18,10 +18,10 @@ export interface HotelFields {
   amenities: string[];
 }
 
-export function readHotelFields(form: HTMLFormElement): HotelFields | string {
+export function readHotelFields(form: HTMLFormElement, cities: PlaceCity[]): HotelFields | string {
   const data = new FormData(form);
   const text = (key: string) => String(data.get(key) ?? "").trim();
-  const city = CITIES.find((c) => c.id === text("cityId"));
+  const city = cities.find((c) => c.id === text("cityId"));
   const starClass = Number(text("starClass"));
   if (!text("name") || !text("address") || !text("description")) return "Name, address and description are required.";
   if (!city) return "Choose a city from the list.";
@@ -39,7 +39,7 @@ export function readHotelFields(form: HTMLFormElement): HotelFields | string {
 }
 
 /** The shared hotel profile fields (HTL-01), used by the admin create form too. */
-export function HotelFieldsInputs({ hotel }: { hotel?: Partial<HotelProfile> }) {
+export function HotelFieldsInputs({ hotel, cities }: { hotel?: Partial<HotelProfile>; cities: PlaceCity[] }) {
   return (
     <>
       <label className={ui.label}>Hotel name<input name="name" required maxLength={120} defaultValue={hotel?.name} className={ui.input} /></label>
@@ -49,7 +49,7 @@ export function HotelFieldsInputs({ hotel }: { hotel?: Partial<HotelProfile> }) 
           City
           <select name="cityId" required defaultValue={hotel?.cityId ?? ""} className={ui.input}>
             <option value="" disabled>Choose a city</option>
-            {CITIES.map((c) => <option key={c.id} value={c.id}>{c.name}, {c.country}</option>)}
+            {cities.map((c) => <option key={c.id} value={c.id}>{c.name}, {c.country}</option>)}
           </select>
         </label>
         <label className={ui.label}>
@@ -69,12 +69,12 @@ export function HotelFieldsInputs({ hotel }: { hotel?: Partial<HotelProfile> }) 
 }
 
 /** HTL-01: the assigned moderator edits their hotel's profile. */
-export function HotelProfileForm({ hotel }: { hotel: HotelProfile }) {
+export function HotelProfileForm({ hotel, cities }: { hotel: HotelProfile; cities: PlaceCity[] }) {
   const { busy, error, success, run, setError } = useAction();
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const fields = readHotelFields(event.currentTarget);
+    const fields = readHotelFields(event.currentTarget, cities);
     if (typeof fields === "string") return setError(fields);
     await run(() => api(`/hotels/${hotel._id}`, { method: "PATCH", body: fields }), "Hotel profile saved.");
   }
@@ -82,7 +82,7 @@ export function HotelProfileForm({ hotel }: { hotel: HotelProfile }) {
   return (
     <form onSubmit={submit} className={`${ui.card} flex flex-col gap-4`} aria-labelledby="profile-title">
       <h2 id="profile-title" className={ui.subtitle}>Hotel profile</h2>
-      <HotelFieldsInputs hotel={hotel} />
+      <HotelFieldsInputs hotel={hotel} cities={cities} />
       <Status error={error} success={success} />
       <div><button type="submit" disabled={busy} className={ui.button}>{busy ? "Saving…" : "Save profile"}</button></div>
     </form>

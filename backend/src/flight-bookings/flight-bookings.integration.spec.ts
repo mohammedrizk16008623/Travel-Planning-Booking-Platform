@@ -797,7 +797,7 @@ describe('Flight bookings over HTTP', () => {
         .expect(400);
     });
 
-    it('moves landed bookings to past and stale holds out of pending', async () => {
+    it('moves landed bookings to past and shows a stale hold as Expired', async () => {
       const id = await confirmedBooking();
       const { id: holdId } = await heldBooking();
       store.patch(id, { arrivalTime: new Date(Date.now() - 1000) });
@@ -809,7 +809,7 @@ describe('Flight bookings over HTTP', () => {
         .expect(200);
       expect((response.body as { counts: unknown }).counts).toEqual({
         upcoming: 0,
-        pending: 0,
+        pending: 1,
         past: 1,
         cancelled: 0,
       });

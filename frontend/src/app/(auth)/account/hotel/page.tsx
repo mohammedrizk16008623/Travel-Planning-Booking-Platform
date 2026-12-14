@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { cityName, countryName } from "@/features/hotels/format";
+import { loadPlaces } from "@/features/hotels/places";
 import { Stars } from "@/features/hotels/states";
 import { HotelProfileForm } from "@/features/hotels/manage/HotelProfileForm";
 import { PhotoManager } from "@/features/hotels/manage/PhotoManager";
@@ -17,6 +17,7 @@ export default function Page() {
 }
 
 async function Overview() {
+  const places = await loadPlaces();
   return (
     <HotelWorkspace tab="" title="Manage your hotel's profile, photos and policies.">
       {(hotel) => {
@@ -27,7 +28,7 @@ async function Overview() {
             <section className="grid gap-4 sm:grid-cols-3" aria-label="Summary">
               <div className={ui.card}>
                 <p className={ui.muted}>Listing</p>
-                <p className="mt-1 font-semibold">{cityName(hotel.cityId)}, {countryName(hotel.countryCode)}</p>
+                <p className="mt-1 font-semibold">{places.city(hotel.cityId)}, {places.country(hotel.countryCode)}</p>
                 <Stars count={hotel.starClass} />
                 <Link href={`/hotels/${hotel._id}`} className={`${ui.ghost} mt-3`}>View public page →</Link>
               </div>
@@ -46,7 +47,7 @@ async function Overview() {
               </div>
             </section>
             <div className="grid items-start gap-6 lg:grid-cols-2">
-              <HotelProfileForm hotel={hotel} />
+              <HotelProfileForm hotel={hotel} cities={places.cities} />
               <div className="flex flex-col gap-6">
                 <PhotoManager hotelId={hotel._id} photos={hotel.photos} />
                 <PolicyForm hotelId={hotel._id} policy={hotel.policy} />
