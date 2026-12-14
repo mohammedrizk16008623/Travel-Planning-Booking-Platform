@@ -69,7 +69,7 @@ export class HotelPhotosService {
 
   private tooManyPhotos(): ConflictException {
     return new ConflictException(
-      `A hotel can have at most ${MAX_HOTEL_PHOTOS} photos (GEN-08)`,
+      `A hotel can have at most ${MAX_HOTEL_PHOTOS} photos`,
     );
   }
 

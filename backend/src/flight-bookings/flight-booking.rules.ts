@@ -155,3 +155,13 @@ export function extraBagsOverweight(
   }
   return null;
 }
+
+/** FLT-22: why a cabin cannot take the requested passengers. */
+export function seatsLeftMessage(
+  left: number,
+  cabinClass: string,
+  flightNumber: string,
+): string {
+  if (left === 0) return `${cabinClass} on flight ${flightNumber} is sold out`;
+  return `Only ${left} ${cabinClass} ${left === 1 ? 'seat is' : 'seats are'} left on flight ${flightNumber}`;
+}

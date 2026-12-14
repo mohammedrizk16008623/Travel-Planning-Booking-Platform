@@ -9,6 +9,8 @@ import { flightUi as ui } from "./ui";
 
 export function FlightCabinManager({ flight }: { flight: FlightDetails }) {
   const router = useRouter(); const editable = flight.status === "Scheduled";
+  // FLT-04: each class once per flight, so only the ones not used yet are offered
+  const unused = CABIN_CLASSES.filter((item) => !flight.cabins.some((cabin) => cabin.cabinClass === item));
   const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
   async function addCabin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setMessage(""); const form = event.currentTarget; const data = new FormData(form);
@@ -42,16 +44,16 @@ export function FlightCabinManager({ flight }: { flight: FlightDetails }) {
           </form>
         </li>)}</ul>}
     </section>
-    <form onSubmit={addCabin} className={ui.sheet}>
+    {unused.length > 0 && <form onSubmit={addCabin} className={ui.sheet}>
       <h2 className={ui.subtitle}>Add a cabin</h2>
       <div className="grid grid-cols-2 gap-5 lg:grid-cols-5">
-        <label className={`${ui.label} col-span-2 lg:col-span-1`}>Class<select disabled={!editable} name="cabinClass" className={ui.input}>{CABIN_CLASSES.map((item) => <option key={item}>{item}</option>)}</select></label>
+        <label className={`${ui.label} col-span-2 lg:col-span-1`}>Class<select disabled={!editable} name="cabinClass" className={ui.input}>{unused.map((item) => <option key={item}>{item}</option>)}</select></label>
         <label className={ui.label}>Seats<input disabled={!editable} name="totalSeats" type="number" inputMode="numeric" min="1" required className={ui.input} /></label>
         <label className={ui.label}>Price<input disabled={!editable} name="price" type="number" inputMode="decimal" min="0.01" step="0.01" required className={ui.input} /></label>
         <label className={ui.label}>Free bags<input disabled={!editable} name="freeBaggageAllowance" type="number" inputMode="numeric" min="0" required className={ui.input} /></label>
         <label className={ui.label}>Kg per bag<input disabled={!editable} name="maxWeightPerBagKg" type="number" inputMode="decimal" min="0.01" step="0.01" required className={ui.input} /></label>
       </div>
       <div className={ui.actions}><button disabled={!editable || busy} className="btn-slant"><span>Add cabin</span></button></div>
-    </form>
+    </form>}
   </div>;
 }

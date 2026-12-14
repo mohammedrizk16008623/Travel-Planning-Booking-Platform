@@ -32,6 +32,7 @@ import {
   passengerTypeForAge,
   round2,
   toObjectId,
+  seatsLeftMessage,
 } from './flight-booking.rules';
 import { detailView, StoredBooking } from './flight-booking.view';
 import {
@@ -196,7 +197,7 @@ export class FlightChangeService {
         const left = Math.max(0, capacity - taken);
         if (left < booking.seats) {
           throw new ConflictException(
-            `Only ${left} ${cabinClass} seat(s) left on flight ${flight.flightNumber}; the booking was not changed.`,
+            `${seatsLeftMessage(left, cabinClass, flight.flightNumber)}; the booking was not changed.`,
           );
         }
         const update =

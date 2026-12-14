@@ -267,7 +267,7 @@ export class HotelsService {
 
     if (!cityDoc && officialPairs[normalizedCity] !== normalizedCountry) {
       throw new BadRequestException(
-        `Invalid cityId "${normalizedCity}" or countryCode "${normalizedCountry}". Must match official reference dataset (GEN-12).`,
+        `Invalid cityId "${normalizedCity}" or countryCode "${normalizedCountry}". Must match official reference dataset.`,
       );
     }
   }
@@ -447,7 +447,7 @@ export class HotelsService {
     const roomNumber = dto.roomNumber.trim();
     const duplicate = () =>
       new ConflictException(
-        `Room "${roomNumber}" already exists in this hotel (HTL-03).`,
+        `Room "${roomNumber}" already exists in this hotel.`,
       );
 
     const existing = await this.roomModel.findOne({
@@ -498,7 +498,7 @@ export class HotelsService {
         );
         if (active.length > 0) {
           throw new ConflictException(
-            'Cannot deactivate room while it has active Confirmed or Pending Payment reservations (HTL-06).',
+            'Cannot deactivate room while it has active Confirmed or Pending Payment reservations.',
           );
         }
       }
@@ -530,7 +530,7 @@ export class HotelsService {
 
       if (room.hasBeenReserved || anyReservation) {
         throw new ConflictException(
-          'Deletion is only allowed for rooms that have never been reserved. Deactivate the room instead (HTL-06).',
+          'Deletion is only allowed for rooms that have never been reserved. Deactivate the room instead.',
         );
       }
 
@@ -579,7 +579,7 @@ export class HotelsService {
 
       if (overlapping) {
         throw new ConflictException(
-          'Bookable date range overlaps with an existing availability range for this room (HTL-04).',
+          'Bookable date range overlaps with an existing availability range for this room.',
         );
       }
 
@@ -631,7 +631,7 @@ export class HotelsService {
         );
         if (conflicts.length > 0) {
           throw new ConflictException(
-            'Cannot block date range because it overlaps a Confirmed or Pending Payment reservation (HTL-06).',
+            'Cannot block date range because it overlaps a Confirmed or Pending Payment reservation.',
           );
         }
 
@@ -740,9 +740,7 @@ export class HotelsService {
         { session },
       );
       if (deletedCount === 0) {
-        throw new NotFoundException(
-          'These blocked dates no longer exist (HTL-06).',
-        );
+        throw new NotFoundException('These blocked dates no longer exist.');
       }
     });
     return { message: 'Dates unblocked.' };
@@ -845,7 +843,7 @@ export class HotelsService {
     const uniqueThresholds = new Set(thresholds);
     if (uniqueThresholds.size !== thresholds.length) {
       throw new BadRequestException(
-        'Each cancellation tier must have a unique daysBeforeCheckIn threshold (HTL-10).',
+        'Each cancellation tier must have a unique daysBeforeCheckIn threshold.',
       );
     }
 
@@ -920,7 +918,7 @@ export class HotelsService {
     );
     if (!query.cityId && !query.countryCode) {
       throw new BadRequestException(
-        'Search by city (cityId) or by country (countryCode) (HTL-11).',
+        'Search by city (cityId) or by country (countryCode).',
       );
     }
     if (

@@ -42,6 +42,7 @@ import {
   passengerTypeForAge,
   round2,
   toObjectId,
+  seatsLeftMessage,
 } from './flight-booking.rules';
 import {
   detailView,
@@ -424,7 +425,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
         const left = Math.max(0, capacity.get(flightId)! - taken);
         if (left < seats) {
           throw new ConflictException(
-            `Only ${left} ${segment.cabinClass} seat(s) left on flight ${segment.flightNumber}; nothing was held.`,
+            `${seatsLeftMessage(left, segment.cabinClass, segment.flightNumber)}; nothing was held.`,
           );
         }
       }

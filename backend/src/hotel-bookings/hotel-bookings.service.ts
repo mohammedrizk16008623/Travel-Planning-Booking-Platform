@@ -139,7 +139,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
     }
     if (rooms.reduce((sum, r) => sum + r.adults, 0) < 1) {
       throw new BadRequestException(
-        'At least one adult is required per reservation (HTL-16).',
+        'At least one adult is required per reservation.',
       );
     }
 
@@ -234,7 +234,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
       const guests = requested.adults + requested.childrenAges.length;
       if (guests > room.maxOccupancy) {
         throw new BadRequestException(
-          `Room ${room.roomNumber} allows at most ${room.maxOccupancy} guests (HTL-16).`,
+          `Room ${room.roomNumber} allows at most ${room.maxOccupancy} guests.`,
         );
       }
     }
@@ -251,7 +251,7 @@ export class HotelBookingsService implements OnModuleInit, OnModuleDestroy {
     for (const room of dbRooms) {
       if (!free.has(room._id.toString())) {
         throw new ConflictException(
-          `Room ${room.roomNumber} is not available for the selected dates; nothing was held (HTL-18).`,
+          `Room ${room.roomNumber} is not available for the selected dates; nothing was held.`,
         );
       }
     }
