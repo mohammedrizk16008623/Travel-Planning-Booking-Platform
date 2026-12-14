@@ -15,8 +15,7 @@ const fs = require('node:fs');
 const mongoose = require('mongoose');
 const dotenv = require('dotenv');
 const envPath = path.join(__dirname, '..', '.env');
-if (!fs.existsSync(envPath)) throw new Error('Missing backend/.env');
-dotenv.config({ path: envPath, quiet: true });
+if (fs.existsSync(envPath)) dotenv.config({ path: envPath, quiet: true });
 const uri = process.env.MONGODB_URI;
 if (!uri) throw new Error('MONGODB_URI missing in backend/.env');
 

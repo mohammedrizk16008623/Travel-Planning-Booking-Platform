@@ -18,11 +18,12 @@ const PLATFORM_TZ = 'Africa/Cairo';
 
 function loadEnv() {
   const envPath = path.join(BACKEND_DIR, '.env');
-  if (!fs.existsSync(envPath)) throw new Error('Missing backend/.env (copy .env.example)');
-  dotenv.config({ path: envPath, quiet: true });
+  // Variables already set in the shell win over the file, so the scripts can
+  // also run against another database without editing backend/.env.
+  if (fs.existsSync(envPath)) dotenv.config({ path: envPath, quiet: true });
   const required = ['MONGODB_URI', 'JWT_SECRET', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET'];
   const missing = required.filter((name) => !process.env[name]);
-  if (missing.length) throw new Error(`backend/.env is missing ${missing.join(', ')}`);
+  if (missing.length) throw new Error(`Set ${missing.join(', ')} in backend/.env (copy .env.example)`);
   if (!/^(sk|rk)_test_/.test(process.env.STRIPE_SECRET_KEY)) {
     throw new Error('STRIPE_SECRET_KEY must be a Stripe test-mode key');
   }
