@@ -60,7 +60,7 @@ export class HotelsController {
   @ApiCookieAuth('access_token')
   @ApiOperation({
     summary:
-      'Get the assigned hotel with all rooms and upcoming ranges (Hotel Moderator dashboard)',
+      'Get the assigned hotel with all rooms and upcoming ranges (HTL-01, HTL-05)',
   })
   getMyHotel(@CurrentUserId() userId: string): Promise<ModeratorHotel> {
     return this.hotelsService.getModeratorHotel(userId);

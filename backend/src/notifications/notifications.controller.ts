@@ -42,7 +42,7 @@ export class NotificationsController {
   constructor(private readonly notifications: NotificationsService) {}
 
   @Get()
-  @ApiOperation({ summary: 'List my notifications, newest first' })
+  @ApiOperation({ summary: 'List my notifications, newest first (GEN-01)' })
   @ApiOkResponse({
     description:
       '{ items, page, pageSize, total, totalPages, unreadCount }, 10 per page',
@@ -62,21 +62,21 @@ export class NotificationsController {
   @Get('unread-count')
   // ACC-06: the navbar bell polls this; polling is not activity
   @PassiveSession()
-  @ApiOperation({ summary: 'How many of my notifications are unread' })
+  @ApiOperation({ summary: 'How many of my notifications are unread (GEN-01)' })
   @ApiOkResponse({ description: '{ unreadCount }' })
   unreadCount(@Req() request: AuthenticatedRequest) {
     return this.notifications.unreadCount(this.userId(request));
   }
 
   @Patch('read-all')
-  @ApiOperation({ summary: 'Mark all my notifications as read' })
+  @ApiOperation({ summary: 'Mark all my notifications as read (GEN-01)' })
   @ApiOkResponse({ description: '{ updated }: how many were unread' })
   markAllRead(@Req() request: AuthenticatedRequest) {
     return this.notifications.markAllRead(this.userId(request));
   }
 
   @Patch(':id/read')
-  @ApiOperation({ summary: 'Mark one of my notifications as read' })
+  @ApiOperation({ summary: 'Mark one of my notifications as read (GEN-01)' })
   @ApiOkResponse({ description: 'The notification' })
   @ApiBadRequestResponse({ description: 'Invalid id format' })
   @ApiNotFoundResponse({ description: 'Notification not found' })
@@ -89,7 +89,7 @@ export class NotificationsController {
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Delete one of my notifications' })
+  @ApiOperation({ summary: 'Delete one of my notifications (GEN-01)' })
   @ApiNoContentResponse({ description: 'Deleted' })
   @ApiBadRequestResponse({ description: 'Invalid id format' })
   @ApiNotFoundResponse({ description: 'Notification not found' })
