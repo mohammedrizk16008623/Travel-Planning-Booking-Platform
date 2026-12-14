@@ -3310,18 +3310,25 @@ A seed with D = today confirmed the FB3 (500) and HB4 (450) refunds. Backend
 itineraries and flight-bookings specs (613) pass; lint and build pass.
 ================================================
 
-Date: 2026-12-12
+Date: 2026-12-15
 Student: Amr
-Tool: Claude (Claude Code)
-Related Requirement: HTL-06, FLT-01, FLT-05, FLT-08
+Tool: Claude Code
+Related Requirement: ACC-08, ACC-09, ACC-13, ACC-15, ACC-17, FLT-12, FLT-19,
+FLT-22, FLT-25, FLT-28, HTL-06, HTL-11, HTL-18, HTL-20, HTL-22, PAY-01, PAY-04,
+ITN-21, ITN-26, GEN-07, GEN-10, GEN-12, GEN-14 to GEN-17
 
 Prompt:
-Test the airline and hotel moderator pages, since only the traveler side had
-been tested, and fix what breaks.
+Seed a fresh local database, test every requirement for each role in the
+browser as an end user, then Swagger and race conditions, and fix what is
+missing or broken. Audit the UI of every page, redesign the mobile menu and
+the sign-in pages, and fix the home page on phones.
 
 How the output was used:
-Ran both workspaces in a browser against a throwaway database. Added a way to
-lift a room block, filled the baggage form with the airline's current rules
-and stopped the airline forms from opening for a moderator of another airline.
-Added a backend test for lifting a block.
+Ran scripted browser and API tests for every role on a local database with
+Stripe test payments. Fixed what they found: Luxor missing from the hotel
+pages, a wrong current password logging the user out, optional passport
+numbers, unlisted unpaid hotel holds, raw ids in the admin pages, the "Plan"
+link, and a checkout with too many steps. Added a provider list for admins
+and tests for each backend change. Rebuilt the menu and sign-in pages with
+the home page's own clouds, and tested the moderator pages the same way.
 ================================================
