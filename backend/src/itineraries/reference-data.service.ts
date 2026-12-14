@@ -161,8 +161,12 @@ export class ReferenceDataService {
 
   /** ITN-26: every seeded airport in a city (read-only). */
   async airportsInCity(cityId: string): Promise<AirportInfo[]> {
+    // The official airports sheet does not always use the same case as the
+    // cities sheet (LXR has city_id "Luxor", the city is "luxor"), so the
+    // city is matched without regard to case.
     const airports = await this.airportModel
       .find({ city_id: cityId })
+      .collation({ locale: 'en', strength: 2 })
       .select('iata_code name city_id')
       .sort({ iata_code: 1 })
       .lean()
