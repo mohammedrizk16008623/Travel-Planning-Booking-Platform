@@ -1,11 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsBooleanString,
-  IsIn,
-  IsOptional,
-  IsString,
-  MaxLength,
-} from 'class-validator';
+import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import type { ProviderType } from '../providers.service';
 import { PROVIDER_TYPES } from './provider-params.dto';
 
@@ -27,7 +21,7 @@ export class ListProvidersQuery {
     description: 'Active or deactivated only',
   })
   @IsOptional()
-  @IsBooleanString()
+  @IsIn(['true', 'false'])
   active?: string;
 
   @ApiPropertyOptional({
@@ -35,7 +29,7 @@ export class ListProvidersQuery {
     description: 'true: only providers with no moderator',
   })
   @IsOptional()
-  @IsBooleanString()
+  @IsIn(['true', 'false'])
   unassigned?: string;
 
   @ApiPropertyOptional({ type: Number, default: 1 })
