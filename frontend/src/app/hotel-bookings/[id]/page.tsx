@@ -117,7 +117,6 @@ async function Booking({ params }: { params: Params }) {
         <RefundStatus
           bookingType="hotel"
           bookingId={booking.id}
-          bookingReference={booking.bookingReference}
           summary={booking.refund}
           currency={booking.currency}
         />

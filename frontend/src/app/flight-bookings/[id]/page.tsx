@@ -262,7 +262,6 @@ function Cancellation({ booking }: { booking: FlightBookingDetail }) {
         <RefundStatus
           bookingType="flight"
           bookingId={booking.id}
-          bookingReference={booking.bookingReference}
           currency={booking.price.currency}
           summary={{
             amount: cancellation.refundAmount,
