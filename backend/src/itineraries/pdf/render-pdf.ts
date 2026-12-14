@@ -1,5 +1,6 @@
 import PDFDocument from 'pdfkit';
 
+import '../../common/pdf-fonts';
 import { PdfLine } from './itinerary-pdf-content';
 
 /**

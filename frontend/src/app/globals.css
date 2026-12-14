@@ -447,7 +447,8 @@ html:has(.story) {
   body {
     background: #fff !important;
   }
-  body > *:not(#pass-print) {
+  /* Only while that pass is there: every other page prints as itself */
+  body:has(> #pass-print) > *:not(#pass-print) {
     display: none !important;
   }
   #pass-print {

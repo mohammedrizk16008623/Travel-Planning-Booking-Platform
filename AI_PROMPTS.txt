@@ -3231,3 +3231,18 @@ Back and added a booking link for slow responses. Kept the hidden canvas
 from blocking fallback payment controls. Added tests for return URLs and
 tab storage and checked the flow with simulated checkout responses.
 ================================================
+
+Date: 2026-12-13
+Student: Amr
+Tool: Claude Code
+Related Requirement: FLT-23, ITN-28, GEN-15
+
+Prompt:
+After paying, the printed boarding pass is blank and the e-ticket says
+"Internal server error". Also make the home page hover bubble smaller and
+quicker to close.
+
+How the output was used:
+Fixed the print styles that hid the pass and kept pdfkit's fonts in the
+deployed backend so PDFs can be made. Adjusted the bubble's size and timing.
+================================================

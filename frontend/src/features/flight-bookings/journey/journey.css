@@ -785,11 +785,12 @@ nav:has(~ #main-content .booking-stage) {
   body:has(.journey-passes) * {
     visibility: hidden;
   }
-  .journey-passes,
-  .journey-passes * {
+  /* (body: as specific as the rule above, or the passes stay hidden too) */
+  body .journey-passes,
+  body .journey-passes * {
     visibility: visible;
   }
-  .journey-passes {
+  body .journey-passes {
     position: absolute;
     left: 0;
     top: 0;
