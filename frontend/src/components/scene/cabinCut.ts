@@ -116,10 +116,10 @@ const FRAME_EVERY = 1.25;
 // how long after the pointer last moved it starts to close (seconds), and how
 // fast it opens and closes (per second)
 const BLOB_POINTS = 4;
-const BLOB_REACH = 108;
+const BLOB_REACH = 72;
 const BLOB_FOLLOW = [14, 7];
-const BLOB_HOLD = 3;
-const BLOB_OPEN = [7, 1.8];
+const BLOB_HOLD = 0.5;
+const BLOB_OPEN = [7, 5];
 // The points' strengths added up (at full open), and below what share of that
 // nothing can be cut
 const BLOB_STRENGTH = Array.from({ length: BLOB_POINTS }, (_, i) => 1 - 0.18 * i).reduce((a, b) => a + b, 0);
