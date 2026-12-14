@@ -210,14 +210,14 @@ function ReadOnlyDay({ day, cityName }: { day: Day; cityName: (id: string) => st
           <h4 className={ui.label}>Budget</h4>
           <ul className="mt-2 flex flex-col gap-1.5 text-sm">
             {day.budgetEntries.map((entry) => (
-              <li key={entry.id} className="flex gap-3 border-b border-dashed border-navy/20 pb-1">
+              <li key={entry.id} className="flex flex-wrap gap-x-3 border-b border-dashed border-navy/20 pb-1">
                 <span className="font-semibold text-navy">{categoryName.get(entry.category) ?? entry.category}</span>
                 {entry.note && <span className="text-navy/60">{entry.note}</span>}
                 <span className="ml-auto font-semibold text-navy">{money(entry.amount, entry.currency)}</span>
               </li>
             ))}
             {day.transportCosts.map((cost) => (
-              <li key={cost.id} className="flex gap-3 border-b border-dashed border-navy/20 pb-1">
+              <li key={cost.id} className="flex flex-wrap gap-x-3 border-b border-dashed border-navy/20 pb-1">
                 <span className="font-semibold text-navy">
                   {modeName.get(cost.mode) ?? cost.mode}: {cityName(cost.fromCityId)} → {cityName(cost.toCityId)}
                 </span>

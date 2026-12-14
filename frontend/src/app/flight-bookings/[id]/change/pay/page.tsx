@@ -47,7 +47,7 @@ async function PayChange({ params, searchParams }: { params: Params; searchParam
   const pending = booking.pendingChange;
   if (!pending) {
     return (
-      <Empty title="No change is waiting for payment">
+      <Empty page title="No change is waiting for payment">
         <p className={ui.muted}>The seats on a new flight are kept for 10 minutes. If they ran out, you still have your original flight, and a payment that arrived after that is refunded in full.</p>
         <Link href={href} className={ui.secondary}>
           View the booking

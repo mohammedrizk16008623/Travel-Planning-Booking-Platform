@@ -115,7 +115,7 @@ async function FlightBookingDetails({ params }: { params: Params }) {
       )}
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_23rem]">
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <Legs booking={booking} />
           <Passengers booking={booking} />
           {/* FLT-28 (optional): choose or change seats (flights feature) */}
@@ -123,7 +123,7 @@ async function FlightBookingDetails({ params }: { params: Params }) {
             <SeatSelector bookingId={booking.id} legs={booking.tripType === "round-trip" ? ["outbound", "return"] : ["outbound"]} />
           )}
         </div>
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <Receipt booking={booking} />
           {paid && (
             <section className="panel space-y-3 p-5" aria-labelledby="refund-rules">

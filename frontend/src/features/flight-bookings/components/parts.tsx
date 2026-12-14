@@ -141,12 +141,14 @@ export function Pager({ meta, href, label }: { meta: PageMeta; href: (page: numb
 }
 
 /** An empty state with the home page's suitcase. */
-export function Empty({ title, children }: { title: string; children: ReactNode }) {
+/** `page`: it is all the page has to say, so its title is the page's heading */
+export function Empty({ title, page = false, children }: { title: string; page?: boolean; children: ReactNode }) {
+  const Title = page ? "h1" : "h2";
   return (
     <section className="panel flex flex-col items-start gap-4 p-6 sm:flex-row sm:items-center sm:p-8">
       <Image src="/art/spot-suitcase.webp" alt="" width={88} height={81} className="shrink-0" />
       <div className="space-y-3">
-        <h2 className={ui.subtitle}>{title}</h2>
+        <Title className={ui.subtitle}>{title}</Title>
         {children}
       </div>
     </section>
