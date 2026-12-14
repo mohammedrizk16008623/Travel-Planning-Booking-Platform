@@ -4,7 +4,7 @@ import type { FormEvent } from "react";
 import { api, refreshSession } from "@/features/platform/client";
 import { ApiError, errorMessage } from "@/features/platform/errors";
 import type { User } from "@/features/platform/types";
-import { ui } from "@/features/platform/ui";
+import { contrailUi as ui } from "@/features/platform/contrail-ui";
 import { currencies, passwordError, phoneError } from "./validation";
 import { deactivateAccount } from "./actions";
 
@@ -99,9 +99,9 @@ export function DeactivateForm() {
     }
     catch (error) { setError(errorMessage(error)); setBusy(false); }
   }
-  return <section className={`${ui.card} border-magenta`}><h2 className={ui.subtitle}>Deactivate account</h2><p className={`${ui.muted} my-4`}>Your public posts and itineraries will be hidden, and you will no longer be able to log in. Upcoming confirmed bookings or active payment holds can prevent deactivation.</p>
+  return <section className={ui.card}><h2 className={ui.subtitle}>Deactivate account</h2><p className={`${ui.muted} my-4`}>Your public posts and itineraries will be hidden, and you will no longer be able to log in. Upcoming confirmed bookings or active payment holds can prevent deactivation.</p>
     <button className={ui.danger} onClick={() => { setError(""); dialog.current?.showModal(); }}>Deactivate account</button>
-    <dialog ref={dialog} aria-labelledby="deactivate-title" onCancel={(event) => { if (busy) event.preventDefault(); }} className="m-auto w-[min(94vw,30rem)] border-[1.5px] border-navy bg-cream-light p-6 text-navy shadow-[0.45rem_0.45rem_0_rgb(35_42_77/0.2)] backdrop:bg-navy/40">
+    <dialog ref={dialog} aria-labelledby="deactivate-title" onCancel={(event) => { if (busy) event.preventDefault(); }} className="panel m-auto w-[min(94vw,30rem)] p-6 text-navy backdrop:bg-navy/40">
       <h2 id="deactivate-title" className={ui.subtitle}>Deactivate your account?</h2><p className={`${ui.muted} my-4`}>This ends your session and hides your public content. Enter your password to confirm.</p>
       <form onSubmit={deactivate}><label className={ui.label} htmlFor="deactivate-password">Current password</label><input id="deactivate-password" name="password" type="password" autoComplete="current-password" className={ui.input} disabled={busy} required />
         {error && <p role="alert" className={`${ui.error} mt-4`}>{error}</p>}
