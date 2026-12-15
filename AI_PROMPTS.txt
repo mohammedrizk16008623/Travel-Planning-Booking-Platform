@@ -3318,17 +3318,16 @@ FLT-22, FLT-25, FLT-28, HTL-06, HTL-11, HTL-18, HTL-20, HTL-22, PAY-01, PAY-04,
 ITN-21, ITN-26, GEN-07, GEN-10, GEN-12, GEN-14 to GEN-17
 
 Prompt:
-Seed a fresh local database, test every requirement for each role in the
-browser as an end user, then Swagger and race conditions, and fix what is
-missing or broken. Audit the UI of every page, redesign the mobile menu and
-the sign-in pages, and fix the home page on phones.
+Fix these: the home page on phones has empty space and a tiny itinerary.
+Make the mobile menu and the sign-in pages cleaner, on the hero's own
+clouds. Luxor is missing from the hotel pages, a wrong current password
+logs the user out, passport numbers are optional, unpaid hotel holds are
+not listed, admin pages show raw ids, the "Plan" link is broken, checkout
+has too many steps and small phones scroll sideways. Finish my evaluation
+seed script against the Seed List.
 
 How the output was used:
-Ran scripted browser and API tests for every role on a local database with
-Stripe test payments. Fixed what they found: Luxor missing from the hotel
-pages, a wrong current password logging the user out, optional passport
-numbers, unlisted unpaid hotel holds, raw ids in the admin pages, the "Plan"
-link, and a checkout with too many steps. Added a provider list for admins
-and tests for each backend change. Rebuilt the menu and sign-in pages with
-the home page's own clouds, and tested the moderator pages the same way.
+Applied each fix, with a test for each backend change. Rebuilt the mobile
+menu and sign-in pages, added a provider list for admins and completed the
+seed script.
 ================================================
