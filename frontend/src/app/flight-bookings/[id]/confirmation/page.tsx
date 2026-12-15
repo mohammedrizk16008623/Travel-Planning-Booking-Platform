@@ -67,7 +67,7 @@ async function Confirmation({ params }: { params: Params }) {
           <h1 className={ui.title}>You&apos;re going. Have a good flight.</h1>
           <p className={ui.muted}>Your pass is printing. Drag it about, look closer, or print it. The PDF e-ticket is the one to keep.</p>
         </div>
-        <dl className="grid grid-cols-2 gap-4 border-y-[1.5px] border-navy py-4 text-navy">
+        <dl className="grid grid-cols-1 gap-4 border-y-[1.5px] border-navy py-4 text-navy min-[22.5rem]:grid-cols-2">
           <div>
             <dt className={ui.label}>Reference</dt>
             <dd className="font-display text-2xl font-extrabold italic tracking-wide">{ticket.bookingReference}</dd>
