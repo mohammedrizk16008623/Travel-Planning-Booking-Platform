@@ -797,6 +797,14 @@ nav:has(~ #main-content .booking-stage) {
     width: 100%;
   }
 }
+/* A tablet held upright: the kiosk fills the hall and its body sits behind
+   the links to the booking, so they are left to the passes below the hall,
+   as on a phone */
+@media (min-width: 48rem) and (orientation: portrait) {
+  .terminal-links {
+    display: none;
+  }
+}
 /* On a phone: the kiosk in the middle, the words over the glass above it */
 @media (max-width: 47.99rem) {
   .terminal-title {
