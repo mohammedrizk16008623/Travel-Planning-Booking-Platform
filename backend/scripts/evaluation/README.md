@@ -157,3 +157,10 @@ the likes and comments behind the P4-P14 scores).
     deployed version if this bonus is claimed. On Vercel, uploaded images
     (activities, posts, logos, hotel photos) are not kept between
     requests, and webhooks must reach the deployed backend.
+17. **Rows with nothing to seed.** CFG is configuration: EGP is the only
+    platform currency, the Stripe test keys and the FX key sit in
+    `backend/.env` only, and `stripe listen` runs during the evaluation.
+    REN1 to REN3 are explained, page by page, in
+    [docs/rendering.md](../../../docs/rendering.md). BUILD is
+    [docs/next-build.txt](../../../docs/next-build.txt); run `npm run build`
+    again in `frontend/` if the evaluated commit is newer than that file.

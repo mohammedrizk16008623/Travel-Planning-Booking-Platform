@@ -7,7 +7,7 @@
  * genuine `payment_intent.succeeded` event is fetched back from Stripe and
  * delivered to the backend's webhook, signed with STRIPE_WEBHOOK_SECRET. That
  * is the same event `stripe listen` would forward; if the CLI is running too,
- * the backend ignores the duplicate (events are processed once by id).
+ * the backend processes each event once by id (see deliverEvent).
  */
 'use strict';
 const Stripe = require('stripe');
@@ -30,14 +30,23 @@ async function findEvent(stripe, type, objectId, sinceSeconds) {
 
 async function deliverEvent(apiUrl, stripe, webhookSecret, event) {
   const payload = JSON.stringify(event);
-  const signature = stripe.webhooks.generateTestHeaderString({ payload, secret: webhookSecret });
-  const response = await fetch(`${apiUrl}/api/payments/webhook`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'stripe-signature': signature },
-    body: payload,
-  });
-  if (!response.ok) {
-    throw new Error(`Webhook ${event.type} rejected: ${response.status} ${await response.text()}`);
+  // When `stripe listen` is running too, it may deliver the same event at the
+  // same moment. The backend then answers 503 ("being processed") so that the
+  // sender retries, as Stripe does; once the first copy is done, a resend is
+  // accepted as a duplicate.
+  for (let attempt = 1; ; attempt++) {
+    const signature = stripe.webhooks.generateTestHeaderString({ payload, secret: webhookSecret });
+    const response = await fetch(`${apiUrl}/api/payments/webhook`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'stripe-signature': signature },
+      body: payload,
+    });
+    if (response.ok) return;
+    const text = await response.text();
+    if (response.status !== 503 || attempt >= 20) {
+      throw new Error(`Webhook ${event.type} rejected: ${response.status} ${text}`);
+    }
+    await sleep(500);
   }
 }
 
