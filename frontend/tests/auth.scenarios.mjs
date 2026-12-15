@@ -80,7 +80,7 @@ export const scenarios = [
     assert.equal((await sandbox.connection.model("User").findOne({ email })).emailVerificationPending, true);
     await page.getByRole("button", { name: "Verify email", exact: true }).click();
     await expect(page.getByRole("status")).toContainText("Email verified");
-    await page.getByRole("link", { name: "Continue to login", exact: true }).click();
+    await page.getByRole("link", { name: "Continue to log in", exact: true }).click();
     await page.getByLabel("Email address", { exact: true }).fill(email);
     await page.getByLabel("Password", { exact: true }).fill(sandbox.password);
     await page.getByRole("button", { name: "Log in", exact: true }).click();

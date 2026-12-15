@@ -62,6 +62,13 @@
   text-decoration-color: currentcolor;
 }
 
+/* Names the form for assistive tech; spans the column so the form keeps its width */
+.auth-region {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
 .auth-column {
   width: 100%;
   max-width: 29rem;

@@ -40,7 +40,9 @@ export function AuthPage({ mode, searchParams }: { mode: AuthMode; searchParams:
           </Suspense>
         </p>
       </header>
-      <Suspense fallback={<Loading />}><Fields mode={mode} searchParams={searchParams} /></Suspense>
+      <section aria-label={authTitles[mode]} className="auth-region">
+        <Suspense fallback={<Loading />}><Fields mode={mode} searchParams={searchParams} /></Suspense>
+      </section>
     </main>
   </SkyBackdrop>;
 }
