@@ -7,6 +7,7 @@ import { FlightBooking } from '../flight-bookings/schemas/flight-booking.schema'
 import { HotelBooking } from '../hotel-bookings/schemas/hotel-booking.schema';
 import { FlightBookingStatus } from '../flight-bookings/flight-bookings.constants';
 import { HotelBookingStatus } from '../hotel-bookings/hotel-bookings.constants';
+import { AdminNamesService } from './admin-names.service';
 
 type BookingType = 'flight' | 'hotel';
 
@@ -24,6 +25,8 @@ export interface AdminBooking {
   type: BookingType;
   reference: string | null;
   userId: string;
+  userName: string | null;
+  userEmail: string | null;
   providerId: string | null;
   providerName: string | null;
   startDate: Date;
@@ -43,6 +46,7 @@ export class AdminBookingsService {
     private readonly flightModel: Model<FlightBooking>,
     @InjectModel(HotelBooking.name)
     private readonly hotelModel: Model<HotelBooking>,
+    private readonly names: AdminNamesService,
   ) {}
 
   async listBookings(query: BookingQuery) {
@@ -110,7 +114,7 @@ export class AdminBookingsService {
       }
     }
 
-    const bookings: AdminBooking[] = [];
+    const bookings: Omit<AdminBooking, 'userName' | 'userEmail'>[] = [];
 
     if (
       (!query.type || query.type === 'flight') &&
@@ -122,14 +126,14 @@ export class AdminBookingsService {
       const flights = await this.flightModel.find(flightFilter).exec();
 
       bookings.push(
-        ...flights.map((booking): AdminBooking => {
+        ...flights.map((booking) => {
           const first = booking.segments[0];
           const last = booking.segments.at(-1);
           const departureZone = first?.origin?.timeZone;
           const arrivalZone = last?.destination?.timeZone;
           return {
             id: booking._id.toString(),
-            type: 'flight',
+            type: 'flight' as const,
             reference: booking.bookingReference ?? null,
             userId: booking.userId.toString(),
             providerId: first?.airlineId.toString() ?? null,
@@ -181,9 +185,27 @@ export class AdminBookingsService {
     bookings.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 
     const total = bookings.length;
+    const rows = bookings.slice((page - 1) * limit, page * limit);
+
+    // ACC-17: each row names its traveller and provider, not only their ids.
+    const [people, hotelNames] = await Promise.all([
+      this.names.people(rows.map((row) => row.userId)),
+      this.names.hotels(
+        rows.flatMap((row) => (row.type === 'hotel' ? [row.providerId] : [])),
+      ),
+    ]);
 
     return {
-      data: bookings.slice((page - 1) * limit, page * limit),
+      data: rows.map((row): AdminBooking => {
+        const person = people.get(row.userId);
+        return {
+          ...row,
+          userName: person?.name ?? null,
+          userEmail: person?.email ?? null,
+          providerName:
+            row.providerName ?? hotelNames.get(row.providerId ?? '') ?? null,
+        };
+      }),
       pagination: {
         page,
         limit,

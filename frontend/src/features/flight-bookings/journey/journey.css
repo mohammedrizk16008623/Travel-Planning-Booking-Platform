@@ -785,15 +785,24 @@ nav:has(~ #main-content .booking-stage) {
   body:has(.journey-passes) * {
     visibility: hidden;
   }
-  .journey-passes,
-  .journey-passes * {
+  /* (body: as specific as the rule above, or the passes stay hidden too) */
+  body .journey-passes,
+  body .journey-passes * {
     visibility: visible;
   }
-  .journey-passes {
+  body .journey-passes {
     position: absolute;
     left: 0;
     top: 0;
     width: 100%;
+  }
+}
+/* A tablet held upright: the kiosk fills the hall and its body sits behind
+   the links to the booking, so they are left to the passes below the hall,
+   as on a phone */
+@media (min-width: 48rem) and (orientation: portrait) {
+  .terminal-links {
+    display: none;
   }
 }
 /* On a phone: the kiosk in the middle, the words over the glass above it */

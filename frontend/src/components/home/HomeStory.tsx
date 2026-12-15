@@ -256,6 +256,12 @@ export default function HomeStory({ airports }: { airports: Airport[] }) {
     measure();
     const opened = after(window.location.hash);
     if (opened) arrive(opened, false);
+    else if (window.location.hash === "#plan" && window.scrollY < 4) {
+      // "Plan" on another page: the browser looked for the map before this
+      // section had its height, and stayed at the top
+      down = true;
+      window.scrollTo({ top: layout.plan, behavior: "instant" });
+    }
     document.addEventListener("click", link);
     window.addEventListener("hashchange", hash);
     window.addEventListener("scroll", request, { passive: true });

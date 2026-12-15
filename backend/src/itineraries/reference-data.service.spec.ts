@@ -105,6 +105,14 @@ describe('ReferenceDataService airport lookups (ITN-26)', () => {
     expect(airportModel.find).toHaveBeenCalledWith({ city_id: 'cairo' });
   });
 
+  it('airportsInCity ignores case (the official LXR row says "Luxor" for city "luxor")', async () => {
+    await service.airportsInCity('luxor');
+    const query = airportModel.find.mock.results.at(-1)?.value as {
+      collation: jest.Mock;
+    };
+    expect(query.collation).toHaveBeenCalledWith({ locale: 'en', strength: 2 });
+  });
+
   it('findAirport compares in upper case', async () => {
     await expect(service.findAirport(' lhr ')).resolves.toEqual({
       iata: 'LHR',

@@ -50,22 +50,30 @@ export async function HotelWorkspace({ tab, title, children }: {
 }
 
 export function HotelTabs({ active, hotelId }: { active: string; hotelId?: string }) {
-  const links: [string, string][] = TABS.map(([path, label]) => [`/account/hotel${path}`, label]);
+  const links = TABS.map(([path, label]) => ({ path: path as string, href: `/account/hotel${path}`, label: label as string }));
   if (hotelId) {
-    links.splice(3, 0, [`/hotels/${hotelId}/reservations`, "Reservations"], [`/hotels/${hotelId}/reviews`, "Reviews"]);
+    links.splice(3, 0,
+      { path: "/reservations", href: `/hotels/${hotelId}/reservations`, label: "Reservations" },
+      { path: "/reviews", href: `/hotels/${hotelId}/reviews`, label: "Reviews" });
   }
   return (
     <nav aria-label="Hotel workspace" className="flex flex-wrap gap-2 border-b-[1.5px] border-navy/20 pb-4">
-      {links.map(([href, label]) => (
+      {links.map(({ path, href, label }) => (
         <Link
           key={href}
           href={href}
-          aria-current={href === `/account/hotel${active}` ? "page" : undefined}
-          className={href === `/account/hotel${active}` ? ui.active : ui.secondary}
+          aria-current={path === active ? "page" : undefined}
+          className={path === active ? ui.active : ui.secondary}
         >
           {label}
         </Link>
       ))}
     </nav>
   );
+}
+
+/** The tabs on a page that only knows it is the moderator's: finds their hotel first. */
+export async function MyHotelTabs({ active }: { active: string }) {
+  const hotel = await serverApi<ManagedHotel>("/hotels/mine").catch(() => null);
+  return <HotelTabs active={active} hotelId={hotel?._id} />;
 }

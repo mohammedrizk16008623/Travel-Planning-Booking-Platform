@@ -52,7 +52,7 @@ export class AccountActivityController {
   @Get('users/me/activity')
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({
-    summary: 'View my account activity (extra; 10 per page)',
+    summary: 'View my account activity (extra to ACC-11; 10 per page)',
   })
   listMyActivity(
     @Req() request: AuthenticatedRequest,
@@ -65,7 +65,8 @@ export class AccountActivityController {
   @Roles(UserRole.ADMIN)
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({
-    summary: 'View activity for an account as an admin (extra; 10 per page)',
+    summary:
+      'View activity for an account as an admin (extra to ACC-14; 10 per page)',
   })
   @ApiParam({ name: 'id', description: 'Account ID' })
   async listAccountActivity(

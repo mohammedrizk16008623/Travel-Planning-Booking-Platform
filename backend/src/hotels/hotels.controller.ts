@@ -60,7 +60,7 @@ export class HotelsController {
   @ApiCookieAuth('access_token')
   @ApiOperation({
     summary:
-      'Get the assigned hotel with all rooms and upcoming ranges (Hotel Moderator dashboard)',
+      'Get the assigned hotel with all rooms and upcoming ranges (HTL-01, HTL-05)',
   })
   getMyHotel(@CurrentUserId() userId: string): Promise<ModeratorHotel> {
     return this.hotelsService.getModeratorHotel(userId);
@@ -211,6 +211,20 @@ export class HotelsController {
     @CurrentUserId() userId: string,
   ) {
     return this.hotelsService.updateRoomAvailability(id, roomId, dto, userId);
+  }
+
+  @Delete(':id/rooms/:roomId/availability/:rangeId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOTEL_MODERATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({ summary: 'Unblock a blocked date range of a room (HTL-06)' })
+  unblockRoomDates(
+    @Param('id') id: string,
+    @Param('roomId') roomId: string,
+    @Param('rangeId') rangeId: string,
+    @CurrentUserId() userId: string,
+  ) {
+    return this.hotelsService.unblockRoomDates(id, roomId, rangeId, userId);
   }
 
   @Get(':id/availability')

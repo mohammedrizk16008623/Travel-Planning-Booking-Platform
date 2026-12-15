@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { refreshSession } from "@/features/platform/client";
 import { errorMessage } from "@/features/platform/errors";
 import { loginUrl, safeReturnTo } from "@/features/platform/navigation";
-import { ui } from "@/features/platform/ui";
+import { contrailUi as ui } from "@/features/platform/contrail-ui";
 
 export function SessionRecovery({ next }: { next: string }) {
   const [failure, setFailure] = useState("");

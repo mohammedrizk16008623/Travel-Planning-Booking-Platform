@@ -10,9 +10,10 @@ export const metadata: Metadata = {
 const LINKS = [
   { href: "/admin", label: "Overview" },
   { href: "/admin/accounts", label: "Accounts" },
-  { href: "/admin/hotels/new", label: "Hotels" },
-  { href: "/admin/moderators", label: "Moderators" },
   { href: "/admin/providers", label: "Providers" },
+  { href: "/admin/airlines/new", label: "Add airline" },
+  { href: "/admin/hotels/new", label: "Add hotel" },
+  { href: "/admin/moderators", label: "Add moderator" },
   { href: "/admin/bookings", label: "Bookings" },
   { href: "/admin/reports", label: "Reports" },
   { href: "/admin/audit-logs", label: "Audit logs" },

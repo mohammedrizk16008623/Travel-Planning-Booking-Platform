@@ -51,7 +51,7 @@ export function Passengers({ booking }: { booking: FlightBookingDetail }) {
                 {p.firstName} {p.lastName}
               </p>
               <p className="mt-1 text-xs text-navy/70">Born {localDay(p.dateOfBirth)}</p>
-              <p className="text-xs text-navy/70">{p.passportNumber ? `Passport ${p.passportNumber}, until ${localDay(p.passportExpiry ?? "")}` : "No passport given"}</p>
+              <p className="text-xs text-navy/70">{p.passportNumber ? `Passport or ID ${p.passportNumber}${p.passportExpiry ? `, until ${localDay(p.passportExpiry)}` : ""}` : "No passport or ID given"}</p>
               {p.ticketNumber && <p className="mt-1 font-mono text-[0.7rem] text-navy">Ticket {p.ticketNumber}</p>}
             </div>
             <div className="grid w-20 shrink-0 place-items-center border-l-2 border-dashed border-navy/30 bg-cream px-2 text-center">

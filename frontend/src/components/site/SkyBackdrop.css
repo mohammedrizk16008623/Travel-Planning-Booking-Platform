@@ -13,68 +13,36 @@
   display: none;
 }
 
-.sky-floor {
-  --floor: clamp(5.5rem, 15svh, 11rem);
+/* The strip is 2400 by 660, shown --deck tall and repeated sideways */
+.cloud-deck {
+  --deck: clamp(13rem, 36svh, 24rem);
 
   position: absolute;
   inset: auto 0 0;
   z-index: -1;
-  height: calc(var(--floor) * 1.9);
+  height: var(--deck);
+  overflow: clip;
   pointer-events: none;
 }
 
-.sky-floor-row {
-  position: absolute;
-  inset-inline: 0;
-  overflow: clip;
-}
+.cloud-deck-track {
+  --one: calc(var(--deck) * 2400 / 660);
 
-.sky-floor-back {
-  bottom: calc(var(--floor) * 0.45);
-  height: calc(var(--floor) * 1.35);
-  /* Further away: hazed into the yellow and a touch smaller */
-  opacity: 0.8;
-  filter: saturate(0.85) brightness(1.04);
-}
-
-.sky-floor-front {
-  bottom: calc(var(--floor) * -0.18);
-  height: var(--floor);
-}
-
-.sky-floor-track {
-  display: flex;
-  width: max-content;
+  width: calc(100% + var(--one));
   height: 100%;
-}
-
-.sky-floor-cloud {
-  flex: none;
-  height: 100%;
-  aspect-ratio: var(--aspect);
-  /* Overlap the next cloud a little so no sky shows through the sea */
-  margin-inline-end: calc(var(--floor) * -0.45);
-  background: center / 100% 100% no-repeat;
+  background: url("/sprites/horizon/cloud-deck.webp") 0 0 / var(--one) 100% repeat-x;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .sky-floor-track {
-    animation: sky-floor-drift linear infinite;
-  }
-
-  .sky-floor-back .sky-floor-track {
-    animation-duration: 260s;
-  }
-
-  .sky-floor-front .sky-floor-track {
-    animation-duration: 150s;
+  .cloud-deck-track {
+    animation: cloud-deck-drift 170s linear infinite;
   }
 }
 
-/* One copy of the row to the left, where the second copy takes its place */
-@keyframes sky-floor-drift {
+/* One strip to the left, where the next copy takes its place */
+@keyframes cloud-deck-drift {
   to {
-    translate: -50% 0;
+    translate: calc(var(--one) * -1) 0;
   }
 }
 

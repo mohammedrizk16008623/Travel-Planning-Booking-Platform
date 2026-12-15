@@ -20,7 +20,6 @@ import type { Map as MapLibre, GeoJSONSource, MapLayerMouseEvent } from "maplibr
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Airport } from "@/data/airports";
 import { KIND_LABEL, roomFits, type CityStays, type PlaceKind, type Stay } from "@/data/hotels";
-import { CITIES, COUNTRIES } from "@/features/hotels/format";
 import { refineCityBuildings } from "./cityBuildings";
 import { addFacades } from "./cityFacades";
 import { cityStyle, dressCity, FONT_BOLD, OVERTURE_CATALOG, OVERTURE_LAST_KNOWN, OVERTURE_LAYERS, OVERTURE_SOURCE, overtureBuildings } from "./cityStyle";
@@ -84,16 +83,15 @@ const CAIRO_AREAS = [
 const GUESTS = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, String(n)] as const);
 const ROOMS = [1, 2, 3, 4].map((n) => [n, String(n)] as const);
 
-const money = (n: number) => `$${n.toLocaleString("en-US")}`;
+const money = (n: number) => `EGP ${n.toLocaleString("en-US")}`;
 
-// Booking goes to the hotel search (/hotels) for this city and these dates. A city outside the official list (GEN-12) falls back to
-// its country, then to the plain search.
+// The cities the hotel search knows (GEN-12, the seeded city list). Booking goes to that search for this city and these dates;
+// any other city opens the plain search.
+const HOTEL_CITIES = new Set(["cairo", "dubai", "frankfurt", "london", "luxor", "new york", "paris", "riyadh", "tokyo"]);
 function realSearch(city: Airport, search: { checkIn: string; checkOut: string; guests: number; rooms: number }): string {
-  const match = CITIES.find((c) => c.name.toLowerCase() === city.city.toLowerCase());
-  const country = COUNTRIES.find((c) => c.name.toLowerCase() === city.country.toLowerCase());
+  const name = city.city.toLowerCase();
   const q = new URLSearchParams();
-  if (match) q.set("where", `city:${match.id}`);
-  else if (country) q.set("where", `country:${country.code}`);
+  if (HOTEL_CITIES.has(name)) q.set("where", `city:${name.replaceAll(" ", "_")}`);
   if (search.checkIn) q.set("checkIn", search.checkIn);
   if (search.checkOut) q.set("checkOut", search.checkOut);
   q.set("guests", String(search.guests));
@@ -601,7 +599,7 @@ function City({ sent, open, onLoaded }: { sent: StaySearchSent; open: boolean; o
           )}
         </div>
         <p className="mt-2 border-t-[1.5px] border-dashed border-navy/20 pt-1.5 text-[0.62rem] font-medium leading-snug text-navy/50">
-          Places from OpenStreetMap.
+          Places from OpenStreetMap. Prices here are examples; the hotel search has the rooms you can book.
         </p>
       </div>
     </>

@@ -12,6 +12,7 @@ import { BlogModule } from '../blog/blog.module';
 import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
 import { ItinerariesModule } from '../itineraries/itineraries.module';
 
+import { AdminNamesService } from './admin-names.service';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
 
@@ -77,6 +78,7 @@ import { ProvidersService } from './providers.service';
     ProvidersController,
   ],
   providers: [
+    AdminNamesService,
     AdminService,
     AuditLogsService,
     ModeratorsService,

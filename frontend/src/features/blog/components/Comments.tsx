@@ -13,6 +13,7 @@ import { ui } from "../ui";
 import { isRegisteredUser, type Viewer } from "../viewer";
 import { AuthorLink } from "./AuthorLink";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { ModerateLink } from "./ModerateLink";
 import { ReportButton } from "./ReportButton";
 
 function commentError(body: string): string | null {
@@ -355,6 +356,7 @@ function CommentItem({
           {!isMine && isRegisteredUser(viewer) && canInteract && (
             <ReportButton contentType="comment" contentId={comment.id} />
           )}
+          {viewer?.role === "admin" && <ModerateLink contentType="comment" contentId={comment.id} />}
         </div>
       )}
 

@@ -132,16 +132,16 @@ export function PassengerCard({
                 ))}
               </select>
             </Field>
-            <Field label={international ? "Passport number" : "Passport number (optional)"} error={err("passportNumber")}>
+            <Field label={international ? "Passport number" : "Passport or ID number"} error={err("passportNumber")}>
               <input
                 className={`${ui.input} uppercase tracking-[0.12em]`}
                 maxLength={20}
                 value={d.passportNumber}
-                onChange={(e) => update({ passportNumber: e.target.value.toUpperCase().replace(/\s/g, ""), ...(e.target.value ? {} : { passportExpiry: "" }) })}
+                onChange={(e) => update({ passportNumber: e.target.value.toUpperCase().replace(/\s/g, "") })}
               />
             </Field>
-            <Field label="Passport expiry" error={err("passportExpiry")}>
-              <input type="date" className={ui.input} value={d.passportExpiry} min={lastArrival} disabled={!d.passportNumber} onChange={(e) => update({ passportExpiry: e.target.value })} />
+            <Field label={international ? "Passport expiry" : "Expiry date (optional)"} error={err("passportExpiry")}>
+              <input type="date" className={ui.input} value={d.passportExpiry} min={lastArrival} onChange={(e) => update({ passportExpiry: e.target.value })} />
             </Field>
             {d.type !== "infant" && maxBags > 0 && (
               <div className="sm:col-span-2">

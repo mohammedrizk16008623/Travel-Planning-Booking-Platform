@@ -676,7 +676,7 @@ Help me investigate and resolve five TypeScript TS2339 errors in auth.service.sp
 
 How the output was used:
 Followed ChatGPT's guidance to create the fix/ACC-06-auth-service-spec-types branch from the latest develop branch instead of modifying develop directly. Reviewed the existing auth.service.spec.ts file and confirmed that the mockUserModel declaration was missing findById. Added findById: jest.fn() to the mock declaration, resolving all five TS2339 errors without modifying the authentication implementation or existing tests. Verified the fix using npx tsc --noEmit, which completed with zero errors. Initially encountered a Jest ESM loading error, then followed the suggested PowerShell command to enable --experimental-vm-modules and successfully ran all 15 authentication service tests. Ran ESLint on the modified file with zero errors and confirmed through git status that only the intended test file had changed before updating the AI prompt log.
-
+================================================
 
 Date: 2026-11-06
 Student: See Git author
@@ -755,6 +755,8 @@ Prompts / Assistance:
 - Created Jest unit tests for the controller and service.
 - Debugged ESLint and Prettier issues in the implementation and test files.
 - Verified the endpoint using Swagger, MongoDB Compass, Jest, ESLint, and the NestJS production build.
+================================================
+
 Date: 2026-11-09
 Student: Sam Shady Bostawros
 Tool: ChatGPT
@@ -772,6 +774,8 @@ Requested step-by-step assistance implementing GET /api/auth/me in a NestJS back
 
 How the output was used:
 Reviewed the suggested implementation and added getAuthenticatedUser() to AuthService and GET /api/auth/me to AuthController. Added controller and service unit tests, verified authenticated and unauthenticated responses through Swagger, and confirmed that the full Jest suite, ESLint, and NestJS build passed.
+================================================
+
 Date: 2026-11-09
 Student: Sam Shady Bostawros
 Tool: ChatGPT
@@ -786,6 +790,8 @@ Used ChatGPT to guide the implementation of the ACC-08 Change Password endpoint,
 Verified the endpoint through Swagger, including successful password changes, login with the new password, incorrect current passwords, unchanged passwords, and unauthenticated requests. Added three Jest unit tests covering successful password changes and session invalidation, incorrect current passwords, and unchanged passwords.
 
 Confirmed that all 18 authentication service tests passed, the full Jest test suite passed, ESLint passed, and the NestJS build succeeded. Reviewed the existing authentication guards and identified that enforcing mustChangePassword across other protected endpoints requires coordination with the team leader. Kept the Cloudflare DNS workaround and unrelated ACC-07a backup files outside the ACC-08 commit.
+================================================
+
 Date: 2026-11-09
 Student: Ziad Khaled Saber
 Tool: Gemini
@@ -796,6 +802,7 @@ Suggest an initial draft for the schemas for Hotel, Room, RoomAvailability, and 
 
 How the output was used:
 Used to design the Mongoose schemas, DTO validations, and NestJS service/controller implementation for the Hotels & Rooms module.
+================================================
 
 Date: 2026-11-09
 Student: Ziad Khaled Saber
@@ -836,6 +843,8 @@ the main success and failure scenarios. The endpoint
 reactivates suspended accounts and clears login lockout
 information. Used ChatGPT guidance for testing and
 code formatting.
+================================================
+
 Date: 2026-11-16
 Student: Sam
 Tool: ChatGPT
@@ -889,6 +898,8 @@ group containing the given day and calls the Hotels module's searchHotels with
 the group's city, check-in (first day) and check-out (day after the last day),
 plus the guests and rooms entered. Added HTTP tests, including that a later
 visit to the same city is searched with its own dates.
+================================================
+
 Date: 2026-11-17
 Student: Yassin Amr
 Tool: Claude (Claude Code)
@@ -906,6 +917,8 @@ currency they were entered in. Characters the standard fonts cannot draw are
 replaced with "?", and the download file name is cleaned before it goes into
 the HTTP header. Added tests for the content, a 60-day multi-page PDF, file
 name safety and the HTTP route.
+================================================
+
 Date: 2026-11-18
 Student: Ziad Khaled Saber
 Tool: Claude Code (Claude Opus 5.5)
@@ -928,6 +941,7 @@ overlaps, keeping the HTL-05 check for Confirmed bookings.
 Added 10 Jest unit tests for the three cases. Reviewed the
 changes and verified the hotels tests (25/25), tsc, ESLint
 and nest build. PR #28.
+================================================
 
 Date: 2026-11-18
 Student: Yassin Amr
@@ -1116,6 +1130,8 @@ logo uploads.
 Verification:
 The backend build, lint, and 13 focused tests passed. The airline tests
 used the real HTTP route and file storage with a simulated database.
+================================================
+
 Date: 2026-11-20
 Student: Ahmed Maher Elsafty
 Tool: ChatGPT (Codex)
@@ -1132,6 +1148,8 @@ and shared profile formatting with the create endpoint. It added HTTP
 tests for guest access, inactive airlines, malformed IDs, and missing
 airlines using a simulated database. The backend build, lint, and all
 17 focused tests passed.
+================================================
+
 Date: 2026-11-20
 Student: Ahmed Maher Elsafty
 Tool: ChatGPT (Codex)
@@ -1149,6 +1167,7 @@ checked the moderator assignment again during the database write. It
 added logo replacement and cleanup, handled duplicate codes and stale
 logo updates, and tested those paths with simulated database writes.
 The backend build, lint, and all 25 focused tests passed.
+================================================
 
 Date: 2026-11-19
 Student: Sam
@@ -1195,6 +1214,7 @@ How the output was used:
 - Added duplicate-email and assignment checks.
 - Fixed TypeScript and ESLint errors.
 - Verified successful creation using Swagger.
+================================================
 
 Date: 2026-11-19
 Student: Sam
@@ -1705,7 +1725,7 @@ The old mock-based hotels spec was replaced by tests against a real
 in-memory MongoDB that keep all of its scenarios and add the new ones; each
 fix was also broken on purpose to check a test fails, and the HTL audit was
 run again against the real app.
-
+================================================
 
 Date: 2026-11-20
 Student: Yassin Amr
@@ -2236,6 +2256,8 @@ Next.js production build passed with two build workers.
 Backend compilation passed with zero TypeScript errors.
 Stripe CLI and webhook forwarding were configured successfully.
 End-to-end Stripe payment verification remains pending.
+================================================
+
 Date: 2026-12-08
 Student: Yassin Amr
 Tool: Claude (claude.ai, with code execution)
@@ -2267,6 +2289,7 @@ Verification:
 Frontend lint and production build passed. Every page was clicked through
 in Chrome against a mock of the API's response shapes, including a 390 px
 phone width.
+================================================
 
 Date: 2026-12-08
 Student: Yassin Amr
@@ -2294,6 +2317,7 @@ Every itinerary feature worked in Chrome against the real backend. A hotel
 reservation and a flight booking were paid in Stripe test mode, confirmed
 by the webhook and attached to a trip. Frontend lint, build and tests
 (11/11) and the backend itinerary and flights specs passed.
+================================================
 
 Date: 2026-12-08
 Student: Yassin Amr
@@ -2313,6 +2337,7 @@ GEMINI.md and .github/copilot-instructions.md pointing to it, and a copy of
 Contrail's design document in docs/design, since that repository is
 private. Logged here rather than in that PR so the two PRs do not conflict
 on this file.
+================================================
 
 Date: 2026-12-08
 Student: Yassin Amr
@@ -3230,4 +3255,79 @@ same tab and wait for a verified ticket. Removed the automatic decline on
 Back and added a booking link for slow responses. Kept the hidden canvas
 from blocking fallback payment controls. Added tests for return URLs and
 tab storage and checked the flow with simulated checkout responses.
+================================================
+
+Date: 2026-12-13
+Student: Amr
+Tool: Claude Code
+Related Requirement: FLT-23, ITN-28, GEN-15
+
+Prompt:
+After paying, the printed boarding pass is blank and the e-ticket says
+"Internal server error". Also make the home page hover bubble smaller and
+quicker to close.
+
+How the output was used:
+Fixed the print styles that hid the pass and kept pdfkit's fonts in the
+deployed backend so PDFs can be made. Adjusted the bubble's size and timing.
+================================================
+
+Date: 2026-12-12
+Student: Yassin
+Tool: Claude
+Related Requirement: GEN-12, ITN-26 (final evaluation Seed List)
+
+Prompt:
+The student pack for the final evaluation (SP1_Final_Evaluation_Student_Pack.xlsx)
+lists every account, flight, hotel, booking, itinerary, post and report the
+evaluators will use. Prepare it: a seed script that takes the evaluation date
+D, a reset script, real Stripe test payments for confirmed bookings, a way to
+re-create the expiring rows (holds, login lock, idle session), and the list
+of test accounts. Fix what needs fixing; expect traps in ambiguous rows.
+
+How the output was used:
+Added backend/scripts/evaluation (seed.cjs, reset.cjs, reapply.cjs, media,
+README). Rows are created through the backend's HTTP API (providers,
+moderators, flights, rooms, bookings with Stripe test PaymentIntents,
+cancellations, reviews, itineraries, posts, reports); only reference data,
+accounts and the move of already-paid bookings into the past are written to
+the database directly. The official sheet now includes Luxor/LXR, but the LXR
+row says city "Luxor" while the city is "luxor": the rows are stored as
+published, the reference seed check and two airport-to-city lookups
+(airportsInCity, flight booking snapshots) now ignore case. Ambiguous rows and
+the decisions taken are listed in the README.
+
+Follow-up prompt: do not add any data the Seed List does not name. The seed
+now creates only A1, U1-U7 and M1-M5; H4's rooms are written directly (no
+moderator), and the P4-P14 "11 different authors" row, which the seven
+named travellers cannot satisfy, is flagged for the TA in the README.
+
+Verification:
+Ran the seed and reset against a local MongoDB replica set and the running
+backend (Stripe replaced by a local test double in that environment only):
+every Seed List check passed except FX1, which needs a real FXRATES_API_KEY.
+A seed with D = today confirmed the FB3 (500) and HB4 (450) refunds. Backend
+itineraries and flight-bookings specs (613) pass; lint and build pass.
+================================================
+
+Date: 2026-12-15
+Student: Amr
+Tool: Claude Code
+Related Requirement: ACC-08, ACC-09, ACC-13, ACC-15, ACC-17, FLT-12, FLT-19,
+FLT-22, FLT-25, FLT-28, HTL-06, HTL-11, HTL-18, HTL-20, HTL-22, PAY-01, PAY-04,
+ITN-21, ITN-26, GEN-07, GEN-10, GEN-12, GEN-14 to GEN-17
+
+Prompt:
+Fix these: the home page on phones has empty space and a tiny itinerary.
+Make the mobile menu and the sign-in pages cleaner, on the hero's own
+clouds. Luxor is missing from the hotel pages, a wrong current password
+logs the user out, passport numbers are optional, unpaid hotel holds are
+not listed, admin pages show raw ids, the "Plan" link is broken, checkout
+has too many steps and small phones scroll sideways. Finish my evaluation
+seed script against the Seed List.
+
+How the output was used:
+Applied each fix, with a test for each backend change. Rebuilt the mobile
+menu and sign-in pages, added a provider list for admins and completed the
+seed script.
 ================================================

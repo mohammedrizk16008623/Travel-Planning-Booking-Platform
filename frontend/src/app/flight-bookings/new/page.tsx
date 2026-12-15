@@ -69,7 +69,7 @@ async function NewBooking({ searchParams }: { searchParams: SearchParams }) {
     if (!holdOpen(booking)) {
       return (
         <div className={ui.page}>
-          <Empty title="This hold has run out">
+          <Empty page title="This hold has run out">
             <p className={ui.muted}>Seats are kept for 10 minutes. The booking was not made, and a payment that went through after the hold ran out is refunded in full automatically. Start again from the flight to hold new seats.</p>
             <Link href={`/flight-bookings/${booking.id}`} className={ui.secondary}>View the booking</Link>
           </Empty>
@@ -83,7 +83,7 @@ async function NewBooking({ searchParams }: { searchParams: SearchParams }) {
   if (!outboundId || !ID.test(outboundId) || (returnId && !ID.test(returnId))) {
     return (
       <div className={ui.page}>
-        <Empty title="Pick a flight first">
+        <Empty page title="Pick a flight first">
           <p className={ui.muted}>Start from a flight in the search results, then choose your cabin and travellers here.</p>
           <Link href="/#plan" className={ui.secondary}>Search flights</Link>
         </Empty>

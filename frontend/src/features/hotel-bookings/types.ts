@@ -1,4 +1,4 @@
-export type BookingGroup = "upcoming" | "past" | "cancelled";
+export type BookingGroup = "upcoming" | "pending" | "past" | "cancelled";
 
 export interface BookingSummary {
   id: string;

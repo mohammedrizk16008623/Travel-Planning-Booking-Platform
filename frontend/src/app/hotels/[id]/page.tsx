@@ -3,7 +3,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { cityName, countryName, first, isoDay } from "@/features/hotels/format";
+import { first, isoDay } from "@/features/hotels/format";
+import { loadPlaces } from "@/features/hotels/places";
 import { RoomPicker } from "@/features/hotels/RoomPicker";
 import { Loading, Stars } from "@/features/hotels/states";
 import type { HotelDetails } from "@/features/hotels/types";
@@ -72,6 +73,7 @@ async function Hotel({ params, searchParams }: { params: Params; searchParams: S
     );
   }
 
+  const places = await loadPlaces();
   const policy = hotel.policy;
   const tiers = [...(policy?.cancellationTiers ?? [])].sort((a, b) => b.daysBeforeCheckIn - a.daysBeforeCheckIn);
 
@@ -80,7 +82,7 @@ async function Hotel({ params, searchParams }: { params: Params; searchParams: S
       <header>
         <Stars count={hotel.starClass} />
         <h1 className={ui.title}>{hotel.name}</h1>
-        <p className="mt-2 text-navy/75">{hotel.address} · {cityName(hotel.cityId)}, {countryName(hotel.countryCode)}</p>
+        <p className="mt-2 text-navy/75">{hotel.address} · {places.city(hotel.cityId)}, {places.country(hotel.countryCode)}</p>
         <p className="mt-2 text-sm">
           {hotel.averageRating !== null && hotel.ratingsCount > 0
             ? <>Rated <strong>{hotel.averageRating.toFixed(1)}</strong>/5 from {hotel.ratingsCount} {hotel.ratingsCount === 1 ? "review" : "reviews"} · </>
@@ -134,7 +136,7 @@ async function Hotel({ params, searchParams }: { params: Params; searchParams: S
 
       <section aria-labelledby="rooms" className="flex flex-col gap-4">
         <h2 id="rooms" className={ui.subtitle}>Available rooms</h2>
-        <form method="get" className={`${ui.card} grid gap-3 sm:grid-cols-[1fr_1fr_8rem_8rem_auto] sm:items-end`}>
+        <form method="get" className={`${ui.card} grid gap-3 sm:grid-cols-2 sm:items-end lg:grid-cols-[1fr_1fr_7rem_7rem_auto]`}>
           <label className={ui.label}>Check-in<input type="date" name="checkIn" required min={today} defaultValue={checkIn || isoDay(7)} className={ui.input} /></label>
           <label className={ui.label}>Check-out<input type="date" name="checkOut" required min={today} defaultValue={checkOut || isoDay(9)} className={ui.input} /></label>
           <label className={ui.label}>Guests<input type="number" name="guests" min={1} max={50} defaultValue={guests} className={ui.input} /></label>

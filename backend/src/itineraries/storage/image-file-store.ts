@@ -53,6 +53,14 @@ export function createImageFileStore(
   connection: Connection | undefined,
   logger: Logger,
 ): ImageFileStore {
+  const setting = configService.get<string>('UPLOADS_STORAGE');
+  if (setting && setting !== 'database' && setting !== 'disk') {
+    // The value is not repeated: a connection string pasted on the wrong line
+    // of .env would end up in the log.
+    logger.warn(
+      'UPLOADS_STORAGE must be "database" or "disk". It is set to something else, so images are kept on disk.',
+    );
+  }
   if (usesDatabaseStorage(configService)) {
     if (!connection) {
       throw new Error('UPLOADS_STORAGE=database needs a MongoDB connection');

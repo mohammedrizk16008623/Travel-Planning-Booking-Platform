@@ -42,6 +42,7 @@ import {
   passengerTypeForAge,
   round2,
   toObjectId,
+  seatsLeftMessage,
 } from './flight-booking.rules';
 import {
   detailView,
@@ -424,7 +425,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
         const left = Math.max(0, capacity.get(flightId)! - taken);
         if (left < seats) {
           throw new ConflictException(
-            `Only ${left} ${segment.cabinClass} seat(s) left on flight ${segment.flightNumber}; nothing was held.`,
+            `${seatsLeftMessage(left, segment.cabinClass, segment.flightNumber)}; nothing was held.`,
           );
         }
       }
@@ -921,7 +922,10 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
   ): BookedSegment {
     if (!flight.bookable) {
       throw new ConflictException(
-        `Flight ${flight.flightNumber} cannot be booked (${flight.status}).`,
+        // A Scheduled flight is unbookable only when its airline is inactive.
+        flight.status === 'Scheduled'
+          ? `${flight.airline.name} is not taking bookings right now.`
+          : `Flight ${flight.flightNumber} is ${flight.status} and can no longer be booked.`,
       );
     }
     // The hold must end before departure.
@@ -1049,15 +1053,17 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       }
       seen.add(key);
 
-      // Passports: needed across borders, valid until the end of the trip.
-      if (Boolean(p.passportNumber) !== Boolean(p.passportExpiry)) {
+      // FLT-19: every passenger gives a passport or ID number. Crossing a
+      // border needs a passport, valid until the end of the trip; an ID on a
+      // domestic trip may have no expiry date.
+      if (!p.passportNumber) {
         throw new BadRequestException(
-          `${label}: passportNumber and passportExpiry go together.`,
+          `${label}: a ${international ? 'passport number' : 'passport or ID number'} is required.`,
         );
       }
-      if (international && !p.passportNumber) {
+      if (international && !p.passportExpiry) {
         throw new BadRequestException(
-          `${label}: a passport is required for an international trip.`,
+          `${label}: passportExpiry is required for an international trip.`,
         );
       }
       let passportExpiry: Date | undefined;

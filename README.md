@@ -53,6 +53,12 @@ GIU Software Project I — Travel Planning and Booking Platform
 
    The API listens on <http://localhost:3000>, or on `PORT` if you set it.
 
+### Evaluation data
+
+`npm run eval:seed -- --date YYYY-MM-DD` (from `backend/`, with the API running) fills an empty database with every account, flight, hotel, booking and post of the evaluation's Seed List; `npm run eval:reset -- --date YYYY-MM-DD --yes` empties that database first. Use a database kept only for this. The accounts, the expiring rows and the optional features are explained in [backend/scripts/evaluation/README.md](backend/scripts/evaluation/README.md).
+
+How each page is rendered, and why, is in [docs/rendering.md](docs/rendering.md).
+
 ## Swagger UI
 
 Open **<http://localhost:3000/api/docs>**. Every endpoint is listed there, grouped by feature, and the requirement IDs (ACC-xx, FLT-xx, HTL-xx, ITN-xx, PAY-xx, GEN-xx) appear in the summaries.

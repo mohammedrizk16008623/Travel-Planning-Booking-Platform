@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { api } from "@/features/platform/client";
 import { errorMessage } from "@/features/platform/errors";
+import { money } from "@/features/hotels/format";
 import { contrailUi as ui } from "@/features/platform/contrail-ui";
 
 import type { BookableRoom } from "./types";
@@ -15,6 +16,16 @@ function parseAges(text: string): number[] | null {
   const parts = text.split(",").map((p) => p.trim()).filter(Boolean);
   if (parts.some((p) => !/^\d+$/.test(p) || Number(p) > 17)) return null;
   return parts.map(Number);
+}
+
+/** One adult in every room, then the rest of the party wherever there is space. */
+function seat(rooms: BookableRoom[], guests: number): Guests[] {
+  let left = Math.max(0, guests - rooms.length);
+  return rooms.map((room) => {
+    const extra = Math.min(left, room.maxOccupancy - 1);
+    left -= extra;
+    return { adults: 1 + extra, ages: "" };
+  });
 }
 
 function roomError(room: BookableRoom, guests: Guests): string | null {
@@ -34,9 +45,11 @@ export function BookingForm(props: {
   currency: string;
   policyUpdatedAt: string;
   rooms: BookableRoom[];
+  /** How many guests were searched for: spread over the rooms to start with */
+  guests: number;
 }) {
   const router = useRouter();
-  const [guests, setGuests] = useState<Guests[]>(props.rooms.map(() => ({ adults: 1, ages: "" })));
+  const [guests, setGuests] = useState<Guests[]>(() => seat(props.rooms, props.guests));
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,7 +82,7 @@ export function BookingForm(props: {
           policyUpdatedAt: props.policyUpdatedAt,
         },
       });
-      router.push(`/checkout/hotel/${booking.id}/policies`);
+      router.push(`/checkout/hotel/${booking.id}/payment`);
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -83,7 +96,7 @@ export function BookingForm(props: {
         <fieldset key={room.roomId} className={ui.card}>
           <legend className="font-semibold">Room {room.roomNumber} ({room.type})</legend>
           <p className={ui.muted}>
-            Up to {room.maxOccupancy} guests · {room.pricePerNight} {props.currency} per night
+            Up to {room.maxOccupancy} guests · {money(room.pricePerNight, props.currency)} per night
           </p>
           <label className={`${ui.label} mt-3`}>
             Adults
@@ -111,7 +124,7 @@ export function BookingForm(props: {
         </fieldset>
       ))}
 
-      <p className="text-lg font-semibold">Total: {total} {props.currency}</p>
+      <p className="text-lg font-semibold">Total: {money(total, props.currency)}</p>
 
       <label className="flex gap-2">
         <input type="checkbox" className="mt-1 size-4 accent-navy" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />

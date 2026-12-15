@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import type { QueryFilter } from 'mongoose';
 import { Airline } from '../airlines/schemas/airline.schema';
 import { FlightBookingStatus } from '../flight-bookings/flight-bookings.constants';
 import { FlightBooking } from '../flight-bookings/schemas/flight-booking.schema';
@@ -13,7 +14,10 @@ import { HotelBookingStatus } from '../hotel-bookings/hotel-bookings.constants';
 import { HotelBooking } from '../hotel-bookings/schemas/hotel-booking.schema';
 import { Hotel } from '../hotels/schemas/hotel.schema';
 import { NotificationsService } from '../notifications/notifications.service';
+import { LIST_PAGE_SIZE, parseListPage } from '../common/list-pagination';
+import { AdminNamesService } from './admin-names.service';
 import { AuditLogsService } from './audit-logs.service';
+import type { ListProvidersQuery } from './dto/list-providers.dto';
 
 export type ProviderType = 'hotel' | 'airline';
 
@@ -22,6 +26,25 @@ interface ProviderFields {
   isActive: boolean;
   moderatorId: Types.ObjectId | null;
 }
+
+/** A hotel or airline in the admin's provider list. */
+interface ProviderRow {
+  id: string;
+  type: ProviderType;
+  name: string;
+  code: string | null;
+  cityId: string | null;
+  countryCode: string | null;
+  isActive: boolean;
+  moderatorId: string | null;
+}
+
+const common = (provider: ProviderFields & { _id: Types.ObjectId }) => ({
+  id: provider._id.toString(),
+  name: provider.name,
+  isActive: provider.isActive,
+  moderatorId: provider.moderatorId?.toString() ?? null,
+});
 
 const LABEL: Record<ProviderType, string> = {
   hotel: 'Hotel',
@@ -51,7 +74,81 @@ export class ProvidersService {
     private readonly flightBookingModel: Model<FlightBooking>,
     private readonly auditLogs: AuditLogsService,
     private readonly notifications: NotificationsService,
+    private readonly names: AdminNamesService,
   ) {}
+
+  /** Hotels and airlines by name, active or not, with their moderators. */
+  async list(query: ListProvidersQuery) {
+    const page = parseListPage(query.page, query.limit);
+    const search = query.search?.trim();
+    const filter: QueryFilter<ProviderFields> = {};
+    if (search) {
+      filter.name = {
+        $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+        $options: 'i',
+      };
+    }
+    if (query.active) filter.isActive = query.active === 'true';
+    if (query.unassigned === 'true') filter.moderatorId = null;
+
+    const [hotels, airlines] = await Promise.all([
+      query.type === 'airline' ? [] : this.hotelRows(filter),
+      query.type === 'hotel' ? [] : this.airlineRows(filter),
+    ]);
+    const all = [...hotels, ...airlines].sort(
+      (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+    );
+
+    const rows = all.slice((page - 1) * LIST_PAGE_SIZE, page * LIST_PAGE_SIZE);
+    const people = await this.names.people(rows.map((row) => row.moderatorId));
+
+    return {
+      data: rows.map(({ moderatorId, ...row }) => ({
+        ...row,
+        moderator: moderatorId
+          ? { id: moderatorId, ...people.get(moderatorId) }
+          : null,
+      })),
+      pagination: {
+        page,
+        limit: LIST_PAGE_SIZE,
+        total: all.length,
+        totalPages: Math.ceil(all.length / LIST_PAGE_SIZE),
+      },
+    };
+  }
+
+  private async hotelRows(filter: QueryFilter<Hotel>): Promise<ProviderRow[]> {
+    const hotels = await this.hotelModel
+      .find(filter)
+      .select('name cityId countryCode isActive moderatorId')
+      .lean<(Hotel & { _id: Types.ObjectId })[]>()
+      .exec();
+    return hotels.map((hotel) => ({
+      type: 'hotel',
+      code: null,
+      cityId: hotel.cityId,
+      countryCode: hotel.countryCode,
+      ...common(hotel),
+    }));
+  }
+
+  private async airlineRows(
+    filter: QueryFilter<Airline>,
+  ): Promise<ProviderRow[]> {
+    const airlines = await this.airlineModel
+      .find(filter)
+      .select('name code isActive moderatorId')
+      .lean<(Airline & { _id: Types.ObjectId })[]>()
+      .exec();
+    return airlines.map((airline) => ({
+      type: 'airline',
+      code: airline.code,
+      cityId: null,
+      countryCode: null,
+      ...common(airline),
+    }));
+  }
 
   async setActive(
     type: ProviderType,

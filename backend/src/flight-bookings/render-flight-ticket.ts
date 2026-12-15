@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import PDFDocument from 'pdfkit';
 
+import '../common/pdf-fonts';
 import type { FlightTicket } from './flight-booking.view';
 import type { localTime } from './flight-booking.rules';
 import { PassengerType } from './flight-bookings.constants';

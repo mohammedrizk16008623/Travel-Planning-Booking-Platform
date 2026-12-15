@@ -48,12 +48,15 @@ const GROUPS: Record<
     filter: () => ({ status: FlightBookingStatus.CONFIRMED }),
     sort: { departureTime: 1, _id: 1 },
   },
+  // Not paid: holds still open first, then the ones that ran out (Expired),
+  // which no other group shows.
   pending: {
     filter: () => ({
-      status: FlightBookingStatus.PENDING_PAYMENT,
-      holdExpiresAt: { $gt: new Date() },
+      status: {
+        $in: [FlightBookingStatus.PENDING_PAYMENT, FlightBookingStatus.EXPIRED],
+      },
     }),
-    sort: { holdExpiresAt: 1, _id: 1 },
+    sort: { holdExpiresAt: -1, _id: -1 },
   },
   past: {
     filter: () => ({ status: FlightBookingStatus.COMPLETED }),

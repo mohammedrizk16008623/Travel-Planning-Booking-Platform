@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ConfirmDialog } from "@/features/blog/components/ConfirmDialog";
 import { api } from "@/features/platform/client";
 import { errorMessage } from "@/features/platform/errors";
+import { money } from "@/features/hotels/format";
 import { contrailUi as ui } from "@/features/platform/contrail-ui";
 
 import type { CancellationPreview } from "./types";
@@ -53,7 +54,9 @@ export function CancelBooking({ bookingId }: { bookingId: string }) {
         title="Cancel this reservation?"
         message={
           preview
-            ? `You will be refunded ${preview.refundAmount} ${preview.currency ?? ""} (${preview.refundPercentage}% of ${preview.totalPrice}). This cannot be undone.`
+            ? preview.refundAmount > 0
+              ? `You will be refunded ${money(preview.refundAmount, preview.currency ?? "EGP")}, which is ${preview.refundPercentage}% of ${money(preview.totalPrice, preview.currency ?? "EGP")}. This cannot be undone.`
+              : "Nothing is refunded this close to check-in. This cannot be undone."
             : ""
         }
         confirmLabel="Yes, cancel it"

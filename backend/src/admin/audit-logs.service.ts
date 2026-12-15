@@ -4,6 +4,7 @@ import { Model } from 'mongoose';
 import { LIST_PAGE_SIZE, parseListPage } from '../common/list-pagination';
 import { AccountActivityService } from '../account-activity/account-activity.service';
 import { AccountActivityAction } from '../account-activity/schemas/account-activity.schema';
+import { AdminNamesService } from './admin-names.service';
 import { AuditLog } from './schemas/audit-log.schema';
 
 const ACCOUNT_ACTIONS = new Map<string, AccountActivityAction>(
@@ -21,6 +22,7 @@ export class AuditLogsService {
     @InjectModel(AuditLog.name)
     private readonly auditLogModel: Model<AuditLog>,
     private readonly activity: AccountActivityService,
+    private readonly names: AdminNamesService,
   ) {}
 
   // GEN-07: Record an administrative action.
@@ -111,8 +113,30 @@ export class AuditLogsService {
       this.auditLogModel.countDocuments(filter).exec(),
     ]);
 
+    const targets = (type: string) =>
+      logs.flatMap((log) => (log.targetType === type ? [log.targetId] : []));
+    const [people, hotels, airlines] = await Promise.all([
+      this.names.people([
+        ...logs.map((log) => log.adminId),
+        ...targets('User'),
+      ]),
+      this.names.hotels(targets('Hotel')),
+      this.names.airlines(targets('Airline')),
+    ]);
+    const targetName = (type?: string, id?: string): string | null => {
+      if (!id) return null;
+      if (type === 'User') return people.get(id)?.name ?? null;
+      if (type === 'Hotel') return hotels.get(id) ?? null;
+      if (type === 'Airline') return airlines.get(id) ?? null;
+      return null;
+    };
+
     return {
-      data: logs,
+      data: logs.map((log) => ({
+        ...log,
+        adminName: people.get(log.adminId.toString())?.name ?? null,
+        targetName: targetName(log.targetType, log.targetId),
+      })),
       pagination: {
         page,
         limit,

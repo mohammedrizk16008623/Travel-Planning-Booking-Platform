@@ -50,7 +50,8 @@ export type CityStays = {
   city: string;
   country: string;
   centre: { lat: number; lon: number };
-  currency: "USD";
+  /** The platform's one currency (PAY-04) */
+  currency: "EGP";
   nights: number;
   search: StaySearch;
   /** Where the places came from */
@@ -67,6 +68,10 @@ export const KIND_LABEL: Record<PlaceKind, string> = {
   motel: "Motel",
   apartment: "Apartments",
 };
+
+// The made-up price levels turned into pounds, rounded like a room rate
+const EGP_PER_UNIT = 32;
+const EGP_STEP = 50;
 
 // A string's 32-bit FNV-1a hash, then a small generator seeded from it, so the
 // made-up rooms are the same on every request
@@ -180,7 +185,7 @@ export function roomsFor(place: Place, country: string, search: StaySearch): Sta
       name: kind.name,
       bed: kind.bed,
       sleeps: kind.sleeps,
-      price: Math.max(12, Math.round(base * kind.times * dateTimes)),
+      price: EGP_STEP * Math.round((Math.max(12, base * kind.times * dateTimes) * EGP_PER_UNIT) / EGP_STEP),
       left,
       perks,
     });

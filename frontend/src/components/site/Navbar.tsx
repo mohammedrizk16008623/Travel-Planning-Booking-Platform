@@ -8,10 +8,11 @@
 // and a navy ink bottom rule so it reads cleanly across the clouds, world map,
 // and editorial sections below.
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { NotificationBell } from "@/features/notifications/NotificationBell";
 
+import { MobileMenu } from "./MobileMenu";
 import { ownLinks, useNavUser, type NavLink } from "./navSession";
 
 // For guests. Signed in, the bar trades Trips for the person's own places
@@ -28,7 +29,8 @@ const SIGNED_IN = LINKS.filter((l) => l.href !== "/itineraries");
 export default function Navbar({ darkAfter = 0.24 }: { darkAfter?: number }) {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
-  const pink = scrolled || open;
+  const pink = scrolled;
+  const closeMenu = useCallback(() => setOpen(false), []);
   const user = useNavUser();
   const links = user ? SIGNED_IN : LINKS;
   const own = user ? ownLinks(user.role) : [];
@@ -158,7 +160,7 @@ export default function Navbar({ darkAfter = 0.24 }: { darkAfter?: number }) {
           </li>
         </ul>
 
-        {/* Small screens: one button opens the same links */}
+        {/* Small screens: one button opens the same links (MobileMenu.tsx) */}
         <div className="ml-auto lg:hidden">
           <NotificationBell ink={ink} hover="" />
         </div>
@@ -167,51 +169,16 @@ export default function Navbar({ darkAfter = 0.24 }: { darkAfter?: number }) {
           className={`grid size-10 place-items-center rounded-full lg:hidden ${ink}`}
           aria-expanded={open}
           aria-controls="mobile-menu"
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => setOpen(true)}
         >
-          <span className="sr-only">{open ? "Close menu" : "Open menu"}</span>
+          <span className="sr-only">Open menu</span>
           <svg aria-hidden viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.8">
-            {open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 8h16M4 16h11" />}
+            <path d="M4 8h16M4 16h11" />
           </svg>
         </button>
       </nav>
 
-      {open && (
-        <div id="mobile-menu" className="border-b-[1.5px] border-navy bg-cream-light px-5 pb-6 pt-2 lg:hidden">
-          <ul className="flex flex-col">
-            {links.map((l) => (
-              <li key={l.href}>
-                <a
-                  href={l.href}
-                  onClick={() => setOpen(false)}
-                  className="block py-3 font-display text-lg font-bold uppercase italic tracking-wide text-navy"
-                >
-                  {l.label}
-                </a>
-              </li>
-            ))}
-            {own.length > 0 && <li aria-hidden className="my-2 border-t-[1.5px] border-navy/20" />}
-            {own.map((l) => (
-              <li key={l.href}>
-                <Link
-                  href={l.href}
-                  onClick={() => setOpen(false)}
-                  className="block py-3 font-display text-lg font-extrabold uppercase italic tracking-wide text-navy"
-                >
-                  {l.label}
-                </Link>
-              </li>
-            ))}
-            {user !== undefined && (
-              <li className="pt-3">
-                <Link href={account.href} className="btn-slant text-sm" onClick={() => setOpen(false)}>
-                  <span>{account.label}</span>
-                </Link>
-              </li>
-            )}
-          </ul>
-        </div>
-      )}
+      <MobileMenu open={open} onClose={closeMenu} links={links} own={own} account={user === undefined ? null : account} />
     </header>
   );
 }

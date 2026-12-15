@@ -51,9 +51,11 @@ const PANEL = 360;
 
 type Step = "cabin" | "seats" | "kiosk";
 
-const WIDE = "(min-width: 768px)";
+// Tall enough too: a phone held sideways is wide but too short for the
+// scenes and their panels, so it gets the classic pages like a phone
+const WIDE = "(min-width: 768px) and (min-height: 540px)";
 const CALM = "(prefers-reduced-motion: reduce)";
-/** The 3D journey on a wide screen; the classic pages on a phone or with reduced motion */
+/** The 3D journey on a wide, tall screen; the classic pages on a phone (either way up) or with reduced motion */
 function readMode(): "3d" | "classic" {
   return window.matchMedia(WIDE).matches && !window.matchMedia(CALM).matches ? "3d" : "classic";
 }

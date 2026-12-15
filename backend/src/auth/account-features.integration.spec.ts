@@ -13,6 +13,7 @@ import type { App } from 'supertest/types';
 import { AccountActivityModule } from '../account-activity/account-activity.module';
 import { AdminController } from '../admin/admin.controller';
 import { AdminService } from '../admin/admin.service';
+import { AdminNamesService } from '../admin/admin-names.service';
 import { AuditLogsService } from '../admin/audit-logs.service';
 import { AuditLog, AuditLogSchema } from '../admin/schemas/audit-log.schema';
 import { User, UserRole, UserStatus } from '../users/schemas/user.schema';
@@ -50,7 +51,12 @@ describe('Account verification (ACC-02) and activity history', () => {
         UsersModule,
       ],
       controllers: [AdminController],
-      providers: [AdminService, AuditLogsService],
+      providers: [
+        AdminService,
+        AuditLogsService,
+        // Names in the admin lists: not what this suite is about
+        { provide: AdminNamesService, useValue: {} },
+      ],
     })
       .overrideProvider(ConfigService)
       .useValue(

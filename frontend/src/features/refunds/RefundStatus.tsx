@@ -25,8 +25,6 @@ import type {
 interface Props {
   bookingType: "hotel" | "flight";
   bookingId: string;
-  bookingReference: string | null;
-
   summary: BookingRefundSummary;
   currency: string | null;
 }
@@ -42,7 +40,6 @@ interface Props {
 export function RefundStatus({
   bookingType,
   bookingId,
-  bookingReference,
   summary,
   currency,
 }: Props) {
@@ -156,19 +153,10 @@ export function RefundStatus({
       {/* Heading and current status */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p
-            className={
-              "text-xs font-bold uppercase " +
-              "tracking-[0.14em] text-magenta"
-            }
-          >
-            Payment reversal
-          </p>
-
           <h2
             id="refund-heading"
             className={
-              "mt-2 font-display text-2xl " +
+              "font-display text-2xl " +
               "font-extrabold italic tracking-tight"
             }
           >
@@ -211,37 +199,14 @@ export function RefundStatus({
         {refundExplanation(status)}
       </p>
 
-      {/* Booking reference */}
-      {bookingReference && (
-        <div className="border-t border-navy/20 pt-4">
-          <p className="text-xs font-bold uppercase tracking-wider text-navy/70">
-            Booking reference
-          </p>
-
-          <p className="mt-1 font-display font-semibold">
-            {bookingReference}
-          </p>
-        </div>
-      )}
-
-      {/* Detailed information */}
       {details && (
-        <div className="space-y-2 border-t border-navy/20 pt-4">
-          <p className="text-xs font-bold uppercase tracking-wider text-navy/70">
-            Refund information
-          </p>
-
-          <p className="text-sm">
-            Status: {details.status}
-          </p>
-
-          <p className="text-sm">
-            Last updated:{" "}
-            {new Date(details.updatedAt).toLocaleString(
-              "en-EG",
-            )}
-          </p>
-        </div>
+        <p className="text-sm text-navy/70">
+          Updated{" "}
+          {new Date(details.updatedAt).toLocaleString("en-GB", {
+            dateStyle: "medium",
+            timeStyle: "short",
+          })}
+        </p>
       )}
 
       {/* Loading state */}
@@ -270,7 +235,7 @@ export function RefundStatus({
       )}
 
       {/* Refresh action */}
-      {summary.refundId && (
+      {summary.refundId && status !== "Refunded" && (
         <button
           type="button"
           onClick={() => void loadRefund()}

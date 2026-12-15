@@ -9,9 +9,12 @@ import {
 } from "@stripe/react-stripe-js";
 
 import { contrailUi as ui } from "@/features/platform/contrail-ui";
+import { cardForm } from "./stripe";
 
 interface Props {
   paymentId: string;
+  /** The charge, as shown on the button */
+  amount: string;
   holdExpiresAt: string | null;
   onSubmitted: () => void;
   onError: (message: string) => void;
@@ -19,6 +22,7 @@ interface Props {
 
 export function StripePaymentForm({
   paymentId,
+  amount,
   holdExpiresAt,
   onSubmitted,
   onError,
@@ -91,7 +95,7 @@ export function StripePaymentForm({
     >
       <PaymentElement
         onReady={() => setReady(true)}
-        options={{ layout: "tabs" }}
+        options={cardForm}
       />
 
       {expired && (
@@ -103,7 +107,7 @@ export function StripePaymentForm({
 
       <button
         type="submit"
-        className={`${ui.button} w-full`}
+        className="btn-slant text-sm"
         disabled={
           !stripe ||
           !elements ||
@@ -112,13 +116,11 @@ export function StripePaymentForm({
           expired
         }
       >
-        {submitting ? "Processing payment..." : "Pay securely"}
+        <span>{submitting ? "Paying…" : `Pay ${amount || "now"}`}</span>
       </button>
 
       <p className={ui.muted}>
-        Card details are securely handled by Stripe.
-        Your booking is confirmed only after our server
-        verifies the payment.
+        Card details go straight to Stripe; this site never sees them.
       </p>
     </form>
   );

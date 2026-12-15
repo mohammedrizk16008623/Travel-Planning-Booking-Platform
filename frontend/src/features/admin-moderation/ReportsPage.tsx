@@ -63,7 +63,7 @@ async function Reports({ searchParams }: { searchParams: SearchParams }) {
         </nav>
         <Link className={ui.secondary} href="/admin/content">Inspect content by ID</Link>
       </div>
-      <p className={ui.muted}>{result.pagination.total} {status} reports · newest first</p>
+      <p className={ui.muted}>{result.pagination.total} {status} {result.pagination.total === 1 ? "report" : "reports"}, newest first</p>
       {result.data.length === 0 ? (
         <div className={`${ui.card} space-y-3`}>
           <h2 className={ui.subtitle}>No reports on this page</h2>
@@ -80,12 +80,9 @@ async function Reports({ searchParams }: { searchParams: SearchParams }) {
               <p className="whitespace-pre-wrap break-words">{report.reason}</p>
               <dl className="grid gap-2 text-sm sm:grid-cols-2">
                 <div><dt className={ui.muted}>Submitted</dt><dd>{dateTime(report.createdAt)}</dd></div>
-                <div><dt className={ui.muted}>Reporter</dt><dd className="break-all">{report.reporterId}</dd></div>
+                <div><dt className={ui.muted}>Reporter</dt><dd>{report.reporterName ?? "Deleted account"}</dd></div>
                 {report.resolvedAt && (
                   <div><dt className={ui.muted}>Resolved</dt><dd>{dateTime(report.resolvedAt)}</dd></div>
-                )}
-                {report.resolvedBy && (
-                  <div><dt className={ui.muted}>Resolved by</dt><dd className="break-all">{report.resolvedBy}</dd></div>
                 )}
               </dl>
               <Link className={ui.secondary} href={contentPath(report.contentType, report.contentId)}>

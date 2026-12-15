@@ -124,8 +124,11 @@
     right: 1.25rem;
     bottom: 1.1rem;
     display: block;
-    width: 9.5rem;
+    /* (Cairo's is an upright tag: by height, it stays clear of the route) */
+    width: auto;
+    max-width: 9.5rem;
     height: auto;
+    max-height: 8rem;
     transform: rotate(4deg);
     filter: drop-shadow(0.2rem 0.2rem 0 color-mix(in srgb, var(--color-navy) 35%, transparent));
   }

@@ -3,6 +3,7 @@
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/features/platform/client";
+import type { MyAirline } from "@/features/flight-bookings/types";
 import { errorMessage } from "@/features/platform/errors";
 import { flightUi as ui } from "./ui";
 
@@ -19,7 +20,7 @@ const fields = [
 type Field = (typeof fields)[number]["name"];
 type Errors = Partial<Record<Field, string>>;
 
-export function BaggagePolicyForm({ airlineId }: { airlineId: string }) {
+export function BaggagePolicyForm({ airlineId, policy }: { airlineId: string; policy: MyAirline["baggagePolicy"] }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
@@ -77,7 +78,7 @@ export function BaggagePolicyForm({ airlineId }: { airlineId: string }) {
             <input
               id={name} name={name} type="number" inputMode={step === 1 ? "numeric" : "decimal"}
               min={min} max={name === "maxExtraBagsPerPassenger" ? 10 : undefined} step={step}
-              required disabled={busy} className={ui.input}
+              defaultValue={policy?.[name]} required disabled={busy} className={ui.input}
               aria-invalid={!!errors[name]} aria-describedby={errors[name] ? `${name}-error` : undefined}
               onChange={() => {
                 setErrors((current) => ({ ...current, [name]: undefined }));
