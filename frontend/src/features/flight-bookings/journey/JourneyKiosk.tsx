@@ -107,7 +107,8 @@ const STAND = {
   narrow: { base: 0.9, tall: 0.6, x: 0.5, eye: 1.0, turn: 10, span: 0.94 },
 };
 
-const WIDE = "(min-width: 48rem)";
+// The same test as the journey's (Journey.tsx): wide, and tall enough
+const WIDE = "(min-width: 48rem) and (min-height: 33.75rem)";
 // With no 3D here (or with ?flat in the address, to try it), or once the
 // hall has not come in after this long (ms), the kiosk is a flat panel
 const FLAT_AFTER = 12_000;
