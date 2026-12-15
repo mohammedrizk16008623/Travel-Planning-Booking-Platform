@@ -88,7 +88,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/home-data/ho
     city: snapshot.city,
     country: snapshot.country,
     centre: snapshot.centre,
-    currency: "USD",
+    currency: "EGP",
     nights: nightsOf(search),
     search,
     source,

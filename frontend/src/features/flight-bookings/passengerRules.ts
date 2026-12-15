@@ -41,6 +41,16 @@ export function maxKgPerBag(booking: FlightBookingDetail): number {
   return Math.min(...booking.policies.map((p) => p.baggage.maxKgPerBag));
 }
 
+const AGES: Record<PassengerType, string> = { adult: "Adults are 12 or over", child: "Children are 2 to 11", infant: "Infants are under 2" };
+
+const typeForAge = (age: number): PassengerType => (age >= 12 ? "adult" : age >= 2 ? "child" : "infant");
+
+/** Whole years old on a calendar day (both YYYY-MM-DD) */
+function ageOn(born: string, day: string): number {
+  const years = Number(day.slice(0, 4)) - Number(born.slice(0, 4));
+  return day.slice(5) < born.slice(5) ? years - 1 : years;
+}
+
 /** What is wrong with each field of one passenger */
 export function passengerErrors(d: Draft, booking: FlightBookingDetail): PassengerErrors {
   const international = booking.segments.some((s) => s.origin.countryCode !== s.destination.countryCode);
@@ -52,9 +62,14 @@ export function passengerErrors(d: Draft, booking: FlightBookingDetail): Passeng
   else if (!NAME.test(d.lastName.trim())) errors.lastName = "Use letters only.";
   if (!d.dateOfBirth) errors.dateOfBirth = "Enter the date of birth.";
   else if (d.dateOfBirth > new Date().toISOString().slice(0, 10)) errors.dateOfBirth = "The date of birth cannot be in the future.";
-  if (international && !d.passportNumber) errors.passportNumber = "Needed: the trip crosses a border.";
-  else if (d.passportNumber && !/^[A-Z0-9]{5,20}$/.test(d.passportNumber)) errors.passportNumber = "5 to 20 letters or digits.";
-  if (d.passportNumber && !d.passportExpiry) errors.passportExpiry = "Enter the passport's expiry date.";
+  else {
+    // FLT-12: the fare type goes by the age on the day of each flight
+    const wrong = booking.segments.map((s) => ageOn(d.dateOfBirth, s.departureLocal.date)).find((age) => typeForAge(age) !== d.type);
+    if (wrong !== undefined) errors.dateOfBirth = `${AGES[d.type]}. This traveller is ${wrong} on the day of the flight.`;
+  }
+  if (!d.passportNumber) errors.passportNumber = international ? "Enter the passport number." : "Enter a passport or ID number.";
+  else if (!/^[A-Z0-9]{5,20}$/.test(d.passportNumber)) errors.passportNumber = "5 to 20 letters or digits.";
+  if (international && !d.passportExpiry) errors.passportExpiry = "Enter the passport's expiry date.";
   else if (d.passportExpiry && d.passportExpiry <= lastArrival) errors.passportExpiry = "The passport must be valid after the trip ends.";
   if (d.type !== "infant" && d.extraBags > 0) {
     const kg = Number(d.extraBagsWeightKg);
@@ -80,7 +95,8 @@ export function passengerBody(d: Draft) {
     lastName: d.lastName.trim(),
     dateOfBirth: d.dateOfBirth,
     nationality: d.nationality,
-    ...(d.passportNumber ? { passportNumber: d.passportNumber, passportExpiry: d.passportExpiry } : {}),
+    passportNumber: d.passportNumber,
+    ...(d.passportExpiry ? { passportExpiry: d.passportExpiry } : {}),
     extraBags: bags,
     ...(bags > 0 ? { extraBagsWeightKg: Number(d.extraBagsWeightKg) } : {}),
   };

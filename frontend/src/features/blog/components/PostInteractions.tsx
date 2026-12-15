@@ -13,6 +13,7 @@ import { isRegisteredUser, type Viewer } from "../viewer";
 import { Comments } from "./Comments";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { LikeButton } from "./LikeButton";
+import { ModerateLink } from "./ModerateLink";
 import { ReportButton } from "./ReportButton";
 
 type State =
@@ -77,6 +78,7 @@ export function PostInteractions({ post }: { post: PostDetail }) {
           {!current.isMine && isPublished && isRegisteredUser(viewer) && (
             <ReportButton contentType="post" contentId={current.id} />
           )}
+          {viewer?.role === "admin" && <ModerateLink contentType="post" contentId={current.id} />}
         </div>
       </div>
       <Comments

@@ -42,6 +42,9 @@ import { viewShift } from "./viewShift";
 // Brochure geometry (world units on the XZ table plane, +Y up)
 const PANEL = 2.45;
 const HALF = PANEL / 2;
+// Where the camera stands, looking at the middle of the scene, and the line from there to it
+const CAMERA_AT = [-0.2, 5.1, 8.8] as const;
+const VIEW_AXIS = new THREE.Vector3(...CAMERA_AT).normalize();
 const FOLD_CLOSED = 1.46; // radians (~84 deg: pressed together like a folded booklet)
 const FOLD_OPEN = 0.41; // radians (~23.5 deg, sculptural Z-fold resting angle)
 const FOLD_READ = 0.24; // radians, eased towards while the pointer is over a page
@@ -52,6 +55,11 @@ const REST = { yaw: 0.3, pitch: 0.6, drop: 0.42 };
 // Where the scene sits in the window-sized canvas: right of and below the
 // section's title, a little smaller than the old boxed preview
 const FRAME = { x: 0.75, y: -0.5, scale: 0.84 };
+// In a window taller than it is wide the paper would shrink to fit across, so
+// it lies on the diagonal there instead, and bigger: how far it is turned in
+// the view (radians), how much bigger, and where it then sits. It goes from
+// one to the other as the window's width over height falls between `from`
+const TALL = { from: [0.95, 0.66] as const, roll: 0.5, scale: 1.44, x: 0.14, y: -0.82 };
 // The runway's vanishing point in arrival-airport.webp (fractions of the
 // image): the centre line runs straight down from it, so the camera stands on
 // the centre line
@@ -522,8 +530,11 @@ function Brochure({ control, progress, flightPath, onHover, nose }: BrochureProp
       const dy = PANEL * Math.sin(theta);
       const gap = GAP * THREE.MathUtils.smoothstep(e, GAP_OPENS[0], GAP_OPENS[1]);
 
-      stage.scale.setScalar(Math.min(0.91, aspect / 1.72) * FRAME.scale);
-      stage.position.set(0.12 + FRAME.x * Math.min(1, aspect / 1.72), -0.18 + FRAME.y, 0);
+      const fits = Math.min(1, aspect / 1.72);
+      const tall = THREE.MathUtils.smoothstep(TALL.from[0] - aspect, 0, TALL.from[0] - TALL.from[1]);
+      stage.scale.setScalar(Math.min(0.91, aspect / 1.72) * FRAME.scale * THREE.MathUtils.lerp(1, TALL.scale, tall));
+      stage.position.set(THREE.MathUtils.lerp(0.12 + FRAME.x * fits, TALL.x, tall), THREE.MathUtils.lerp(-0.18 + FRAME.y, TALL.y, tall), 0);
+      stage.quaternion.setFromAxisAngle(VIEW_AXIS, TALL.roll * tall);
       // While it opens it also settles: from a little lower and more turned
       // Blown off to the right and up, past the camera
       brochure.position.set(away * 12, -REST.drop - (1 - e) * 0.35 + away * 4 + shiver * 0.12, away * 3);
@@ -1065,7 +1076,7 @@ export default function FoldScene({ paused, ...brochure }: BrochureProps & { pau
   return (
     <Stage
       paused={paused}
-      camera={{ fov: 32, position: [-0.2, 5.1, 8.8], near: 0.1, far: 200 }}
+      camera={{ fov: 32, position: [...CAMERA_AT], near: 0.1, far: 200 }}
       onCreated={({ camera }) => {
         camera.lookAt(0.25, 0.2, 0);
       }}

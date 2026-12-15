@@ -417,9 +417,19 @@ describe('Hotel bookings and reviews (MongoDB)', () => {
       await stay(10, 12, 'Confirmed');
       await stay(-5, -2, 'Confirmed'); // check-out passed -> Completed
       await stay(20, 21, 'Cancelled');
+      await stay(30, 31, 'Expired');
 
       const upcoming = await reservations.listMine(userId.toString(), {});
-      expect(upcoming.counts).toEqual({ upcoming: 1, past: 1, cancelled: 1 });
+      expect(upcoming.counts).toEqual({
+        upcoming: 1,
+        pending: 1,
+        past: 1,
+        cancelled: 1,
+      });
+      const unpaid = await reservations.listMine(userId.toString(), {
+        group: 'pending',
+      });
+      expect(unpaid.items.map((item) => item.status)).toEqual(['Expired']);
       expect(upcoming.items[0]).toMatchObject({
         hotel: { name: 'Nile View' },
         guests: { adults: 1, children: 0 },

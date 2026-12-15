@@ -7,10 +7,11 @@ import { SectionMark } from "@/features/itineraries/components/Frame";
 import { Loading, Problem } from "@/features/itineraries/components/States";
 import { dateRange, longDate, money, namer, plural } from "@/features/itineraries/format";
 import { loadReference, optionalUser, savedIds } from "@/features/itineraries/server";
-import { BUDGET_CATEGORIES, TRANSPORT_MODES, type Day, type PublicItinerary } from "@/features/itineraries/types";
+import { BUDGET_CATEGORIES, SUMMARY_CATEGORIES, TRANSPORT_MODES, type Day, type PublicItinerary } from "@/features/itineraries/types";
 import { ui } from "@/features/itineraries/ui";
 import { errorMessage } from "@/features/platform/errors";
 import { loginUrl } from "@/features/platform/navigation";
+import { ModerateLink } from "@/features/blog/components/ModerateLink";
 import { ReportButton } from "@/features/blog/components/ReportButton";
 import { serverApi } from "@/features/platform/server";
 
@@ -94,6 +95,7 @@ async function PublicItineraryView({ params }: { params: Params }) {
           {saved !== null && <FavouriteButton type="itinerary" id={itinerary.id} saved={saved} />}
           {/* GEN-09: anyone signed in, but the author, can report the trip */}
           {user?.role === "user" && !mine && <ReportButton contentType="itinerary" contentId={itinerary.id} />}
+          {user?.role === "admin" && <ModerateLink contentType="itinerary" contentId={itinerary.id} />}
         </div>
       </section>
 
@@ -117,6 +119,49 @@ async function PublicItineraryView({ params }: { params: Params }) {
           {itinerary.days.length === 0 && <p className={ui.muted}>This trip has no days yet.</p>}
         </div>
       </div>
+
+      <TripBudget days={itinerary.days} />
+    </div>
+  );
+}
+
+/**
+ * ITN-21: what the whole trip costs, by category. Amounts stay in the
+ * currency their author wrote them in, one column for each.
+ */
+function TripBudget({ days }: { days: Day[] }) {
+  const totals = new Map<string, Map<string, number>>();
+  const add = (category: string, amount: number, currency: string) => {
+    const row = totals.get(category) ?? new Map<string, number>();
+    row.set(currency, (row.get(currency) ?? 0) + amount);
+    totals.set(category, row);
+  };
+  for (const day of days) {
+    for (const entry of day.budgetEntries) add(entry.category, entry.amount, entry.currency);
+    for (const activity of day.activities) if (activity.cost) add("activities", activity.cost.amount, activity.cost.currency);
+    for (const cost of day.transportCosts) add("intercity_transport", cost.amount, cost.currency);
+  }
+  const currencies = [...new Set([...totals.values()].flatMap((row) => [...row.keys()]))].sort();
+  if (currencies.length === 0) return null;
+  const sum = (currency: string) => [...totals.values()].reduce((all, row) => all + (row.get(currency) ?? 0), 0);
+
+  return (
+    <div>
+      <SectionMark number="02">The numbers</SectionMark>
+      <section className="panel max-w-xl p-5">
+        <h2 className={ui.subtitle}>Budget</h2>
+        <p className="mt-2 font-display text-3xl font-extrabold italic tracking-[-0.04em] text-navy">
+          {currencies.map((currency) => money(sum(currency), currency)).join(" + ")}
+        </p>
+        <dl className="mt-4 flex flex-col gap-1.5 text-sm">
+          {SUMMARY_CATEGORIES.filter(([category]) => totals.has(category)).map(([category, label]) => (
+            <div key={category} className="flex justify-between gap-3 border-b border-dashed border-navy/20 pb-1">
+              <dt className="text-navy/70">{label}</dt>
+              <dd className="font-semibold text-navy">{[...totals.get(category)!].map(([currency, amount]) => money(amount, currency)).join(" + ")}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
     </div>
   );
 }
@@ -165,14 +210,14 @@ function ReadOnlyDay({ day, cityName }: { day: Day; cityName: (id: string) => st
           <h4 className={ui.label}>Budget</h4>
           <ul className="mt-2 flex flex-col gap-1.5 text-sm">
             {day.budgetEntries.map((entry) => (
-              <li key={entry.id} className="flex gap-3 border-b border-dashed border-navy/20 pb-1">
+              <li key={entry.id} className="flex flex-wrap gap-x-3 border-b border-dashed border-navy/20 pb-1">
                 <span className="font-semibold text-navy">{categoryName.get(entry.category) ?? entry.category}</span>
                 {entry.note && <span className="text-navy/60">{entry.note}</span>}
                 <span className="ml-auto font-semibold text-navy">{money(entry.amount, entry.currency)}</span>
               </li>
             ))}
             {day.transportCosts.map((cost) => (
-              <li key={cost.id} className="flex gap-3 border-b border-dashed border-navy/20 pb-1">
+              <li key={cost.id} className="flex flex-wrap gap-x-3 border-b border-dashed border-navy/20 pb-1">
                 <span className="font-semibold text-navy">
                   {modeName.get(cost.mode) ?? cost.mode}: {cityName(cost.fromCityId)} → {cityName(cost.toCityId)}
                 </span>

@@ -21,6 +21,18 @@ export interface Account {
   createdAt: string;
 }
 
+/** A hotel or airline, GET /api/admin/providers. */
+export interface Provider {
+  id: string;
+  type: "hotel" | "airline";
+  name: string;
+  code: string | null;
+  cityId: string | null;
+  countryCode: string | null;
+  isActive: boolean;
+  moderator: { id: string; name?: string; email?: string } | null;
+}
+
 interface AirportTime {
   date: string;
   time: string;
@@ -33,6 +45,8 @@ export interface AdminBooking {
   type: "flight" | "hotel";
   reference: string | null;
   userId: string;
+  userName: string | null;
+  userEmail: string | null;
   providerId: string | null;
   providerName: string | null;
   startDate: string;

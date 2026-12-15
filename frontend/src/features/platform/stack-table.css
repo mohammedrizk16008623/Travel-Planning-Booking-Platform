@@ -1,0 +1,54 @@
+/* GEN-16: a wide table becomes a list of labelled cards on phones, so its last
+   columns (and the actions in them) are not hidden off to the side. Each cell
+   names itself with data-label */
+@media (width < 48rem) {
+  .stack-table,
+  .stack-table tbody,
+  .stack-table tr,
+  .stack-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .stack-table thead {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .stack-table tr {
+    padding: 0.9rem 1rem 1.1rem;
+    border-bottom: 1.5px solid rgb(35 42 77 / 0.25);
+  }
+
+  .stack-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .stack-table td {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    gap: 0.75rem;
+    padding: 0.35rem 0;
+    border: 0;
+  }
+
+  .stack-table td::before {
+    content: attr(data-label);
+    padding-top: 0.15rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: rgb(35 42 77 / 0.65);
+  }
+
+  /* The row's heading and its buttons take the full width */
+  .stack-table td[data-label=""] {
+    display: block;
+  }
+
+  .stack-table td[data-label=""]::before {
+    content: none;
+  }
+}

@@ -142,8 +142,7 @@ export class AuthService {
         statusCode: 403,
         error: 'Forbidden',
         code: PASSWORD_CHANGE_REQUIRED,
-        message:
-          'You must set a new password before you can log in. Use POST /api/auth/change-temporary-password.',
+        message: 'You must set a new password before you can log in.',
       });
     }
 
@@ -349,7 +348,9 @@ export class AuthService {
     );
 
     if (!currentPasswordMatches) {
-      throw new UnauthorizedException('Current password is incorrect');
+      // 403, not 401: the session is valid, so the client must not treat a
+      // mistyped password as an expired login (the same as deactivation).
+      throw new ForbiddenException('Current password is incorrect');
     }
 
     const newPasswordMatches = await bcrypt.compare(

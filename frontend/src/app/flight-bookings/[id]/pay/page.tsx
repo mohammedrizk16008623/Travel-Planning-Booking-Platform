@@ -34,7 +34,7 @@ async function Pay({ params }: { params: Params }) {
   if (booking.status === "Confirmed") redirect(`/flight-bookings/${booking.id}/confirmation`);
   if (!holdOpen(booking)) {
     return (
-      <Empty title="This hold has run out">
+      <Empty page title="This hold has run out">
         <p className={ui.muted}>Seats are kept for 10 minutes. If you submitted payment, check the booking status before starting again.</p>
         <Link href={`/flight-bookings/${booking.id}`} className={ui.secondary}>
           View the booking

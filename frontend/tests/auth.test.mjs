@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { safeReturnTo, roleHome, loginUrl } from "../src/features/platform/navigation.ts";
-import { emailError, passwordError, tokenError } from "../src/features/auth/validation.ts";
+import { emailError, passwordError, phoneError, tokenError } from "../src/features/auth/validation.ts";
 
 test("return destinations preserve local action parameters and reject redirects or API mutations", () => {
   assert.equal(safeReturnTo("/blog/new?draft=42#editor"), "/blog/new?draft=42#editor");
@@ -26,4 +26,6 @@ test("account input constraints match the API password and email-code rules", ()
   assert.equal(tokenError("a".repeat(64)), undefined);
   assert(tokenError("a".repeat(63)));
   assert(tokenError("x".repeat(64)));
+  for (const phone of ["", "+20 100 123 4567", "01001234567", "(02) 2736-5000"]) assert.equal(phoneError(phone), undefined, phone);
+  for (const phone of ["abc", "123", "+20 100 abc 4567", "1".repeat(16), "20+1001234567"]) assert(phoneError(phone), phone);
 });

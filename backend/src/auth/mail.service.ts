@@ -10,7 +10,12 @@ import { createTransport, type Transporter } from 'nodemailer';
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
-  private readonly mail?: { transport: Transporter; from: string };
+  private readonly mail?: {
+    transport: Transporter;
+    from: string;
+    /** Outside production every email goes here instead, if it is set */
+    testInbox?: string;
+  };
 
   constructor(config: ConfigService) {
     const smtpUrl = config.get<string>('SMTP_URL')?.trim();
@@ -33,14 +38,21 @@ export class MailService {
         }
       : undefined;
 
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+
     this.mail = {
       from,
+      testInbox:
+        config.get('NODE_ENV') === 'production'
+          ? undefined
+          : config.get<string>('SMTP_TEST_INBOX')?.trim() || undefined,
       transport: createTransport({
         host: url.hostname,
         port: url.port ? Number(url.port) : undefined,
         auth,
         secure,
-        requireTLS: !secure,
+        // A local test inbox (Mailpit) speaks plain SMTP
+        requireTLS: !secure && !local,
         tls: { rejectUnauthorized: true },
         connectionTimeout: 5_000,
         greetingTimeout: 5_000,
@@ -59,12 +71,13 @@ export class MailService {
   async send(to: string, subject: string, text: string): Promise<boolean> {
     if (!this.mail) return false;
 
+    const { testInbox } = this.mail;
     try {
       await this.mail.transport.sendMail({
         from: this.mail.from,
-        to,
+        to: testInbox ?? to,
         subject,
-        text,
+        text: testInbox ? `[Test copy of an email to ${to}]\n\n${text}` : text,
       });
       return true;
     } catch {

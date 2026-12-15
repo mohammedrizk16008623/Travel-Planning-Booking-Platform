@@ -58,6 +58,7 @@ export function RoomPicker({ hotelId, checkIn, checkOut, guests, roomsWanted, ro
         <input type="hidden" name="hotelId" value={hotelId} />
         <input type="hidden" name="checkIn" value={checkIn} />
         <input type="hidden" name="checkOut" value={checkOut} />
+        <input type="hidden" name="guests" value={guests} />
         <input type="hidden" name="roomIds" value={selected.join(",")} />
         <fieldset className="flex flex-col gap-3">
           <legend className="sr-only">Rooms free for your dates</legend>

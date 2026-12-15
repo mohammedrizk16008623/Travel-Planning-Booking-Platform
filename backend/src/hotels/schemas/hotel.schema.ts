@@ -29,7 +29,7 @@ export class Hotel {
     default: [],
     validate: [
       (val: string[]) => val.length <= 5,
-      'A hotel can have at most 5 photos (GEN-08)',
+      'A hotel can have at most 5 photos',
     ],
   })
   photos: string[];

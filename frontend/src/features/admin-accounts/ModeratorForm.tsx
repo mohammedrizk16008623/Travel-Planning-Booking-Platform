@@ -5,20 +5,22 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { api } from "@/features/platform/client";
 import { errorMessage } from "@/features/platform/errors";
+import type { Provider } from "./types";
 import { ui } from "./ui";
 
 type Field = "name" | "email" | "providerId" | "temporaryPassword";
 type ModeratorRole = "hotel_moderator" | "airline_moderator";
 type CreatedModerator = { name: string; email: string; providerId: string };
 
-export function ModeratorForm() {
+export function ModeratorForm({ providers }: { providers: Provider[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [error, setError] = useState("");
-  const [created, setCreated] = useState<CreatedModerator | null>(null);
+  const [created, setCreated] = useState<(CreatedModerator & { providerName?: string }) | null>(null);
   const [role, setRole] = useState<ModeratorRole>("hotel_moderator");
   const providerLabel = role === "hotel_moderator" ? "Hotel" : "Airline";
+  const options = providers.filter((provider) => provider.type === providerLabel.toLowerCase());
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -42,7 +44,7 @@ export function ModeratorForm() {
       validation.email = "Enter a valid email address.";
     }
     if (!/^[a-f\d]{24}$/i.test(body.providerId)) {
-      validation.providerId = "Enter the provider’s 24-character ID.";
+      validation.providerId = `Choose the ${providerLabel.toLowerCase()} this moderator will manage.`;
     }
     if (!/^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(body.temporaryPassword)) {
       validation.temporaryPassword = "Use at least 8 characters, including a letter and a number.";
@@ -65,7 +67,7 @@ export function ModeratorForm() {
         method: "POST",
         body,
       });
-      setCreated(result.moderator);
+      setCreated({ ...result.moderator, providerName: options.find((option) => option.id === body.providerId)?.name });
       form.reset();
       setRole("hotel_moderator");
       router.refresh();
@@ -85,7 +87,7 @@ export function ModeratorForm() {
       {created && (
         <section role="status" className={`${ui.success} break-words`}>
           <h2 className={ui.subtitle}>Moderator created</h2>
-          <p>{created.name} ({created.email}) is assigned to provider {created.providerId}.</p>
+          <p>{created.name} ({created.email}) now manages {created.providerName ?? "the chosen provider"}.</p>
           <p className="mt-2">Share the temporary password privately. It must be replaced on first sign-in.</p>
           <Link href="/admin/accounts" className="mt-3 inline-block underline" prefetch={false}>
             View accounts
@@ -118,13 +120,23 @@ export function ModeratorForm() {
             </select>
           </div>
           <div>
-            <label className={ui.label} htmlFor="moderator-provider">{providerLabel} ID</label>
-            <input className={`${ui.input} font-mono`} id="moderator-provider" name="providerId"
-              required maxLength={24} autoComplete="off" aria-invalid={Boolean(errors.providerId)}
-              aria-describedby={errors.providerId ? "providerId-error provider-help" : "provider-help"} />
+            <label className={ui.label} htmlFor="moderator-provider">{providerLabel}</label>
+            <select key={role} className={ui.input} id="moderator-provider" name="providerId" defaultValue=""
+              required aria-invalid={Boolean(errors.providerId)}
+              aria-describedby={errors.providerId ? "providerId-error provider-help" : "provider-help"}>
+              <option value="">{options.length ? `Choose ${role === "hotel_moderator" ? "a hotel" : "an airline"}` : `No ${providerLabel.toLowerCase()} without a moderator`}</option>
+              {options.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name}{option.code ? ` (${option.code})` : ""}{option.isActive ? "" : ", deactivated"}
+                </option>
+              ))}
+            </select>
             {fieldError("providerId")}
             <p className={`${ui.muted} mt-2`} id="provider-help">
-              Use the ID of an existing {providerLabel.toLowerCase()} with no assigned moderator.
+              Only {providerLabel.toLowerCase()}s with no moderator are listed.{" "}
+              <Link className="underline" href={role === "hotel_moderator" ? "/admin/hotels/new" : "/admin/airlines/new"} prefetch={false}>
+                Add {role === "hotel_moderator" ? "a hotel" : "an airline"}
+              </Link>
             </p>
           </div>
           <div>

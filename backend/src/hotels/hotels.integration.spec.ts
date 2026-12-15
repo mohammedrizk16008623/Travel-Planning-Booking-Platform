@@ -441,6 +441,42 @@ describe('Hotels and room availability (MongoDB)', () => {
       await expect(block(7, 9)).resolves.toMatchObject({ type: 'BLOCKED' });
     });
 
+    it('only the hotel moderator can lift a block (HTL-06)', async () => {
+      const id = await hotel();
+      const r = await room(id, '101');
+      await open(id, r, 1, 30);
+      const blocked = await hotels.updateRoomAvailability(
+        id,
+        r,
+        {
+          type: AvailabilityRangeType.BLOCKED,
+          startDate: day(7),
+          endDate: day(9),
+        },
+        moderatorId,
+      );
+      const bookable = await col('roomavailabilities').findOne({
+        type: 'BOOKABLE',
+      });
+      const lift = (rangeId: string, by = moderatorId) =>
+        hotels.unblockRoomDates(id, r, rangeId, by);
+
+      await expect(
+        lift(String(blocked._id), new Types.ObjectId().toString()),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(lift(String(bookable!._id))).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      await expect(lift('abc')).rejects.toBeInstanceOf(BadRequestException);
+
+      await lift(String(blocked._id));
+      const left = await col('roomavailabilities').find().toArray();
+      expect(left.map((range) => range.type as string)).toEqual(['BOOKABLE']);
+      await expect(lift(String(blocked._id))).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+
     it('replacing a range keeps the other ranges and removes only the overlapping one', async () => {
       const id = await hotel();
       const r = await room(id, '101');

@@ -192,6 +192,7 @@
 .coupon {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   border: 1.5px solid var(--color-navy);
   background: var(--color-cream-light);
   box-shadow: 0.45rem 0.45rem 0 var(--color-navy);

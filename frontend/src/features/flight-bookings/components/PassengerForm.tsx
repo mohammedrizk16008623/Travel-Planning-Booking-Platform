@@ -148,7 +148,7 @@ export function PassengerForm({ booking }: { booking: FlightBookingDetail }) {
                     ))}
                   </select>
                 </Field>
-                <Field label={international ? "Passport number" : "Passport number (optional)"} error={err(i, "passportNumber")}>
+                <Field label={international ? "Passport number" : "Passport or ID number"} error={err(i, "passportNumber")}>
                   <input
                     className={`${ui.input} uppercase tracking-[0.12em]`}
                     maxLength={20}
@@ -156,8 +156,8 @@ export function PassengerForm({ booking }: { booking: FlightBookingDetail }) {
                     onChange={(e) => update(i, { passportNumber: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })}
                   />
                 </Field>
-                <Field label="Passport expiry" error={err(i, "passportExpiry")}>
-                  <input type="date" className={ui.input} value={d.passportExpiry} min={lastArrival} disabled={!d.passportNumber} onChange={(e) => update(i, { passportExpiry: e.target.value })} />
+                <Field label={international ? "Passport expiry" : "Expiry date (optional)"} error={err(i, "passportExpiry")}>
+                  <input type="date" className={ui.input} value={d.passportExpiry} min={lastArrival} onChange={(e) => update(i, { passportExpiry: e.target.value })} />
                 </Field>
 
               </div>

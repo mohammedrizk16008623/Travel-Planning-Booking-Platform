@@ -46,7 +46,7 @@ export class CreateRoomDto {
   @ApiProperty({ example: 150, description: 'Price per night in EGP (> 0)' })
   @IsNumber()
   @IsPositive({
-    message: 'pricePerNight must be strictly greater than 0 (HTL-03)',
+    message: 'pricePerNight must be strictly greater than 0',
   })
   pricePerNight: number;
 }

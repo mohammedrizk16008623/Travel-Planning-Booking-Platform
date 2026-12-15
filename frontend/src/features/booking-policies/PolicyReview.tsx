@@ -2,6 +2,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { api } from "@/features/platform/client";
@@ -101,8 +102,9 @@ function HotelDetails({
                 className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm"
               >
                 <span>
-                  At least {tier.daysBeforeCheckIn} days
-                  before check-in
+                  {tier.daysBeforeCheckIn === 0
+                    ? "Any time before check-in day"
+                    : `${tier.daysBeforeCheckIn} ${tier.daysBeforeCheckIn === 1 ? "day" : "days"} or more before check-in`}
                 </span>
 
                 <strong>
@@ -115,9 +117,8 @@ function HotelDetails({
       </div>
 
       <p className={ui.muted}>
-        The applicable refund tier is determined by the
-        cancellation time. The backend calculates the
-        actual refund eligibility.
+        The refund depends on when you cancel. You see the exact
+        amount before you confirm a cancellation.
       </p>
     </section>
   );
@@ -138,10 +139,6 @@ function FlightDetails({
           className={`${ui.card} space-y-5`}
         >
           <div>
-            <p className="text-[0.7rem] font-bold uppercase tracking-[0.14em] text-navy/60">
-              Flight segment {index + 1}
-            </p>
-
             <h2 className={ui.subtitle}>
               {segment.airlineName}
             </h2>
@@ -181,11 +178,8 @@ function FlightDetails({
               <div>
                 <dt className={ui.muted}>Extra bag charge</dt>
                 <dd className="font-semibold">
-                  {segment.baggage.extraBagPrice}
+                  EGP {segment.baggage.extraBagPrice}
                 </dd>
-                <p className="text-xs text-navy/60">
-                  Platform currency
-                </p>
               </div>
             </dl>
           </div>
@@ -208,8 +202,11 @@ function FlightDetails({
                     className="flex flex-wrap justify-between gap-3 p-4 text-sm"
                   >
                     <span>
-                      At least {tier.hoursBeforeDeparture}
-                      {" "}hours before departure
+                      {tier.hoursBeforeDeparture === 0
+                        ? "Any time before departure"
+                        : tier.hoursBeforeDeparture % 24 === 0
+                          ? `${tier.hoursBeforeDeparture / 24} ${tier.hoursBeforeDeparture === 24 ? "day" : "days"} or more before departure`
+                          : `${tier.hoursBeforeDeparture} hours or more before departure`}
                     </span>
                     <strong>{tier.refundPercentage}% refund</strong>
                   </li>
@@ -228,14 +225,16 @@ export function PolicyReview({
   bookingId,
   initialPolicies,
 }: Props) {
+  const router = useRouter();
   const [policies, setPolicies] = useState(initialPolicies);
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [now, setNow] = useState<number | null>(null);
 
+  const paymentPath =
+    `/checkout/${bookingType}/${bookingId}/payment`;
   const apiPath =
     `/bookings/${bookingType}/${encodeURIComponent(bookingId)}`;
 
@@ -247,26 +246,6 @@ export function PolicyReview({
     const interval = setInterval(tick, 1000);
     return () => clearInterval(interval);
   }, []);
-
-  async function refreshPolicies() {
-    if (saving || refreshing) return;
-
-    setRefreshing(true);
-    setError("");
-    setChecked(false);
-
-    try {
-      const updated = await api<BookingPolicies>(
-        `${apiPath}/policies`,
-      );
-
-      setPolicies(updated);
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setRefreshing(false);
-    }
-  }
 
   const expired =
     now !== null &&
@@ -280,7 +259,6 @@ export function PolicyReview({
   const canAccept =
     now !== null &&
     !saving &&
-    !refreshing &&
     canSubmitAcceptance(policies, checked, now);
 
   async function acceptPolicies() {
@@ -314,9 +292,8 @@ export function PolicyReview({
         return;
       }
 
-      setSuccess(
-        "Your acceptance has been recorded successfully.",
-      );
+      setSuccess("Accepted. Opening the payment page…");
+      router.push(paymentPath);
     } catch (cause) {
       setError(errorMessage(cause));
       setChecked(false);
@@ -342,10 +319,6 @@ export function PolicyReview({
       ? `/hotel-bookings/${bookingId}`
       : `/flight-bookings/${bookingId}`;
 
-
-const paymentPath =
-  `/checkout/${bookingType}/${bookingId}/payment`;
-
 const paymentEligible =
   acceptedValid &&
   policies.status === "Pending Payment" &&
@@ -357,35 +330,24 @@ const paymentEligible =
   return (
     <div className="space-y-6">
       <header className="space-y-3">
-        <p className="text-[0.7rem] font-bold uppercase tracking-[0.14em] text-navy/60">
-          Checkout / Policy review
-        </p>
-
         <h1 className={ui.title}>
-          Review your booking policies
+          Before you pay
         </h1>
 
         <p className={ui.muted}>
-          Please read the provider&apos;s policies carefully
-          before completing your booking.
+          Please read these rules. You need to accept them before
+          you can pay.
         </p>
       </header>
 
       <section
         className={`${ui.card} flex flex-wrap items-center justify-between gap-4`}
       >
-        <div>
-          <p className={ui.muted}>Booking type</p>
-          <p className="font-semibold capitalize">
-            {bookingType}
-          </p>
-          <p className="mt-1 break-all text-xs text-navy/60">
-            ID: {bookingId}
-          </p>
-        </div>
+        <p className="font-semibold">
+          {bookingType === "hotel" ? "Your rooms are held for you" : "Your seats are held for you"}
+        </p>
 
         <div className="text-right">
-          <p className={ui.muted}>Booking hold</p>
           <HoldCountdown
             expiresAt={policies.holdExpiresAt}
             now={now}
@@ -413,30 +375,23 @@ const paymentEligible =
 
       <section className={`${ui.card} space-y-5`}>
         <h2 className={ui.subtitle}>
-          Policy acceptance
+          Your agreement
         </h2>
 
         {acceptedValid ? (
-          <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-3 [&>p]:basis-full">
             <p role="status" className={ui.success}>
-              These policies have been accepted.
+              You accepted these policies
               {policies.acceptedAt &&
-                ` Recorded on ${new Date(
-                  policies.acceptedAt,
-                ).toLocaleString()}.`}
+                ` on ${new Date(policies.acceptedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}`}
+              .
             </p>
-          <p className={ui.muted}>
-            Your policy acceptance has been recorded.
-            Continue to secure payment before the
-            booking hold expires.
-          </p>
-
 {paymentEligible ? (
   <Link
     href={paymentPath}
     className={ui.button}
   >
-    Continue to secure payment
+    Continue to payment
   </Link>
 ) : (
   <p role="alert" className={ui.error}>
@@ -487,7 +442,6 @@ const paymentEligible =
                 }}
                 disabled={
                   saving ||
-                  refreshing ||
                   !policies.canAccept ||
                   missingDetails ||
                   expired
@@ -496,9 +450,7 @@ const paymentEligible =
               />
 
                 <span className="text-sm leading-6">
-                I have reviewed and agree to the
-                provider&apos;s cancellation, booking and
-                applicable baggage policies.
+                I have read and accept the {bookingType === "hotel" ? "hotel's check-in, check-out and cancellation" : "airline's baggage and cancellation"} policies.
                 </span>
             </label>
 
@@ -509,28 +461,11 @@ const paymentEligible =
               onClick={() => void acceptPolicies()}
             >
               {saving
-                ? "Recording acceptance..."
-                : "Accept policies"}
+                ? "Saving…"
+                : "Accept and continue to payment"}
             </button>
           </>
         )}
-
-        <button
-          type="button"
-          className={ui.secondary}
-          disabled={saving || refreshing}
-          onClick={() => void refreshPolicies()}
-        >
-          {refreshing
-            ? "Refreshing..."
-            : "Refresh booking policies"}
-        </button>
-
-        <p className={ui.muted}>
-          Checking the box does not initiate payment.
-          The backend records your acceptance and
-          enforces it before PAY-01 can begin.
-        </p>
       </section>
     </div>
   );

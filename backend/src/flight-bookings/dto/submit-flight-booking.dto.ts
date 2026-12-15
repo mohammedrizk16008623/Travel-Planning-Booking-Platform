@@ -62,7 +62,8 @@ export class PassengerDetailsDto {
 
   @ApiPropertyOptional({
     example: 'A12345678',
-    description: 'Required when the trip crosses a border',
+    description:
+      'Required (FLT-19): the passport number, or a national ID number inside one country',
   })
   @IsOptional()
   @Transform(upper)
@@ -74,7 +75,7 @@ export class PassengerDetailsDto {
 
   @ApiPropertyOptional({
     example: '2031-01-01',
-    description: 'YYYY-MM-DD; required with passportNumber',
+    description: 'YYYY-MM-DD; required when the trip crosses a border',
   })
   @IsOptional()
   @IsString()

@@ -4,7 +4,6 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Elements } from "@stripe/react-stripe-js";
-import { loadStripe } from "@stripe/stripe-js";
 
 import type {
   BookingPolicies,
@@ -14,6 +13,7 @@ import { api } from "@/features/platform/client";
 import { errorMessage } from "@/features/platform/errors";
 import { contrailUi as ui } from "@/features/platform/contrail-ui";
 
+import { cardAppearance, cardFonts, stripePromise } from "./stripe";
 import { StripePaymentForm } from "./StripePaymentForm";
 import type {
   PaymentDetails,
@@ -28,13 +28,6 @@ import {
   paymentRefundedInstead,
   refundStatusText,
 } from "./types";
-
-const publishableKey =
-  process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? "";
-
-const stripePromise = publishableKey.startsWith("pk_test_")
-  ? loadStripe(publishableKey)
-  : null;
 
 interface Props {
   bookingType: BookingType;
@@ -385,258 +378,137 @@ export function PaymentCheckout({
   // confirmed, the booking does not
   const cancelled = policies?.status === "Cancelled";
 
+  // The card form opens by itself: for a hold with no payment yet, or on
+  // coming back to one whose card was never sent. A refused or cancelled
+  // payment waits for the traveller to choose to try again.
+  const unsent =
+    !session && !submitted && !busy && !error && eligible && stripePromise !== null;
+  const opensNew = unsent && !loading && !payment;
+  const resumes =
+    unsent &&
+    !loading &&
+    (payment?.status === "processing" || payment?.status === "pending");
+  const openedOnce = useRef(false);
+  useEffect(() => {
+    if (openedOnce.current || !(opensNew || resumes)) return;
+    openedOnce.current = true;
+    const open = opensNew ? startPayment : retryPayment;
+    // (Not inside the effect itself: it sets state before it waits)
+    void Promise.resolve().then(open);
+  });
+
   const requiresReview =
     policies !== null && !policies.accepted;
 
+  const bookingPage =
+    bookingType === "hotel"
+      ? `/hotel-bookings/${bookingId}`
+      : `/flight-bookings/${bookingId}`;
+
   return (
-    <div className="space-y-6">
-      {loading && (
-        <p role="status" className={ui.muted}>
-          Loading checkout...
-        </p>
-      )}
-
+    <div className="space-y-5">
       {error && (
-        <p role="alert" className={ui.error}>
-          {error}
-        </p>
-      )}
-
-      {!loading && policies && (
-        <section className={`${ui.card} space-y-4`}>
-          <div className="flex flex-wrap justify-between gap-4">
-            <div>
-              <h2 className={ui.subtitle}>
-                Booking summary
-              </h2>
-              <p className="mt-2 capitalize">
-                {bookingType} booking
-              </p>
-              <p className="break-all text-xs text-navy/60">
-                {bookingId}
-              </p>
-            </div>
-
-            <div className="text-right">
-              <p className={ui.muted}>
-                Hold remaining
-              </p>
-              <p role="timer" className="font-semibold">
-                {Math.floor(remaining / 60)}:
-                {String(remaining % 60).padStart(2, "0")}
-              </p>
-            </div>
-          </div>
-
-          {payment && (
-            <div className="border-t border-navy/15 pt-4">
-              <p className={ui.muted}>
-                Payment amount
-              </p>
-              <p className="text-2xl font-bold">
-                {formatPaymentAmount(
-                  payment.amountMinor,
-                  payment.currency,
-                )}
-              </p>
-              <p className={ui.muted}>
-                Payment status: {payment.status}
-              </p>
-            </div>
+        <div role="alert" className={ui.error}>
+          <p>{error}</p>
+          {!session && !payment && eligible && (
+            <button type="button" className={`${ui.secondary} mt-3`} disabled={busy} onClick={() => void startPayment()}>
+              Try again
+            </button>
           )}
-        </section>
+        </div>
       )}
 
-      {!loading && confirmed && cancelled && (
+      {confirmed ? (
         <section className={`${ui.card} space-y-4`}>
-          <h2 className={ui.subtitle}>
-            Booking cancelled
-          </h2>
-
-          <p role="status" className={ui.muted}>
-            This booking was paid and then cancelled.
-            Its page shows any refund.
+          <h2 className={ui.subtitle}>{cancelled ? "Booking cancelled" : "Booking confirmed"}</h2>
+          <p role="status" className={cancelled ? ui.muted : ui.success}>
+            {cancelled
+              ? "This booking was paid and then cancelled. Its page shows any refund."
+              : "Your payment went through and your booking is confirmed."}
           </p>
-
-          <Link
-            href={
-              bookingType === "hotel"
-                ? `/hotel-bookings/${bookingId}`
-                : `/flight-bookings/${bookingId}`
-            }
-            className={ui.button}
-          >
-            View booking
+          <Link href={cancelled ? bookingPage : bookingUrl} className="btn-slant text-sm">
+            <span>View booking</span>
           </Link>
         </section>
-      )}
-
-      {!loading && confirmed && !cancelled && (
+      ) : requiresReview && !payment ? (
         <section className={`${ui.card} space-y-4`}>
-          <h2 className={ui.subtitle}>
-            Booking confirmed
-          </h2>
-
-          <p role="status" className={ui.success}>
-            Your payment succeeded and the server
-            confirmed your booking.
-          </p>
-
-          <Link href={bookingUrl} className={ui.button}>
-            View booking
-          </Link>
+          <p role="alert" className={ui.error}>Accept the booking policies before paying.</p>
+          <Link href={policyUrl} className="btn-slant text-sm"><span>Review the policies</span></Link>
         </section>
-      )}
-
-      {!loading && payment && !confirmed && (
+      ) : payment && (submitted || paymentNeedsAttention(payment.status) || payment.status === "canceled" || payment.status === "succeeded") && !session ? (
         <section className={`${ui.card} space-y-4`}>
           <h2 className={ui.subtitle}>
-            Payment status
+            {payment.status === "succeeded" ? "Payment received" : payment.status === "failed" ? "Payment declined" : payment.status === "canceled" ? "Payment closed" : "Checking your payment"}
           </h2>
-
           {paymentRefundedInstead(payment) ? (
             <p role="alert" className={ui.error}>
-              Your booking could not be confirmed (its hold ran out before
-              the payment arrived), so it was not booked.{" "}
+              Your booking could not be confirmed, because its hold ran out before the payment arrived.{" "}
               {refundStatusText(payment.refundStatus)}
             </p>
           ) : payment.status === "succeeded" ? (
-            <p role="status" className={ui.success}>
-              Payment received. Waiting for the server
-              to confirm your booking.
-            </p>
+            <p role="status" className={ui.success}>Confirming your booking. This page updates by itself.</p>
           ) : payment.status === "canceled" ? (
-            <p role="alert" className={ui.error}>
-              This payment has been canceled.
-            </p>
+            <p role="alert" className={ui.error}>This payment was closed and nothing was charged.</p>
+          ) : payment.status === "failed" ? (
+            <p role="alert" className={ui.error}>The card was declined and nothing was charged. Your booking is not confirmed yet.</p>
           ) : paymentNeedsAttention(payment.status) ? (
-            <p role="status" className={ui.error}>
-              Payment status: {payment.status}.
-              Your booking is not confirmed.
-            </p>
-          ) : submitted ? (
-            <p role="status" className={ui.muted}>
-              Checking the verified payment result.
-              Please do not start another payment.
-            </p>
-          ) : null}
-
-          <button
-            type="button"
-            className={ui.secondary}
-            disabled={busy}
-            onClick={() => void manualRefresh()}
-          >
-            Refresh payment status
-          </button>
-{!session &&
-  eligible &&
-  stripePromise &&
-  (payment.status === "failed" ||
-    (!submitted && payment.status === "processing")) && (
-
-              <button
-                type="button"
-                className={ui.secondary}
-                disabled={busy}
-                onClick={() => void retryPayment()}
-              >
-                Resume or retry payment
+            <p role="alert" className={ui.error}>We are still checking this payment with Stripe. Please don&apos;t pay again.</p>
+          ) : (
+            <p role="status" className={ui.muted}>Waiting for your bank. This page updates by itself, so please don&apos;t pay again.</p>
+          )}
+          <div className="flex flex-wrap gap-3">
+            {payment.status === "failed" && eligible && stripePromise && (
+              <button type="button" className="btn-slant text-sm" disabled={busy} onClick={() => void retryPayment()}>
+                <span>Try another card</span>
               </button>
             )}
+            <button type="button" className={ui.secondary} disabled={busy} onClick={() => void manualRefresh()}>
+              Check again
+            </button>
+          </div>
         </section>
-      )}
-
-      {!loading &&
-        requiresReview &&
-        !payment && (
-          <section className={`${ui.card} space-y-4`}>
-            <p role="alert" className={ui.error}>
-              Accept the booking policies before paying.
-            </p>
-
-            <Link href={policyUrl} className={ui.button}>
-              Review and accept policies
-            </Link>
-          </section>
-        )}
-
-      {!loading &&
-        policies &&
-        !eligible &&
-        !payment &&
-        !requiresReview && (
-          <section className={ui.card}>
-            <p role="alert" className={ui.error}>
-              This booking cannot currently be paid.
-              Its hold may have expired or its status
-              may have changed.
-            </p>
-          </section>
-        )}
-
-      {!loading &&
-        eligible &&
-        !session &&
-        !payment && (
-          <section className={`${ui.card} space-y-4`}>
-            {!stripePromise ? (
-              <p role="alert" className={ui.error}>
-                Stripe is not configured. Set the test
-                publishable key in frontend/.env.local.
+      ) : !loading && policies && !eligible && now > 0 ? (
+        <section className={`${ui.card} space-y-4`}>
+          <p role="alert" className={ui.error}>
+            {policies.status === "Pending Payment"
+              ? "The 10-minute hold ran out, so this booking can no longer be paid. Nothing was charged."
+              : `This booking is ${policies.status.toLowerCase()}, so there is nothing to pay.`}
+          </p>
+          <Link href={bookingPage} className={ui.secondary}>View booking</Link>
+        </section>
+      ) : !stripePromise ? (
+        <p role="alert" className={ui.error}>
+          Stripe is not configured. Set the test publishable key in frontend/.env.local.
+        </p>
+      ) : (
+        <section className={`${ui.card} space-y-5`} aria-busy={!session}>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+            <h2 className={ui.subtitle}>Your card</h2>
+            {eligible && (
+              <p className={ui.muted}>
+                {bookingType === "hotel" ? "Rooms" : "Seats"} held for{" "}
+                <span role="timer" className="font-bold tabular-nums text-navy">
+                  {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
+                </span>
               </p>
-            ) : (
-              <button
-                type="button"
-                className={`${ui.button} w-full`}
-                disabled={busy}
-                onClick={() => void startPayment()}
-              >
-                {busy
-                  ? "Preparing payment..."
-                  : "Continue to secure payment"}
-              </button>
             )}
-          </section>
-        )}
-
-      {!loading &&
-        session &&
-        eligible &&
-        !submitted &&
-        stripePromise &&
-        !confirmed && (
-          <section className={`${ui.card} space-y-5`}>
-            <h2 className={ui.subtitle}>
-              Card and payment details
-            </h2>
-
+          </div>
+          {session && !submitted ? (
             <Elements
               key={session.paymentIntentId}
               stripe={stripePromise}
-              options={{
-                clientSecret: session.clientSecret,
-                appearance: { theme: "stripe" },
-              }}
+              options={{ clientSecret: session.clientSecret, appearance: cardAppearance, fonts: cardFonts }}
             >
               <StripePaymentForm
                 paymentId={session.paymentId}
-                holdExpiresAt={
-                  policies?.holdExpiresAt ?? null
-                }
+                amount={payment ? formatPaymentAmount(payment.amountMinor, payment.currency) : ""}
+                holdExpiresAt={policies?.holdExpiresAt ?? null}
                 onSubmitted={() => {
                   // Kept in the address, as Stripe's own return does, so
                   // a reload still waits for this card
                   const url = new URL(window.location.href);
-                  url.searchParams.set(
-                    "redirect_status",
-                    "succeeded",
-                  );
-                  window.history.replaceState(
-                    null,
-                    "",
-                    url.toString(),
-                  );
+                  url.searchParams.set("redirect_status", "succeeded");
+                  window.history.replaceState(null, "", url.toString());
                   setSession(null);
                   setSubmitted(true);
                   setAccepted(true);
@@ -644,8 +516,17 @@ export function PaymentCheckout({
                 onError={setError}
               />
             </Elements>
-          </section>
-        )}
+          ) : (
+            <div role="status" aria-label="Opening the card form" className="space-y-4">
+              <div className="h-12 animate-pulse bg-navy/10" />
+              <div className="grid grid-cols-2 gap-4">
+                <div className="h-12 animate-pulse bg-navy/10" />
+                <div className="h-12 animate-pulse bg-navy/10" />
+              </div>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

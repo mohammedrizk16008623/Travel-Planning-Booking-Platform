@@ -22,7 +22,16 @@ describe('Admin booking lists (GEN-05, GEN-06)', () => {
     const find = jest.fn(() => ({
       exec: () => Promise.resolve(Array.from({ length: 11 }, () => booking)),
     }));
-    const service = new AdminBookingsService({ find } as never, {} as never);
+    const people = jest.fn((ids: string[]) =>
+      Promise.resolve(
+        new Map([[ids[0], { name: 'Laila', email: 'laila@example.com' }]]),
+      ),
+    );
+    const service = new AdminBookingsService(
+      { find } as never,
+      {} as never,
+      { people, hotels: () => Promise.resolve(new Map()) } as never,
+    );
 
     await expect(
       service.listBookings({ type: 'flight', limit: '11' }),
@@ -31,7 +40,11 @@ describe('Admin booking lists (GEN-05, GEN-06)', () => {
     const page = await service.listBookings({ type: 'flight', page: '2' });
     expect(page.pagination).toMatchObject({ page: 2, limit: 10, total: 11 });
     expect(page.data).toHaveLength(1);
+    // Names are read for the rows of this page only (ACC-17).
+    expect(people).toHaveBeenCalledWith([booking.userId.toString()]);
     expect(page.data[0]).toMatchObject({
+      userName: 'Laila',
+      userEmail: 'laila@example.com',
       departureLocal: {
         date: '2027-01-13',
         time: '00:30',

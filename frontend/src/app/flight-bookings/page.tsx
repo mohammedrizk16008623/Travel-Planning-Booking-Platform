@@ -16,14 +16,14 @@ export const metadata = { title: "My flights" };
 
 const GROUPS: { id: FlightBookingGroup; label: string }[] = [
   { id: "upcoming", label: "Upcoming" },
-  { id: "pending", label: "Awaiting payment" },
+  { id: "pending", label: "Unpaid" },
   { id: "past", label: "Past" },
   { id: "cancelled", label: "Cancelled" },
 ];
 
 const EMPTY: Record<FlightBookingGroup, string> = {
   upcoming: "No trips coming up. Find a flight and it will wait for you here.",
-  pending: "No seats on hold. A hold lasts 10 minutes while you add passengers and pay.",
+  pending: "Nothing waiting for payment. Seats are held for 10 minutes while you add passengers and pay.",
   past: "Flights you have taken will show here.",
   cancelled: "Nothing cancelled. Cancelled bookings and their refunds show here.",
 };

@@ -1,9 +1,11 @@
 import {
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
   Patch,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -20,6 +22,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import type { AuthenticatedRequest } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { UserRole } from '../users/schemas/user.schema';
+import { ListProvidersQuery } from './dto/list-providers.dto';
 import { PROVIDER_TYPES, ProviderParams } from './dto/provider-params.dto';
 import { ProvidersService } from './providers.service';
 
@@ -36,6 +39,16 @@ import { ProvidersService } from './providers.service';
 @Controller('api/admin/providers')
 export class ProvidersController {
   constructor(private readonly providers: ProvidersService) {}
+
+  @Get()
+  @ApiOperation({
+    summary: 'List hotels and airlines with their moderators (ACC-13, ACC-15)',
+    description:
+      'Sorted by name, 10 per page. Lets an admin pick a provider by name when assigning a moderator or changing its availability.',
+  })
+  list(@Query() query: ListProvidersQuery) {
+    return this.providers.list(query);
+  }
 
   @Patch(':type/:id/deactivate')
   @HttpCode(HttpStatus.OK)

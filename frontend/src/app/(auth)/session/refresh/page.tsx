@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { SessionRecovery } from "@/features/auth/SessionRecovery";
 import { safeReturnTo } from "@/features/platform/navigation";
 import type { SearchParams } from "@/features/platform/types";
-import { ui } from "@/features/platform/ui";
+import { contrailUi as ui } from "@/features/platform/contrail-ui";
 import { PageLoading } from "@/components/site/PageLoading";
 export const metadata = { title: "Checking session" };
 export default function Page({ searchParams }: { searchParams: SearchParams }) {

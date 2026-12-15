@@ -84,7 +84,7 @@ async function Itinerary({ params, searchParams }: { params: Params; searchParam
           <SectionMark number="02">The numbers</SectionMark>
           <BudgetSummaryPanel summary={summary} error={summaryError} currencies={currencies} cities={reference.cities} />
           {firstDay && (
-            <FlightFinder itineraryId={itinerary.id} firstCity={names.city(firstDay.cityId)} startDate={itinerary.startDate} endDate={itinerary.endDate} />
+            <FlightFinder itineraryId={itinerary.id} firstCity={names.city(firstDay.cityId)} firstCityId={firstDay.cityId} startDate={itinerary.startDate} endDate={itinerary.endDate} />
           )}
         </aside>
       </div>

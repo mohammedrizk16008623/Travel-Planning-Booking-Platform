@@ -12,6 +12,7 @@ import { Model, Types } from 'mongoose';
 import { Hotel, HotelDocument } from '../hotels/schemas/hotel.schema';
 import { DAY_MS, round2, startOfTodayUTC, toObjectId } from './date.util';
 import { ListHotelBookingsQueryDto } from './dto/list-hotel-bookings-query.dto';
+import type { HotelBookingGroup } from './dto/list-hotel-bookings-query.dto';
 import {
   HOTEL_NOTIFICATIONS_PORT,
   HOTEL_REFUND_PORT,
@@ -42,10 +43,20 @@ type PopulatedBooking = Omit<HotelBooking, 'hotelId'> & {
 };
 
 const GROUPS: Record<
-  'upcoming' | 'past' | 'cancelled',
-  { status: HotelBookingStatus; sort: Record<string, 1 | -1> }
+  HotelBookingGroup,
+  {
+    status: HotelBookingStatus | { $in: HotelBookingStatus[] };
+    sort: Record<string, 1 | -1>;
+  }
 > = {
   upcoming: { status: HotelBookingStatus.CONFIRMED, sort: { checkInDate: 1 } },
+  // Not paid: rooms still held first, then holds that ran out
+  pending: {
+    status: {
+      $in: [HotelBookingStatus.PENDING_PAYMENT, HotelBookingStatus.EXPIRED],
+    },
+    sort: { holdExpiresAt: -1 },
+  },
   past: { status: HotelBookingStatus.COMPLETED, sort: { checkOutDate: -1 } },
   cancelled: {
     status: HotelBookingStatus.CANCELLED,
@@ -88,26 +99,28 @@ export class HotelReservationsService {
     const page = query.page ?? 1;
     const { status, sort } = GROUPS[group];
 
-    const [rows, totalItems, upcoming, past, cancelled] = await Promise.all([
-      this.bookingModel
-        .find({ userId: userObjectId, status })
-        .sort(sort)
-        .skip((page - 1) * PAGE_SIZE)
-        .limit(PAGE_SIZE)
-        .populate('hotelId', 'name cityId countryCode')
-        .lean(),
-      this.bookingModel.countDocuments({ userId: userObjectId, status }),
-      this.countGroup(userObjectId, 'upcoming'),
-      this.countGroup(userObjectId, 'past'),
-      this.countGroup(userObjectId, 'cancelled'),
-    ]);
+    const [rows, totalItems, upcoming, pending, past, cancelled] =
+      await Promise.all([
+        this.bookingModel
+          .find({ userId: userObjectId, status })
+          .sort(sort)
+          .skip((page - 1) * PAGE_SIZE)
+          .limit(PAGE_SIZE)
+          .populate('hotelId', 'name cityId countryCode')
+          .lean(),
+        this.bookingModel.countDocuments({ userId: userObjectId, status }),
+        this.countGroup(userObjectId, 'upcoming'),
+        this.countGroup(userObjectId, 'pending'),
+        this.countGroup(userObjectId, 'past'),
+        this.countGroup(userObjectId, 'cancelled'),
+      ]);
 
     return {
       group,
       items: (rows as unknown as PopulatedBooking[]).map((b) =>
         this.toSummary(b),
       ),
-      counts: { upcoming, past, cancelled },
+      counts: { upcoming, pending, past, cancelled },
       meta: {
         page,
         pageSize: PAGE_SIZE,
@@ -208,10 +221,7 @@ export class HotelReservationsService {
     await this.bookings.markCompleted();
   }
 
-  private countGroup(
-    userId: Types.ObjectId,
-    group: 'upcoming' | 'past' | 'cancelled',
-  ) {
+  private countGroup(userId: Types.ObjectId, group: HotelBookingGroup) {
     return this.bookingModel.countDocuments({
       userId,
       status: GROUPS[group].status,

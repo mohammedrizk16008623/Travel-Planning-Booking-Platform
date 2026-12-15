@@ -1,7 +1,7 @@
 
 import Link from "next/link";
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { PolicyReview } from "@/features/booking-policies/PolicyReview";
 import type { BookingPolicies } from "@/features/booking-policies/types";
@@ -99,6 +99,12 @@ async function AuthenticatedPolicies({
         booking. Please contact support.
       </p>
     );
+  }
+
+  // A hotel's policies are accepted on the booking form (PAY-02), so a held
+  // reservation goes straight on to its payment
+  if (type === "hotel" && policies.accepted && policies.status === "Pending Payment") {
+    redirect(`/checkout/hotel/${bookingId}/payment`);
   }
 
   return (

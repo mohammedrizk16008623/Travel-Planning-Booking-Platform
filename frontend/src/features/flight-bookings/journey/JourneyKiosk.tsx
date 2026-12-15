@@ -107,7 +107,8 @@ const STAND = {
   narrow: { base: 0.9, tall: 0.6, x: 0.5, eye: 1.0, turn: 10, span: 0.94 },
 };
 
-const WIDE = "(min-width: 48rem)";
+// The same test as the journey's (Journey.tsx): wide, and tall enough
+const WIDE = "(min-width: 48rem) and (min-height: 33.75rem)";
 // With no 3D here (or with ?flat in the address, to try it), or once the
 // hall has not come in after this long (ms), the kiosk is a flat panel
 const FLAT_AFTER = 12_000;
@@ -536,7 +537,8 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
       </section>
 
       {ticket && (
-        <div ref={done} className="journey-passes relative mx-auto w-full max-w-6xl scroll-mt-28 space-y-10 bg-cream px-4 py-12 sm:px-8">
+        <div className="relative bg-cream print:static">
+        <div ref={done} className="journey-passes relative mx-auto w-full max-w-6xl scroll-mt-28 space-y-10 px-4 py-12 sm:px-8">
           <div className="flex flex-wrap items-end justify-between gap-6 print:hidden">
             <h2 className={ui.subtitle}>Every pass</h2>
             <TicketDownload bookingId={booking.id} reference={ticket.bookingReference} />
@@ -553,6 +555,7 @@ export function JourneyKiosk({ booking, resumePayment, zoom, arrived = true, win
               All my flights
             </Link>
           </div>
+        </div>
         </div>
       )}
     </div>

@@ -18,6 +18,7 @@ export interface ListResult<T> {
 export interface ContentReport {
   _id: string;
   reporterId: string;
+  reporterName: string | null;
   contentType: ContentType;
   contentId: string;
   reason: string;
@@ -30,6 +31,8 @@ export interface ContentReport {
 export interface AuditLog {
   _id: string;
   adminId: string;
+  adminName: string | null;
+  targetName: string | null;
   action: string;
   targetType?: string;
   targetId?: string;

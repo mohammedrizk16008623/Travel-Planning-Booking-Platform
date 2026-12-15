@@ -12,6 +12,7 @@ import { PostsService } from '../blog/posts.service';
 import { ReviewsService } from '../hotel-bookings/reviews.service';
 import { ItineraryModerationService } from '../itineraries/itinerary-moderation.service';
 import { UserRole } from '../users/schemas/user.schema';
+import { AdminNamesService } from './admin-names.service';
 import { AuditLogsService } from './audit-logs.service';
 import { CreateReportDto } from './dto/create-report.dto';
 import { Resolution } from './dto/moderation.dto';
@@ -52,6 +53,7 @@ export class ModerationService {
     @InjectModel(ContentReport.name)
     private readonly reportModel: Model<ContentReport>,
     private readonly auditLogs: AuditLogsService,
+    private readonly names: AdminNamesService,
     posts: PostsService,
     comments: CommentsService,
     reviews: ReviewsService,
@@ -159,8 +161,15 @@ export class ModerationService {
       this.reportModel.countDocuments(filter).exec(),
     ]);
 
+    const reporters = await this.names.people(
+      reports.map((report) => report.reporterId),
+    );
+
     return {
-      data: reports,
+      data: reports.map((report) => ({
+        ...report,
+        reporterName: reporters.get(report.reporterId.toString())?.name ?? null,
+      })),
       pagination: {
         page,
         limit,
